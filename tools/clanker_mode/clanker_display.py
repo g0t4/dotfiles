@@ -85,7 +85,7 @@ def tool_panel(call, index, total, width):
         else:
             node = root.add(Text(f"{name}:", style="blue"))
             node.add(Pretty(value))
-    return MessagePanel(root, f"Tool call {index + 1}/{total}", "yellow", width, indent=2)
+    return MessagePanel(root, f"Tool call {index + 1}/{total}", "yellow", width, indent=4)
 
 
 def tool_result_panel(message, width):

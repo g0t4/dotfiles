@@ -155,7 +155,7 @@ def test_content_sized_bubbles_use_centered_lane_and_visible_cell_width(width):
 
     call = {"name": "inspect", "args": {"code": "x" * width}}
     nested = render(tool_panel(call, 0, 1, width), width).splitlines()
-    assert nested[0].startswith(" " * (left + 2) + "╭")
+    assert nested[0].startswith(" " * (left + 4) + "╭")
     assert all(cell_len(line.rstrip()) <= left + lane for line in nested)
 
     text = "界" * 30
