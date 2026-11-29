@@ -74,6 +74,23 @@ function call or distinguish every type annotation from an ordinary name. Use
 `--tokens` to see exactly what it recognized before changing a color mapping.
 The optional Rich renderer consumes the same custom Pygments style.
 
+### Preview in Neovim
+
+Run `:colorscheme wes` with the dotfiles Neovim config and its Python
+`.venv`. It reads the same YAML and follows `default_theme` each time you
+load it. The preview uses OneDark's editor UI and maps Lua and Python
+Tree-sitter captures to the shared palette roles. Tree-sitter and Pygments
+recognize different tokens, so some spans can differ.
+
+Open the existing specimens side by side from the dotfiles root:
+
+```sh
+nvim -O tools/wes_package/examples/sample.{lua,py} '+colorscheme wes'
+```
+
+Use `:Inspect` on a token to see which capture gave it its color.
+Use `:colorscheme onedark` to switch back.
+
 For the first tuning pass, compare comment readability, keyword saturation,
 string brightness, and punctuation contrast. Change one role at a time against
 the same sample, then verify it on a real file.

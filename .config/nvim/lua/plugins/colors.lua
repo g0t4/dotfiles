@@ -83,6 +83,10 @@ return {
                 highlights = {
                     -- Keep closed folds de-emphasized, but make their text easier to scan.
                     Folded = { fg = "#8b929e", bg = "#30333d" },
+                    diffAdded = { fg = "#a6e3a1" },
+                    DiffAdd = { fg = "#a6e3a1" },
+                    diffRemoved = { fg = "#f38ba8" },
+                    DiffDelete = { fg = "#f38ba8" },
                 },
             }
             -- FYI get colors =>    :lua print(vim.inspect(require("onedarkpro.helpers").get_colors()))
@@ -94,11 +98,6 @@ return {
                 "colorscheme onedark_dark " too high contrast, but ok w/ my bg override (in fact almost looks same as vivid w/ new bg color)
                 set termguicolors
             ]]
-            -- onedark theme add/remove are too dark, lightening:
-            vim.api.nvim_set_hl(0, "diffAdded", { fg = "#a6e3a1" })
-            vim.api.nvim_set_hl(0, "DiffAdd", { fg = "#a6e3a1" })
-            vim.api.nvim_set_hl(0, "diffRemoved", { fg = "#f38ba8" })
-            vim.api.nvim_set_hl(0, "DiffDelete", { fg = "#f38ba8" })
         end,
     },
 

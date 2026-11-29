@@ -36,6 +36,8 @@ end
 if command -q nvim
     mkdir -p $HOME/.config/nvim
     ln -f -s $dotfiles_dir/.config/nvim/init.lua $HOME/.config/nvim/init.lua
+    mkdir -p $HOME/.config/nvim/colors
+    ln -f -s $dotfiles_dir/.config/nvim/colors/wes.lua $HOME/.config/nvim/colors/wes.lua
     # FYI for directory symlinks, use only . on the end, else can end up with a symlink loop (nested symlink is created if exist already)
     ln -f -s $dotfiles_dir/.config/nvim/lua $HOME/.config/nvim/. # DIR SYMLINK
     ln -f -s $dotfiles_dir/.config/nvim/fnl $HOME/.config/nvim/. # DIR SYMLINK
