@@ -42,11 +42,15 @@ class MessagePanel:
     color: str
     width: int
     align: str = "left"
+    indent: int = 0
 
     def __rich_console__(self, console, options):
         width = min(self.width, options.max_width)
         lane = min(width, 160)
         left = (width - lane) // 2
+        inset = min(self.indent, max(0, lane - 4))
+        left += inset
+        lane -= inset
         # Use every available cell in narrow splits. On wider terminals leave
         # room across from each bubble, as in the chat viewer.
         limit = min(lane, max(50, round(lane * 0.9)))
@@ -81,7 +85,7 @@ def tool_panel(call, index, total, width):
         else:
             node = root.add(Text(f"{name}:", style="blue"))
             node.add(Pretty(value))
-    return MessagePanel(root, f"Tool call {index + 1}/{total}", "yellow", width)
+    return MessagePanel(root, f"Tool call {index + 1}/{total}", "yellow", width, indent=2)
 
 
 def tool_result_panel(message, width):
