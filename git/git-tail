@@ -151,7 +151,9 @@ def push_oldest(git, ref, commit, terminal, settings):
     return result.returncode == 0
 
 
-def review(git, repo, ref, delta, revision, follow):
+def review(git, repo, ref, delta, revision, follow_latest):
+    follow = follow_latest or revision is None
+
     def resolve(spec):
         return subprocess.run(
             [*git, "rev-parse", "--verify", "--quiet", f"{spec}^{{commit}}"],
@@ -174,7 +176,7 @@ def review(git, repo, ref, delta, revision, follow):
         empty_message = ("No unpushed commits." if push_tip else
                          "No local push-tracking tip. Waiting for new commits.")
 
-    selected = 0 if commits else -1
+    selected = len(commits) - 1 if follow_latest else (0 if commits else -1)
     side_by_side = True
     files_only = False
     rendered_width = None
@@ -325,7 +327,7 @@ def review(git, repo, ref, delta, revision, follow):
 def main():
     parser = argparse.ArgumentParser(description="Review Git commits and follow new commits in the terminal.")
     parser.add_argument("-C", dest="repo", default=".", metavar="REPO")
-    parser.add_argument("--follow", action="store_true", help="follow new commits after loading a range")
+    parser.add_argument("--follow", action="store_true", help="open on the newest commit and follow new arrivals")
     parser.add_argument("revision", nargs="?", help="a commit or range (default: unpushed commits, then follow)")
     args = parser.parse_args()
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -339,7 +341,7 @@ def main():
     branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
                             capture_output=True, text=True)
     review(git, args.repo, branch.stdout.strip() or "HEAD", delta,
-           args.revision, args.follow or args.revision is None)
+           args.revision, args.follow)
 
 
 def terminate(signum, _frame):
