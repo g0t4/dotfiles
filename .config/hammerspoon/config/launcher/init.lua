@@ -1443,8 +1443,31 @@ local function revealInFinder(path)
     osascriptOrLog(script)
 end
 
+local digitalColorMeterPath = "/System/Applications/Utilities/Digital Color Meter.app"
+local colorPickerTask
+local function launchColorPicker()
+    if colorPickerTask and colorPickerTask:isRunning() then return end
+    local script = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles/tools/color-picker/color_picker.py"
+    colorPickerTask = hs.task.new("/opt/homebrew/bin/uv", function(code, _, stderr)
+        colorPickerTask = nil
+        if code ~= 0 then
+            local message = (stderr or ""):gsub("%s+$", "")
+            hs.printf("Color Picker exited (%d): %s", code, message)
+            hs.alert.show(message:match("([^\n]+)$") or "Color Picker could not start")
+        end
+    end, {"run", "--script", script})
+    if not colorPickerTask or not colorPickerTask:start() then
+        colorPickerTask = nil
+        hs.alert.show("Could not start Color Picker")
+    end
+end
+
 -- Open a path with its default app; directories open in Finder (new tab, focused)
 local function openPath(path)
+    if path == digitalColorMeterPath then
+        launchColorPicker()
+        return
+    end
     local attrs = hs.fs.attributes(path)
     if attrs and attrs.mode == "directory" then
         require("config.launcher.pip_rot").open(path)
@@ -1454,24 +1477,8 @@ local function openPath(path)
 end
 
 -- Bookmark action dispatch (keyed by name)
-local colorPickerTask
 local bookmarkActions = {
-    ["color-picker"] = function()
-        if colorPickerTask and colorPickerTask:isRunning() then return end
-        local script = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles/tools/color-picker/color_picker.py"
-        colorPickerTask = hs.task.new("/opt/homebrew/bin/uv", function(code, _, stderr)
-            colorPickerTask = nil
-            if code ~= 0 then
-                local message = (stderr or ""):gsub("%s+$", "")
-                hs.printf("Color Picker exited (%d): %s", code, message)
-                hs.alert.show(message:match("([^\n]+)$") or "Color Picker could not start")
-            end
-        end, {"run", "--script", script})
-        if not colorPickerTask or not colorPickerTask:start() then
-            colorPickerTask = nil
-            hs.alert.show("Could not start Color Picker")
-        end
-    end,
+    ["color-picker"] = launchColorPicker,
     ["pip-rot"] = function()
         require("config.launcher.pip_rot").open()
     end,
@@ -2228,7 +2235,11 @@ local function onChoice(choice)
 
     -- Handle application launch
     if choice.appPath then
-        hs.execute(string.format('open "%s"', choice.appPath))
+        if choice.appPath == digitalColorMeterPath then
+            launchColorPicker()
+        else
+            hs.execute(string.format('open "%s"', choice.appPath))
+        end
         return
     end
 
