@@ -42,8 +42,10 @@ Python, Lua, Markdown, Xonsh, Bash/sh, and YAML are also handled directly by
 the daily `bat.py` interceptor. Other `bat` languages or options still delegate
 to stock `bat` without consuming stdin.
 
-Edit `wes/syntax/palette.yaml`, then rerun the same specimen. Add named palettes
-alongside `default` under `themes` and preview one with `highlight -l md --theme NAME`.
+Edit `wes/syntax/palette.yaml`, then rerun the same specimen. Put named palettes
+under `themes` and set the top-level `default_theme` to the name you want to use.
+With the setting omitted, the loader uses the theme named `default`.
+Preview any theme with `highlight -l md --theme NAME`.
 Each named palette supplies all color roles. Quote hex values such as `'#82b0df'` so
 YAML can distinguish them from comments.
 `--palette PATH` accepts a YAML file or an existing JSON variant. No terminal preferences are changed. Output uses truecolor

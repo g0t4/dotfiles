@@ -45,13 +45,18 @@ def test_markdown_uses_named_yaml_palette(tmp_path) -> None:
         )
     )
 
-    result = run_highlight(
-        "-", "-l", "md", "--palette", str(palette), "--theme", "alternate",
-        "--force-color", input="# Heading\n",
-    )
+    assert load_style(palette)[0] == colors
+    palette.write_text("default_theme: alternate\n" + palette.read_text())
 
+    args = ("-", "-l", "md", "--palette", str(palette), "--force-color")
+    result = run_highlight(*args, input="# Heading\n")
     assert result.returncode == 0, result.stderr
     assert "\x1b[38;2;0;1;35m# Heading" in result.stdout
+
+    override = run_highlight(*args, "--theme", "default", input="# Heading\n")
+    assert override.returncode == 0, override.stderr
+    assert override.stdout != result.stdout
+    assert load_style(palette, theme="default")[0] == colors
 
 
 def test_unknown_language_reports_an_error_without_bat_fallback() -> None:

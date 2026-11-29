@@ -1,4 +1,5 @@
 # Add sibling themes under themes. Colors are six-digit RGB hex.
+default_theme: default
 themes:
   default:
     background: '#1f2229'

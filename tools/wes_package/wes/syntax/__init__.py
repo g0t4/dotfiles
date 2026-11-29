@@ -64,7 +64,7 @@ def grayscale_color(color):
     return f"#{channel:02x}{channel:02x}{channel:02x}"
 
 
-def load_style(path=None, *, theme="default", grayscale=False):
+def load_style(path=None, *, theme=None, grayscale=False):
     path = Path(path) if path is not None else DEFAULT_PALETTE
     try:
         data = path.read_text(encoding="utf-8")
@@ -77,11 +77,15 @@ def load_style(path=None, *, theme="default", grayscale=False):
         raise ValueError(f"Invalid palette YAML in {path}: {error}") from error
 
     if isinstance(colors, dict) and "themes" in colors:
+        if theme is None:
+            theme = colors.get("default_theme", "default")
+            if not isinstance(theme, str) or not theme:
+                raise ValueError(f"default_theme: expected a theme name in {path}")
         themes = colors["themes"]
         colors = themes.get(theme) if isinstance(themes, dict) else None
         if colors is None:
             raise ValueError(f"Unknown palette theme {theme!r} in {path}")
-    elif theme != "default":
+    elif theme not in (None, "default"):
         raise ValueError(f"Unknown palette theme {theme!r} in {path}")
 
     if not isinstance(colors, dict):
@@ -187,7 +191,7 @@ def style_for_lexer(lexer, colors, base_style):
     return base_style
 
 
-def syntax(source, language="python", *, palette=None, theme="default", grayscale=False, **options):
+def syntax(source, language="python", *, palette=None, theme=None, grayscale=False, **options):
     """Return a Rich Syntax renderable using the current palette.
 
     Palette edits apply at each call. Options are forwarded to Rich Syntax.

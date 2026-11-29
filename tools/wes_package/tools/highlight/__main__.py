@@ -93,7 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     language.completer = complete_languages  # type: ignore[attr-defined]
     parser.add_argument("--palette", type=Path, help="palette YAML or JSON file")
-    parser.add_argument("--theme", default="default", help="named palette theme (default: default)")
+    parser.add_argument("--theme", help="override the palette's default theme")
     parser.add_argument(
         "--grayscale",
         action="store_true",
