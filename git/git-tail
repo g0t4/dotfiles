@@ -36,11 +36,11 @@ def clear():
     print("\033[H\033[2J", end="", flush=True)
 
 
-def read_key(terminal, f5_sequences):
+def read_key(terminal, key_sequences):
     key = os.read(terminal, 1)
     if key != b"\x1b":
         return key
-    while any(sequence.startswith(key) for sequence in f5_sequences):
+    while any(sequence.startswith(key) for sequence in key_sequences):
         ready, _, _ = select.select([terminal], [], [], 0.1)
         if not ready:
             break
@@ -48,9 +48,41 @@ def read_key(terminal, f5_sequences):
         if not next_byte:
             break
         key += next_byte
-        if key in f5_sequences:
-            return b"r"
+        if key in key_sequences:
+            return key_sequences[key]
     return b"\x1b"
+
+
+def draw_overview(git, commits, selected, size):
+    capacity = max(1, size.lines // 3 - 1)
+    count = len(commits)
+    start = min(max(0, selected - capacity // 2), max(0, count - capacity))
+    end = min(start + capacity, count)
+    heading = f"Review queue ({count})"
+    if end - start < count:
+        heading += f"  ·  commits {start + 1}–{end} of {count}"
+    rows = [heading]
+    if count:
+        subjects = subprocess.check_output(
+            [*git, "log", "--no-walk=unsorted", "--no-show-signature", "--no-notes",
+             "--no-color", "--no-decorate", "--format=%h %s",
+             *reversed(commits[start:end]), "--"],
+            text=True, errors="replace",
+        ).split("\n")
+        for index, subject in zip(range(end - 1, start - 1, -1), subjects):
+            subject = "".join(char for char in subject if char.isprintable())
+            rows.append(f"> {subject}" if index == selected else f"  {subject}")
+    else:
+        rows.append("  No commits to review.")
+
+    # Keep long subjects on a single row, including wide Unicode characters.
+    output = ["\033[?7l"]
+    for row, line in enumerate(rows, 1):
+        style = "\033[7m" if line.startswith("> ") else "\033[1m" if row == 1 else ""
+        output.append(f"\033[{row};1H{style}{line[:size.columns]}\033[0m")
+    first_patch_row = len(rows) + 1
+    output.append(f"\033[?7h\033[{first_patch_row};{size.lines}r\033[{first_patch_row};1H")
+    print("".join(output), end="", flush=True)
 
 
 def revisions(git, *specs):
@@ -146,26 +178,46 @@ def review(git, repo, ref, delta, revision, follow):
     side_by_side = True
     files_only = False
     rendered_width = None
+    overview_open = False
+    overview_size = None
 
     def draw(commit):
         nonlocal rendered_width
         rendered_width = render(git, repo, delta, commit, side_by_side, files_only)
 
+    def redraw():
+        nonlocal overview_size
+        if overview_size is not None:
+            print("\033[r", end="", flush=True)
+            overview_size = None
+        clear()
+        size = os.get_terminal_size(sys.stdout.fileno())
+        if overview_open and size.lines >= 5 and size.columns:
+            draw_overview(git, commits, selected, size)
+            overview_size = size
+        if selected >= 0:
+            draw(commits[selected])
+
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  j/k next/prev  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  j/k or ←/→ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
     terminal = sys.stdin.fileno()
     settings = termios.tcgetattr(terminal)
-    f5_sequences = {b"\x1b[15~"}
+    key_sequences = {
+        b"\x1b[15~": b"r",
+        b"\x1b[D": b"k", b"\x1b[C": b"j",
+        b"\x1bOD": b"k", b"\x1bOC": b"j",
+    }
     try:
         curses.setupterm()
-        f5 = curses.tigetstr("kf5")
-        if f5:
-            f5_sequences.add(f5)
+        for capability, key in (("kf5", b"r"), ("kcub1", b"k"), ("kcuf1", b"j")):
+            sequence = curses.tigetstr(capability)
+            if sequence:
+                key_sequences[sequence] = key
     except curses.error:
         pass
     resize_read, resize_write = os.pipe()
@@ -196,13 +248,16 @@ def review(git, repo, ref, delta, revision, follow):
                 os.read(resize_read, 4096)
                 resize_at = time.monotonic() + 0.15
             if terminal in ready:
-                key = read_key(terminal, f5_sequences)
+                key = read_key(terminal, key_sequences)
                 if not key:
                     return
-                if key == b"d" and follow:
+                if key == b"o":
+                    overview_open = not overview_open
+                    redraw()
+                elif key == b"d" and follow:
                     commits.clear()
                     selected = -1
-                    clear()
+                    redraw()
                 elif key == b"p":
                     if selected != 0:
                         print("Select the oldest commit to push.", flush=True)
@@ -210,7 +265,9 @@ def review(git, repo, ref, delta, revision, follow):
                     if push_oldest(git, ref, commits[0], terminal, settings):
                         commits.pop(0)
                         selected = 0 if commits else -1
-                        if commits:
+                        if overview_open:
+                            redraw()
+                        elif commits:
                             draw(commits[selected])
                         else:
                             print("Review queue is empty.", flush=True)
@@ -225,16 +282,16 @@ def review(git, repo, ref, delta, revision, follow):
                         selected -= 1
                     elif key != b"r":
                         continue
-                    if selected >= 0:
-                        clear()
-                        draw(commits[selected])
+                    if selected >= 0 or overview_open:
+                        redraw()
 
             if resize_at is not None and time.monotonic() >= resize_at:
                 resize_at = None
-                columns = os.get_terminal_size(sys.stdout.fileno()).columns or 80
-                if selected >= 0 and columns != rendered_width:
-                    clear()
-                    draw(commits[selected])
+                size = os.get_terminal_size(sys.stdout.fileno())
+                if overview_open and size != overview_size:
+                    redraw()
+                elif selected >= 0 and (size.columns or 80) != rendered_width:
+                    redraw()
 
             if not follow:
                 continue
@@ -247,17 +304,22 @@ def review(git, repo, ref, delta, revision, follow):
             if previous:
                 specs.append(f"^{previous}")
             arrived = revisions(git, *specs)
-            for commit in arrived:
-                draw(commit)
             if arrived:
                 commits.extend(arrived)
                 selected = len(commits) - 1
+                if overview_open:
+                    redraw()
+                else:
+                    for commit in arrived:
+                        draw(commit)
             previous = current
     finally:
         signal.signal(signal.SIGWINCH, previous_handler)
         os.close(resize_read)
         os.close(resize_write)
         termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+        if overview_size is not None:
+            print("\033[r\033[999;1H", flush=True)
 
 
 def main():
