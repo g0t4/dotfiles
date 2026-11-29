@@ -25,7 +25,6 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
     }
     rendered = render(tool_panel(call, 100))
     assert "> print(" in rendered
-    assert "execute_in_current_xonsh" in rendered
     assert "[red]literal[/red]" in rendered
     assert "value = 42" in rendered
     assert "other:" in rendered
@@ -37,6 +36,9 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
             ),
         )
     )
+    for panel in (rendered, result):
+        assert " 🐚 " in panel.splitlines()[0]
+        assert call["name"] not in panel
     assert "[green]literal output[/green]" in result
     assert "# Heading" in render(assistant_panel("# Heading", 100))
 

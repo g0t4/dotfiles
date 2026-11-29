@@ -15,6 +15,7 @@ from rich.text import Text
 from rich.tree import Tree
 from wes.syntax import syntax
 
+TOOL_TITLES = {"execute_in_current_xonsh": "🐚"}
 TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
@@ -94,7 +95,8 @@ def tool_panel(call, width, result=None):
     body = command
     if result is not None:
         body = Group(command, Text(), Text.from_ansi(str(result.content)))
-    return MessagePanel(body, call["name"], "yellow", width, indent=4)
+    title = TOOL_TITLES.get(call["name"], call["name"])
+    return MessagePanel(body, title, "yellow", width, indent=4)
 
 
 def partial_panel(message, console):
