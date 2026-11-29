@@ -14,13 +14,15 @@ import tty
 import unicodedata
 
 
-def render(git, repo, delta, commit, side_by_side, files_only):
+def render(git, repo, delta, commit, side_by_side, files_only, function_context):
     width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
     show = [*git, "show", "--format=medium", "--diff-merges=first-parent",
             "--no-ext-diff", "--no-textconv"]
     if files_only:
         subprocess.run([*show, f"--stat={width}", "--color=always", commit, "--"], check=True)
         return width
+    if function_context:
+        show.append("--function-context")
     patch = subprocess.check_output([*show, "--patch", "--no-color", commit, "--"])
     env = os.environ.copy()
     # Delta reads git -c overrides, including the user's other delta settings.
@@ -209,13 +211,15 @@ def review(git, repo, ref, delta, revision, follow_latest):
     selected = len(commits) - 1 if follow_latest else (0 if commits else -1)
     side_by_side = True
     files_only = False
+    function_context = False
     rendered_width = None
     overview_open = True
     overview_size = None
 
     def draw(commit):
         nonlocal rendered_width
-        rendered_width = render(git, repo, delta, commit, side_by_side, files_only)
+        rendered_width = render(git, repo, delta, commit, side_by_side,
+                                files_only, function_context)
 
     def redraw(intro=None):
         nonlocal overview_size
@@ -235,7 +239,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  W function context  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -303,11 +307,13 @@ def review(git, repo, ref, delta, revision, follow_latest):
                             draw(commits[selected])
                         else:
                             print("Review queue is empty.", flush=True)
-                elif key in b"\tfjkr":
+                elif key in b"\tfWjkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
                     elif key == b"f":
                         files_only = not files_only
+                    elif key == b"W":
+                        function_context = not function_context
                     elif key == b"k" and selected + 1 < len(commits):
                         selected += 1
                     elif key == b"j" and selected > 0:
