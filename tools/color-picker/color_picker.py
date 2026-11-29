@@ -6,7 +6,29 @@
 #   "pyobjc-framework-ScreenCaptureKit>=12.0",
 # ]
 # ///
-"""Pick screen colors. Click to copy, y to copy all, c to clear, q/F9/Esc to quit."""
+"""Pick screen colors. Click to copy, y to copy all, c to clear, q/F9/Esc to quit.
+
+Quit-time ScreenCaptureKit race observed on macOS 26.5.2 (25F84)
+
+When launched from Hammerspoon, macOS attributes the Python helper's captures
+to org.hammerspoon.Hammerspoon. Before the graceful shutdown in ae06e156e,
+quitting could produce the dialog about bypassing the system private window
+picker to access screen and audio, even though capture worked during use.
+
+At 03:37:27 CST on 2026-11-29, replayd logged a successful screenshot, then
+"missing 'auth_value' in reply message" and "Error resolving binary path and
+audit token", followed by userAcknowledgementAlertWithBundleID and showAlert.
+That sequence is consistent with replayd trying to authorize the last request
+after the helper had already exited. Both the updated LastAlerted timestamp
+and the future PrivacyHintDate survived that run, and the dialog still appeared.
+
+On normal quit, hide the overlay immediately, stop requesting screenshots,
+and let any in-flight request finish. Keep the process alive for another 250 ms
+because delivering a screenshot can precede replayd's audit-token check. The
+one-second fallback handles a missing ScreenCaptureKit callback. Six live
+quits across q, F9, and Esc produced no matching replayd error or alert.
+The test covers this quit-time race. macOS still owns screen-capture consent.
+"""
 
 import os
 import signal
