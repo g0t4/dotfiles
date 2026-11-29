@@ -39,6 +39,65 @@ def revisions(git, *specs):
     ).splitlines()
 
 
+def push_oldest(git, ref, commit, terminal, settings):
+    fields = subprocess.check_output(
+        [*git, "for-each-ref", "--format=%(refname)%09%(push:remotename)%09"
+         "%(push:remoteref)%09%(push)%09%(upstream)%09%(upstream:remoteref)", ref],
+        text=True,
+    )
+    for line in fields.splitlines():
+        name, remote, target, tracking, upstream, upstream_target = line.split("\t")
+        if name == ref:
+            break
+    else:
+        print("Push requires a local branch with a configured push destination.", flush=True)
+        return False
+
+    branch = ref.removeprefix("refs/heads/")
+    if not target:
+        if tracking and tracking == upstream:
+            target = upstream_target
+        elif remote and tracking == f"refs/remotes/{remote}/{branch}":
+            target = ref
+    if not (remote and target.startswith("refs/heads/") and tracking):
+        print("Could not determine the branch's push destination.", flush=True)
+        return False
+
+    tip = subprocess.run(
+        [*git, "rev-parse", "--verify", "--quiet", tracking],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    if not tip or revisions(git, commit, f"^{tip}") != [commit]:
+        print("The selected commit must be the only commit ahead of the push-tracking tip.",
+              flush=True)
+        return False
+    for ancestor, descendant in ((tip, commit), (commit, ref)):
+        result = subprocess.run([*git, "merge-base", "--is-ancestor", ancestor, descendant])
+        if result.returncode:
+            print("The selected commit must fast-forward the destination and be on this branch.",
+                  flush=True)
+            return False
+
+    print(f"Push {commit[:12]} to {remote}/{target.removeprefix('refs/heads/')}? [y/N] ",
+          end="", flush=True)
+    if os.read(terminal, 1) != b"y":
+        print("Cancelled.", flush=True)
+        return False
+    print(flush=True)
+
+    # The ancestry check above limits the update to a fast-forward. The lease
+    # also prevents pushing extra history if the destination was rewound.
+    termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+    try:
+        result = subprocess.run(
+            [*git, "push", "--no-follow-tags", "--no-mirror", "--recurse-submodules=no",
+             f"--force-with-lease={target}:{tip}", "--", remote, f"{commit}:{target}"],
+        )
+    finally:
+        tty.setcbreak(terminal)
+    return result.returncode == 0
+
+
 def review(git, repo, ref, delta, revision, follow):
     def resolve(spec):
         return subprocess.run(
@@ -71,6 +130,7 @@ def review(git, repo, ref, delta, revision, follow):
     controls = "Tab layout  ·  f files/patch  ·  j/k next/prev"
     if follow:
         controls += "  ·  d done"
+    controls += "  ·  p push oldest"
     terminal = sys.stdin.fileno()
     settings = termios.tcgetattr(terminal)
     try:
@@ -92,6 +152,17 @@ def review(git, repo, ref, delta, revision, follow):
                         commits.clear()
                         selected = -1
                         clear()
+                    elif key == ord("p"):
+                        if selected != 0:
+                            print("Select the oldest commit to push.", flush=True)
+                            continue
+                        if push_oldest(git, ref, commits[0], terminal, settings):
+                            commits.pop(0)
+                            selected = 0 if commits else -1
+                            if commits:
+                                render(git, repo, delta, commits[selected], side_by_side, files_only)
+                            else:
+                                print("Review queue is empty.", flush=True)
                     elif key in b"\tfjk":
                         if key == 9:
                             side_by_side = not side_by_side

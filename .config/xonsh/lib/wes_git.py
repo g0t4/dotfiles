@@ -226,6 +226,7 @@ def register_wes_git():
     abbr('pln', '| line_numbers', position="anywhere")
     abbr('glo', 'git_unpushed_commits')
     abbr('gup', 'git_unpushed_commits')
+    abbr('gt', 'git tail')
     abbr('gout', 'git_unpushed_commits')
     abbr('gin', 'git_unpulled_commits')
     abbr('glp', "git log --patch 'HEAD@{push}~1..HEAD'")
