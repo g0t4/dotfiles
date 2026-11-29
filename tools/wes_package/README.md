@@ -91,6 +91,29 @@ nvim -O tools/wes_package/examples/sample.{lua,py} '+colorscheme wes'
 Use `:Inspect` on a token to see which capture gave it its color.
 Use `:colorscheme onedark` to switch back.
 
+#### Where the Lua queries come from
+
+Neovim ships a base query at `$VIMRUNTIME/queries/lua/highlights.scm`. On
+Nix, `$VIMRUNTIME` lives under `/nix/store` and its path changes with the
+build. The dotfiles setup uses these Lua query files:
+
+- `~/.local/share/nvim/site/queries/lua/highlights.scm` is the installed base query.
+- `~/.config/nvim/queries/lua/highlights.scm` extends it with dotfiles captures.
+- `~/.local/share/nvim/lazy/onedarkpro.nvim/after/queries/lua/highlights.scm`
+  adds OneDark Pro captures.
+
+List the files used by the current session. Use `"python"` in place of
+`"lua"` to inspect Python's queries.
+
+```vim
+:lua vim.print(vim.treesitter.query.get_files("lua", "highlights"))
+```
+
+The queries decide which syntax nodes get a capture, such as
+`@keyword.return`. The [Wes colorscheme](../../.config/nvim/colors/wes.lua)
+assigns the matching Lua highlight group `@keyword.return.lua` the YAML
+palette's `keyword` color.
+
 For the first tuning pass, compare comment readability, keyword saturation,
 string brightness, and punctuation contrast. Change one role at a time against
 the same sample, then verify it on a real file.
