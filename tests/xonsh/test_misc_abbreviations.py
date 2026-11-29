@@ -213,7 +213,7 @@ def test_safe_function_alias_delegates_to_interactive_fish(monkeypatch):
         calls.append((name, tuple(args), kwargs))
         return 4
 
-    monkeypatch.setattr("wes_fish_bridge.fish_function_stream", fake_command)
+    monkeypatch.setattr("wes_fish_bridge.fish_function_stream_tty", fake_command)
     alias = fish_function_stream_tty_invoke("which_versions")
 
     assert alias(["python"], stdin="in", stdout="out", stderr="err") == 4
@@ -221,7 +221,7 @@ def test_safe_function_alias_delegates_to_interactive_fish(monkeypatch):
         (
             "which_versions",
             ("python",),
-            {"stdin": "in", "stdout": "out", "stderr": "err"},
+            {"stdin": "in"},
         )
     ]
 

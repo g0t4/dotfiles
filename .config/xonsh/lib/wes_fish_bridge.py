@@ -35,39 +35,34 @@ def fish_function_stream_tty(
     name: str,
     args: Sequence[str],
 
-    # # DO NOT use xonsh STDIN/OUT/ERR from aliases
-    # # - see notes below
-    #
-    # stdin: _FILE = None,
+    stdin: _FILE = None,
+    # do not pass stdout/err (else you won't inherit them from xonsh)
     # stdout: _FILE = None,
     # stderr: _FILE = None,
 
 ) -> int:
-    """Run a Fish function while streaming with STDIN and STDOUT/STDERR that works with TTY detection"""
+    """Run a Fish function with optional redirected input and inherited output."""
     env = os.environ.copy()
     # FYI ONLY_CALL_FISH_WRAPPED_FUNC should be used in the fish config to stop any extra ANSI escape codes from being displayed
     env["ONLY_CALL_FISH_WRAPPED_FUNC"] = "true"
     completed = subprocess.run(
         [find_fish(), "-ic", "$argv[1] $argv[2..]", "--", name, *map(str, args)],
 
-        #
-        # DO NOT PASS stdin/out/err if you want TTY to carry through (inherit from parent xonsh shell)
+        # * Inherit stdout/stderr for terminal detection and live output.
+        # DO NOT PASS out/err if you want TTY to carry through (inherit from parent xonsh shell)
+        # stdout=stdout,
+        # stderr=stderr,
         # 1. browse_traces showcases a couple of issues:
         #    writing to STDOUT can lag (w/o a flush) if you use STDOUT that xonsh passes above
         #    rich.print color output (ANSI escape sequences) won't activate b/c rich doesn't see TTYs (and not explicitly enabled)
         #
-        # BTW I should be adding my own conditions for some color outputs (and other things that depend on tty) to avoid this but I can't fix all programs that I use
-        #
-        # TODO if there are things that need you to capture the output, then don't use this overload and route those separately
+        # FYI if there are things that need you to capture the output, then don't use this overload and route those separately
         #  i.e. to run a fish function and get back a single result use capture version below
-        #
-        # stdin=stdin,
-        # stdout=stdout,
-        # stderr=stderr,
-        #
+
+        # * connect STDIN so piplines work (i.e. `cat file | wordcount` in xonsh)
+        stdin=stdin,
 
         env=env,
-
     )
     return completed.returncode
 
@@ -113,10 +108,10 @@ def fish_function_source(function_name: str) -> str:
 
 def fish_function_stream_tty_invoke(function_name):
 
-    def invoke(args, **_):
+    def invoke(args, stdin=None, **_):
         try:
-            # DO NOT PASS stdin/out/err in this case (see notes in fish_function_stream_tty)
-            return fish_function_stream_tty(function_name, args)
+            # DO NOT PASS STDOUT/ERR in this case (see notes in fish_function_stream_tty)
+            return fish_function_stream_tty(function_name, args, stdin=stdin)
         except FishFunctionError as error:
             print(error)
             return 1
