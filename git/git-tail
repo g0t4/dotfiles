@@ -40,13 +40,15 @@ def revisions(git, *specs):
 
 
 def review(git, repo, ref, delta, revision, follow):
-    def tip():
+    def resolve(spec):
         return subprocess.run(
-            [*git, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            [*git, "rev-parse", "--verify", "--quiet", f"{spec}^{{commit}}"],
             capture_output=True, text=True,
         ).stdout.strip()
 
-    previous = tip() if follow else ""
+    branch = ref.removeprefix("refs/heads/")
+    previous = resolve(ref) if follow else ""
+    empty_message = "No commits in range."
     if revision and ".." in revision:
         commits = revisions(git, revision)
     elif revision:
@@ -55,15 +57,17 @@ def review(git, repo, ref, delta, revision, follow):
             text=True,
         ).strip()]
     else:
-        commits = []
+        push_tip = resolve(f"{branch}@{{push}}") if previous else ""
+        commits = revisions(git, previous, f"^{push_tip}") if push_tip else []
+        empty_message = ("No unpushed commits." if push_tip else
+                         "No local push-tracking tip. Waiting for new commits.")
 
     selected = 0 if commits else -1
     side_by_side = True
     files_only = False
-    label = revision or ""
+    label = revision or "Unpushed"
     if follow:
-        branch = ref.removeprefix("refs/heads/")
-        label = f"{label}  ·  Following {branch}" if label else f"Following {branch}"
+        label = f"{label}  ·  Following {branch}"
     controls = "Tab layout  ·  f files/patch  ·  j/k next/prev"
     if follow:
         controls += "  ·  d done"
@@ -72,10 +76,10 @@ def review(git, repo, ref, delta, revision, follow):
     try:
         tty.setcbreak(terminal)
         print(f"{label}  ·  {controls}  ·  Ctrl+C quit", flush=True)
-        if revision and commits:
+        if commits:
             render(git, repo, delta, commits[selected], side_by_side, files_only)
-        elif revision:
-            print("No commits in range.", flush=True)
+        else:
+            print(empty_message, flush=True)
 
         while True:
             ready, _, _ = select.select([terminal], [], [], 0.5 if follow else None)
@@ -106,7 +110,7 @@ def review(git, repo, ref, delta, revision, follow):
             if not follow:
                 continue
 
-            current = tip()
+            current = resolve(ref)
             if not current or current == previous:
                 continue
 
@@ -128,7 +132,7 @@ def main():
     parser = argparse.ArgumentParser(description="Review Git commits and follow new commits in the terminal.")
     parser.add_argument("-C", dest="repo", default=".", metavar="REPO")
     parser.add_argument("--follow", action="store_true", help="follow new commits after loading a range")
-    parser.add_argument("revision", nargs="?", help="a commit or range such as HEAD~5..HEAD")
+    parser.add_argument("revision", nargs="?", help="a commit or range (default: unpushed commits, then follow)")
     args = parser.parse_args()
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("run in an interactive terminal")
