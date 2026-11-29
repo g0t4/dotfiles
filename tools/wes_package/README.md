@@ -44,8 +44,8 @@ to stock `bat` without consuming stdin.
 
 Edit `wes/syntax/palette.yaml`, then rerun the same specimen. Add named palettes
 alongside `default` under `themes` and preview one with `highlight -l md --theme NAME`.
-Each named palette supplies all color roles. Write values as bare six-digit RGB
-hex, such as `82b0df`, and use `#` for comments.
+Each named palette supplies all color roles. Quote hex values such as `'#82b0df'` so
+YAML can distinguish them from comments.
 `--palette PATH` accepts a YAML file or an existing JSON variant. No terminal preferences are changed. Output uses truecolor
 foreground escapes and preserves the terminal background; redirected output is plain
 unless `--force-color` is supplied. `NO_COLOR` is respected unless forced.
