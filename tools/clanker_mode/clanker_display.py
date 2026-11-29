@@ -75,7 +75,7 @@ def assistant_title():
 
     env = XSH.env if XSH.env is not None else os.environ
     vulgar = str(env.get("WES_VULGAR", "")).lower() in {"1", "true", "yes"}
-    return "🖕🖕 Clanker" if vulgar else "✨ Clanker"
+    return "🖕 Clanker 🖕" if vulgar else "✨ Clanker"
 
 
 def assistant_panel(answer, width, *, reasoning=""):

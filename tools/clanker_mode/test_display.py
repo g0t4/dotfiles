@@ -209,7 +209,7 @@ def test_partial_box_tracks_latest_lines_and_literal_tool_arguments():
         ],
     )
     preview = render(partial_panel(chunk, console), width=55)
-    assert "Clanker · streaming" in preview
+    assert "· streaming" in preview.splitlines()[0]
     assert 'shell {"code":"[red]lit' in preview
     assert "latest" in preview and "earliest" not in preview
     assert len(preview.splitlines()) <= console.height - 5
@@ -251,8 +251,8 @@ def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
     positions = [rendered.index(s) for s in sections]
     assert positions == sorted(positions)
 
-@pytest.mark.parametrize("value, icon", [(True, "🖕🖕"), ("YES", "🖕🖕"), ("0", "✨"), (None, "✨")])
-def test_assistant_titles_follow_shell_vulgar_setting(shell, value, icon):
+@pytest.mark.parametrize("value, title", [(True, "🖕 Clanker 🖕"), ("YES", "🖕 Clanker 🖕"), ("0", "✨ Clanker"), (None, "✨ Clanker")])
+def test_assistant_titles_follow_shell_vulgar_setting(shell, value, title):
     from langchain_core.messages import AIMessageChunk
     from clanker_display import partial_panel
 
@@ -260,6 +260,6 @@ def test_assistant_titles_follow_shell_vulgar_setting(shell, value, icon):
         shell.env.pop("WES_VULGAR", None)
     else:
         shell.env["WES_VULGAR"] = value
-    assert assistant_panel("ok", 80).title == f"{icon} Clanker"
+    assert assistant_panel("ok", 80).title == title
     preview = partial_panel(AIMessageChunk(content="ok"), Console(width=80))
-    assert preview.title == f"{icon} Clanker · streaming"
+    assert preview.title == f"{title} · streaming"
