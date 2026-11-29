@@ -156,7 +156,7 @@ def draw_page(lines, offset, first_row, size):
     cursor_row = min(size.lines or 1, first_row + len(visible))
     output.append(f"\033[{cursor_row};1H".encode())
     if len(lines) > page_height and size.lines > first_row:
-        status = f"{offset + 1}-{offset + len(visible)}/{len(lines)}  ^E/^Y lines  Space/b pages"
+        status = f"{offset + 1}-{offset + len(visible)}/{len(lines)}  ^E/^Y lines  ^D/^U half page  Space/b page"
         output.append(f"\033[2m{status[:size.columns]}\033[0m\033[{cursor_row};1H".encode())
     output.append(b"\033[?7h")
     sys.stdout.buffer.write(b"".join(output))
@@ -336,11 +336,17 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 key = read_key(terminal, key_sequences)
                 if not key:
                     return
-                if key in b" \x05b\x19":
+                if key in b" b\x05\x19\x04\x15":
                     if selected < 0:
                         continue
-                    page = max(1, detail_size.lines - detail_top - 1)
-                    step = {b" ": page, b"b": -page, b"\x05": 3, b"\x19": -3}[key]
+                    height = detail_size.lines - detail_top
+                    page = max(1, height - 1)
+                    half_page = max(1, height // 2)
+                    step = {
+                        b" ": page, b"b": -page,
+                        b"\x04": half_page, b"\x15": -half_page,
+                        b"\x05": 3, b"\x19": -3,
+                    }[key]
                     offset = draw_page(detail_lines, offset + step, detail_top, detail_size)
                 elif key == b"o":
                     overview_open = not overview_open
