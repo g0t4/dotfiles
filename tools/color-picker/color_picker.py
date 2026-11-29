@@ -6,7 +6,7 @@
 #   "pyobjc-framework-ScreenCaptureKit>=12.0",
 # ]
 # ///
-"""Pick the screen color under the cursor. Click to copy or press Escape."""
+"""Pick the screen color under the cursor. Click to copy and press Command-Q to quit."""
 
 import os
 import signal
@@ -46,7 +46,11 @@ class PickerWindow(A.NSWindow):
     def sendEvent_(self, event):
         kind = event.type()
         if kind == A.NSEventTypeKeyDown:
-            if event.keyCode() == 53:
+            command_q = (
+                event.modifierFlags() & A.NSEventModifierFlagCommand
+                and event.charactersIgnoringModifiers() == "q"
+            )
+            if command_q or event.keyCode() == 53:
                 A.NSApp.terminate_(None)
             elif event.keyCode() in (36, 76):
                 self.picker.pick(released=True)
@@ -99,7 +103,7 @@ class PickerView(A.NSView):
             F.NSString.stringWithString_(f"{channel}: {value:02X}").drawAtPoint_withAttributes_(
                 (panel_x + 122, panel_y + 80 - 18 * index), attributes
             )
-        F.NSString.stringWithString_("Click / ↩ copy   Esc").drawAtPoint_withAttributes_(
+        F.NSString.stringWithString_("Click / ↩ copy   ⌘Q").drawAtPoint_withAttributes_(
             (panel_x + 10, panel_y + 10), attributes
         )
 
@@ -251,7 +255,9 @@ class Picker(F.NSObject):
             clipboard = A.NSPasteboard.generalPasteboard()
             clipboard.clearContents()
             clipboard.setString_forType_("#%02X%02X%02X" % self.selected_rgb, A.NSPasteboardTypeString)
-            A.NSApp.terminate_(None)
+            self.selection = None
+            self.selected_rgb = None
+            self.released = False
 
     @objc.python_method
     def fail(self, message):
