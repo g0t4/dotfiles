@@ -37,9 +37,10 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
         )
     )
     for panel in (rendered, result):
-        assert " 🐚 " in panel.splitlines()[0]
+        assert panel.startswith("    🐚 > print(")
+        assert "╭" not in panel
         assert call["name"] not in panel
-    assert "[green]literal output[/green]" in result
+    assert result.splitlines()[-1].rstrip() == " " * 9 + "[green]literal output[/green]"
     assert "# Heading" in render(assistant_panel("# Heading", 100))
 
 
@@ -165,6 +166,12 @@ def test_content_sized_bubbles_use_centered_lane_and_visible_cell_width(width):
     assert lines[0].startswith(" " * (left + 4) + "╭")
     assert all(cell_len(line) <= width and "\x1b" not in line for line in lines)
     assert "".join(lines).count("界") == 30
+
+    call["name"] = "execute_in_current_xonsh"
+    shell = render(tool_panel(call, width, result), width).splitlines()
+    assert shell[0].startswith(" " * (left + 4) + "🐚 > ")
+    assert all(cell_len(line.rstrip()) <= left + lane for line in shell)
+    assert "".join(shell).count("界") == 30
 
 
 def test_console_tracks_output_pane_resize_despite_stale_env(monkeypatch):

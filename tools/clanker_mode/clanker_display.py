@@ -15,7 +15,6 @@ from rich.text import Text
 from rich.tree import Tree
 from wes.syntax import syntax
 
-TOOL_TITLES = {"execute_in_current_xonsh": "🐚"}
 TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
@@ -89,14 +88,22 @@ def tool_panel(call, width, result=None):
             node.add(Pretty(value))
             arguments.append(node)
     command = Table.grid(padding=(0, 1))
-    command.add_column(width=1)
-    command.add_column()
-    command.add_row(Text(">", style="cyan"), Group(*arguments) if arguments else Text("{}"))
+    shell = call["name"] == "execute_in_current_xonsh"
+    prompt = Text("🐚 >" if shell else ">", style="cyan")
+    command.add_column(width=prompt.cell_len)
+    command.add_column(overflow="fold" if shell else "ellipsis")
+    command.add_row(prompt, Group(*arguments) if arguments else Text("{}"))
+    if shell:
+        if result is not None:
+            command.add_row("", Text.from_ansi(str(result.content)))
+        lane = min(width, 160)
+        margin = (width - lane) // 2
+        inset = min(4, max(0, lane - prompt.cell_len - 2))
+        return Padding(command, (0, width - lane - margin, 0, margin + inset), expand=False)
     body = command
     if result is not None:
         body = Group(command, Text(), Text.from_ansi(str(result.content)))
-    title = TOOL_TITLES.get(call["name"], call["name"])
-    return MessagePanel(body, title, "yellow", width, indent=4)
+    return MessagePanel(body, call["name"], "yellow", width, indent=4)
 
 
 def partial_panel(message, console):
