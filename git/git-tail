@@ -320,7 +320,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     previous_handler = signal.signal(signal.SIGWINCH, resized)
     try:
         set_review_terminal(terminal)
-        redraw(f"{label}  ·  {controls}  ·  Ctrl+C quit")
+        redraw(f"{label}  ·  {controls}  ·  q quit")
         if not commits:
             print(empty_message, flush=True)
 
@@ -334,7 +334,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 resize_at = time.monotonic() + 0.15
             if terminal in ready:
                 key = read_key(terminal, key_sequences)
-                if not key:
+                if not key or key == b"q":
                     return
                 if key in b" b\x05\x19\x04\x15":
                     if selected < 0:
