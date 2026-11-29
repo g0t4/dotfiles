@@ -1262,6 +1262,13 @@ end
 -- NOTE: actions are stored by name and dispatched in onChoice (hs.chooser can't serialize functions)
 local bookmarks = {
     {
+        name = "color-picker",
+        keywords = {"color picker", "eyedropper", "pixel color"},
+        text = "Color Picker",
+        subText = "Magnify the pixel under the cursor · Click or Return to copy · Esc to cancel",
+        image = hs.image.imageFromName("NSColorPanel"),
+    },
+    {
         name = "pip-rot",
         keywords = {"pip", "pip-rot", "pip rot"},
         text = "Open Pip Rot",
@@ -1447,7 +1454,24 @@ local function openPath(path)
 end
 
 -- Bookmark action dispatch (keyed by name)
+local colorPickerTask
 local bookmarkActions = {
+    ["color-picker"] = function()
+        if colorPickerTask and colorPickerTask:isRunning() then return end
+        local script = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles/tools/color-picker/color_picker.py"
+        colorPickerTask = hs.task.new("/opt/homebrew/bin/uv", function(code, _, stderr)
+            colorPickerTask = nil
+            if code ~= 0 then
+                local message = (stderr or ""):gsub("%s+$", "")
+                hs.printf("Color Picker exited (%d): %s", code, message)
+                hs.alert.show(message:match("([^\n]+)$") or "Color Picker could not start")
+            end
+        end, {"run", "--script", script})
+        if not colorPickerTask or not colorPickerTask:start() then
+            colorPickerTask = nil
+            hs.alert.show("Could not start Color Picker")
+        end
+    end,
     ["pip-rot"] = function()
         require("config.launcher.pip_rot").open()
     end,
