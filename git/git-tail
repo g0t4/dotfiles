@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import termios
+import tty
+
+
+def render(git, repo, delta, commit, side_by_side, files_only):
+    detail = "--stat" if files_only else "--patch"
+    patch = subprocess.run(
+        [*git, "show", "--format=medium", detail, "--diff-merges=first-parent",
+         "--no-color", "--no-ext-diff", "--no-textconv", commit, "--"],
+        stdout=subprocess.PIPE, check=True,
+    )
+    env = os.environ.copy()
+    # Delta reads git -c overrides, including the user's other delta settings.
+    layout = "true" if side_by_side else "false"
+    overrides = env.get("GIT_CONFIG_PARAMETERS", "")
+    env["GIT_CONFIG_PARAMETERS"] = f"{overrides} 'delta.side-by-side'='{layout}'".strip()
+    subprocess.run(
+        [delta, "--line-numbers", "--paging=never"],
+        cwd=repo, env=env, input=patch.stdout, check=True,
+    )
+
+
+def clear():
+    print("\033[H\033[2J", end="", flush=True)
+
+
+def revisions(git, *specs):
+    return subprocess.check_output(
+        [*git, "rev-list", "--reverse", "--topo-order", "--end-of-options", *specs, "--"],
+        text=True,
+    ).splitlines()
+
+
+def review(git, repo, ref, delta, revision, follow):
+    def tip():
+        return subprocess.run(
+            [*git, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+    previous = tip() if follow else ""
+    if revision and ".." in revision:
+        commits = revisions(git, revision)
+    elif revision:
+        commits = [subprocess.check_output(
+            [*git, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+            text=True,
+        ).strip()]
+    else:
+        commits = []
+
+    selected = 0 if commits else -1
+    side_by_side = True
+    files_only = False
+    label = revision or ""
+    if follow:
+        branch = ref.removeprefix("refs/heads/")
+        label = f"{label}  ·  Following {branch}" if label else f"Following {branch}"
+    controls = "Tab layout  ·  f files/patch  ·  j/k next/prev"
+    if follow:
+        controls += "  ·  d done"
+    terminal = sys.stdin.fileno()
+    settings = termios.tcgetattr(terminal)
+    try:
+        tty.setcbreak(terminal)
+        print(f"{label}  ·  {controls}  ·  Ctrl+C quit", flush=True)
+        if revision and commits:
+            render(git, repo, delta, commits[selected], side_by_side, files_only)
+        elif revision:
+            print("No commits in range.", flush=True)
+
+        while True:
+            ready, _, _ = select.select([terminal], [], [], 0.5 if follow else None)
+            if ready:
+                keys = os.read(terminal, 1024)
+                if not keys:
+                    return
+                for key in keys:
+                    if key == ord("d") and follow:
+                        commits.clear()
+                        selected = -1
+                        clear()
+                    elif key in b"\tfjk":
+                        if key == 9:
+                            side_by_side = not side_by_side
+                        elif key == ord("f"):
+                            files_only = not files_only
+                        elif key == ord("j") and selected + 1 < len(commits):
+                            selected += 1
+                        elif key == ord("k") and selected > 0:
+                            selected -= 1
+                        else:
+                            continue
+                        if selected >= 0:
+                            clear()
+                            render(git, repo, delta, commits[selected], side_by_side, files_only)
+
+            if not follow:
+                continue
+
+            current = tip()
+            if not current or current == previous:
+                continue
+
+            specs = [current]
+            if previous:
+                specs.append(f"^{previous}")
+            arrived = revisions(git, *specs)
+            for commit in arrived:
+                render(git, repo, delta, commit, side_by_side, files_only)
+            if arrived:
+                commits.extend(arrived)
+                selected = len(commits) - 1
+            previous = current
+    finally:
+        termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Review Git commits and follow new commits in the terminal.")
+    parser.add_argument("-C", dest="repo", default=".", metavar="REPO")
+    parser.add_argument("--follow", action="store_true", help="follow new commits after loading a range")
+    parser.add_argument("revision", nargs="?", help="a commit or range such as HEAD~5..HEAD")
+    args = parser.parse_args()
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        parser.error("run in an interactive terminal")
+    delta = shutil.which("delta")
+    if not delta:
+        parser.error("delta is required")
+
+    git = ["git", "--no-pager", "-C", args.repo]
+    subprocess.run([*git, "rev-parse", "--git-dir"], stdout=subprocess.DEVNULL, check=True)
+    branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
+                            capture_output=True, text=True)
+    review(git, args.repo, branch.stdout.strip() or "HEAD", delta,
+           args.revision, args.follow or args.revision is None)
+
+
+def terminate(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)

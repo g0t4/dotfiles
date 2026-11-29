@@ -94,6 +94,7 @@ end
 mkdir -p $HOME/bin
 ln -s $dotfiles_dir/git/git-commit-with-function-context $HOME/bin/.
 ln -s $dotfiles_dir/git/git-prune-unpushed-reflog $HOME/bin/.
+ln -s $dotfiles_dir/git/git-tail $HOME/bin/.
 
 # *** lesskey
 ln -f -s $dotfiles_dir/.config/lesskey $HOME/.config/.
