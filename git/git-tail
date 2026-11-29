@@ -203,7 +203,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  j/k or ←/→ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  j/k or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -211,12 +211,12 @@ def review(git, repo, ref, delta, revision, follow_latest):
     settings = termios.tcgetattr(terminal)
     key_sequences = {
         b"\x1b[15~": b"r",
-        b"\x1b[D": b"k", b"\x1b[C": b"j",
-        b"\x1bOD": b"k", b"\x1bOC": b"j",
+        b"\x1b[A": b"j", b"\x1b[B": b"k",
+        b"\x1bOA": b"j", b"\x1bOB": b"k",
     }
     try:
         curses.setupterm()
-        for capability, key in (("kf5", b"r"), ("kcub1", b"k"), ("kcuf1", b"j")):
+        for capability, key in (("kf5", b"r"), ("kcuu1", b"j"), ("kcud1", b"k")):
             sequence = curses.tigetstr(capability)
             if sequence:
                 key_sequences[sequence] = key
