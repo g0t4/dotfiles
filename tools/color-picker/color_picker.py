@@ -6,7 +6,7 @@
 #   "pyobjc-framework-ScreenCaptureKit>=12.0",
 # ]
 # ///
-"""Pick screen colors. Click to copy, y to copy all, c to clear, Command-Q to quit."""
+"""Pick screen colors. Click to copy, y to copy all, c to clear, q/F9/Esc to quit."""
 
 import os
 import signal
@@ -53,15 +53,15 @@ class PickerWindow(A.NSWindow):
         kind = event.type()
         if kind == A.NSEventTypeKeyDown:
             command = event.modifierFlags() & A.NSEventModifierFlagCommand
-            key = event.charactersIgnoringModifiers()
-            command_q = command and key == "q"
-            if command_q or event.keyCode() == 53:
+            key = event.characters()
+            command_q = command and event.charactersIgnoringModifiers() == "q"
+            if command_q or key in ("q", A.NSF9FunctionKey, "\x1b"):
                 A.NSApp.terminate_(None)
             elif event.keyCode() in (36, 76):
                 self.picker.pick(released=True)
-            elif not command and event.characters() == "y":
+            elif not command and key == "y":
                 self.picker.copyPicks()
-            elif not command and event.characters() == "c":
+            elif not command and key == "c":
                 self.picker.picks.clear()
                 if self.picker.active_view is not None:
                     self.picker.active_view.setNeedsDisplay_(True)
@@ -120,7 +120,7 @@ class PickerView(A.NSView):
             F.NSString.stringWithString_(f"{channel}: {value:02X}").drawAtPoint_withAttributes_(
                 (panel_x + 122, panel_y + 80 - 18 * index), attributes
             )
-        F.NSString.stringWithString_("Click / ↩ copy   ⌘Q").drawAtPoint_withAttributes_(
+        F.NSString.stringWithString_("Click/↩  q/F9/Esc quit").drawAtPoint_withAttributes_(
             (panel_x + 10, panel_y + 10), attributes
         )
         if visible_picks:

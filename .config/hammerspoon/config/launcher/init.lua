@@ -1265,7 +1265,7 @@ local bookmarks = {
         name = "color-picker",
         keywords = {"color picker", "eyedropper", "pixel color"},
         text = "Color Picker",
-        subText = "Click to pick · y copies all · c clears · ⌘Q quits",
+        subText = "Click to pick · y copies all · c clears · q/F9/Esc quits",
         image = hs.image.imageFromName("NSColorPanel"),
     },
     {
