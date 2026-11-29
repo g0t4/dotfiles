@@ -434,6 +434,7 @@ end
 abbr glo git_unpushed_commits # composed by gsl
 abbr gup git_unpushed_commits
 abbr gt 'git tail'
+abbr gtf 'git tail --follow'
 function git_unpushed_commits --description "(g)it (u)n(p)ushed commits"
     # think `glo` that also works w/o remotes (currently glo blows up w/o remotes)
     # PRN port to pwsh and zsh
