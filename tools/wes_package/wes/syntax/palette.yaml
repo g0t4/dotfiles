@@ -1,5 +1,5 @@
 # Add sibling themes under themes. Colors are six-digit RGB hex.
-default_theme: default
+default_theme: keychron_player
 themes:
   default:
     background: '#1f2229'
@@ -23,7 +23,11 @@ themes:
     comment: '#707a8f'
     keyword: '#b394e3'
     function: '#82b0df'
-    type: '#d65278'
+    #
+    # * type (currently) used for markdown **emphasis**, python class names
+    # type: '#e07b98' # d65278 + 10% lightness (use color_shifter to adjust S/L)
+    type: '#ff8faf' # d65278  S100 L78
+    #
     string: '#acd095'
     number: '#dfa477'
     builtin: '#8ecbbb'
@@ -32,7 +36,11 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
-
+    #
+    # FYI use your new color picker to quickly select a list of colors and paste them below
+    #
+    # FYI leave the original values as-is here:
+    #
     # keychron player keycap theme
     #      #d65278 pink keycaps
     #      #2e3b9d blue-ish keycaps
