@@ -74,22 +74,25 @@ function call or distinguish every type annotation from an ordinary name. Use
 `--tokens` to see exactly what it recognized before changing a color mapping.
 The optional Rich renderer consumes the same custom Pygments style.
 
-### Preview in Neovim
+### Wes colors in Neovim
 
-Run `:colorscheme wes` with the dotfiles Neovim config and its Python
-`.venv`. It reads the same YAML and follows `default_theme` each time you
-load it. The preview uses OneDark's editor UI and maps Lua and Python
-Tree-sitter captures to the shared palette roles. Tree-sitter and Pygments
-recognize different tokens, so some spans can differ.
+With the dotfiles config and its Python `.venv`, OneDark automatically
+uses the Wes palette for Lua and Python Tree-sitter captures, including
+Lua and Python code in Markdown fences. The editor UI and other languages
+use OneDark. The colors follow the YAML's `default_theme`. Run
+`:colorscheme onedark` to reload them after editing the palette.
 
-Open the existing specimens side by side from the dotfiles root:
+Try the existing specimens side by side from the dotfiles root.
 
 ```sh
-nvim -O tools/wes_package/examples/sample.{lua,py} '+colorscheme wes'
+nvim -O tools/wes_package/examples/sample.{lua,py}
 ```
 
-Use `:Inspect` on a token to see which capture gave it its color.
-Use `:colorscheme onedark` to switch back.
+Run `:colorscheme wes` to apply the Wes foreground and background
+throughout the editor and preview its Lua and Python syntax colors.
+`:colorscheme onedark` returns to the automatic syntax colors.
+Use `:Inspect` on a token to see its Tree-sitter captures. Tree-sitter
+and Pygments recognize different tokens, so some spans can differ.
 
 #### Where the Lua queries come from
 
@@ -110,7 +113,7 @@ List the files used by the current session. Use `"python"` in place of
 ```
 
 The queries decide which syntax nodes get a capture, such as
-`@keyword.return`. The [Wes colorscheme](../../.config/nvim/colors/wes.lua)
+`@keyword.return`. The [Wes highlight mappings](../../.config/nvim/lua/non-plugins/wes_syntax_colors.lua)
 assigns the matching Lua highlight group `@keyword.return.lua` the YAML
 palette's `keyword` color.
 

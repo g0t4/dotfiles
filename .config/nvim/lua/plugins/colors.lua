@@ -98,6 +98,7 @@ return {
                 "colorscheme onedark_dark " too high contrast, but ok w/ my bg override (in fact almost looks same as vivid w/ new bg color)
                 set termguicolors
             ]]
+            require("non-plugins.wes_syntax_colors").setup()
         end,
     },
 
