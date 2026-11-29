@@ -15,3 +15,46 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+
+  keychron_player:
+    background: '#1f2229'
+    text: '#cecece'
+    comment: '#707a8f'
+    keyword: '#b394e3'
+    function: '#82b0df'
+    type: '#d65278'
+    string: '#acd095'
+    number: '#dfa477'
+    builtin: '#8ecbbb'
+    decorator: '#8ecbbb'
+    operator: '#b4bbc5'
+    punctuation: '#a0a8b5'
+    escape: '#d9bd83'
+    error: '#ee7e78'
+
+    # keychron player keycap theme
+    #      #d65278 pink keycaps
+    #      #2e3b9d blue-ish keycaps
+    #      #2b2670 purple-ish keycaps
+    #      #7ddded cyan lettering on blue keycaps
+    #
+    #      #b65384 pink text on purple keys
+
+
+    # * keychron inspired color ideas (from keycap sets)
+    #  these are just colors I liked and might want to try (remove if not useful)
+    #  note you will need to adjust hue most likely
+    #
+    # https://www.keychron.com/collections/all-keycaps/products/double-shot-pbt-osa-full-set-keycap-set
+    # #cf635e redish esc/enter keys
+    #    was on a white keyboard so might be a problem?
+    #
+    #
+
+#6A6CA9
+#403B3A
+#9C7B8C
+#5E798C
+#7554A1
+#1D1D1D
+#383838
