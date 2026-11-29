@@ -28,24 +28,20 @@ def render_icdiff(git, show, icdiff, commit, width):
         [*git, "config", "--get", "icdiff.options"], capture_output=True, text=True,
     ).stdout
     tool = shlex.join([icdiff, *shlex.split(options), "--is-git-diff", f"--cols={width}"])
-    subprocess.run([*show, "--no-patch", "--color=always", commit, "--"], check=True)
-    subprocess.run(
+    header = subprocess.check_output([*show, "--no-patch", "--color=always", commit, "--"])
+    return header + subprocess.check_output(
         [*git, "difftool", "--no-prompt", f"--extcmd={tool}", "--no-textconv",
          base, commit, "--"],
-        check=True,
     )
 
 
-def render(git, repo, delta, commit, side_by_side, files_only, function_context, icdiff):
-    width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
+def render(git, repo, delta, commit, width, side_by_side, files_only, function_context, icdiff):
     show = [*git, "show", "--format=medium", "--diff-merges=first-parent",
             "--no-ext-diff", "--no-textconv"]
     if files_only:
-        subprocess.run([*show, f"--stat={width}", "--color=always", commit, "--"], check=True)
-        return width
+        return subprocess.check_output([*show, f"--stat={width}", "--color=always", commit, "--"])
     if icdiff:
-        render_icdiff(git, show, icdiff, commit, width)
-        return width
+        return render_icdiff(git, show, icdiff, commit, width)
     if function_context:
         show.append("--function-context")
     patch = subprocess.check_output([*show, "--patch", "--no-color", commit, "--"])
@@ -54,15 +50,22 @@ def render(git, repo, delta, commit, side_by_side, files_only, function_context,
     layout = "true" if side_by_side else "false"
     overrides = env.get("GIT_CONFIG_PARAMETERS", "")
     env["GIT_CONFIG_PARAMETERS"] = f"{overrides} 'delta.side-by-side'='{layout}'".strip()
-    subprocess.run(
+    return subprocess.check_output(
         [delta, "--line-numbers", "--paging=never", f"--width={width}"],
-        cwd=repo, env=env, input=patch, check=True,
+        cwd=repo, env=env, input=patch,
     )
-    return width
 
 
 def clear():
     print("\033[H\033[2J", end="", flush=True)
+
+
+def set_review_terminal(terminal):
+    tty.setcbreak(terminal)
+    # Keep Ctrl+C as a signal and make macOS's delayed suspend key (Ctrl+Y) input.
+    settings = termios.tcgetattr(terminal)
+    settings[3] &= ~termios.IEXTEN
+    termios.tcsetattr(terminal, termios.TCSANOW, settings)
 
 
 def read_key(terminal, key_sequences):
@@ -140,6 +143,25 @@ def draw_overview(git, commits, selected, size):
     first_patch_row = len(rows) + 2
     output.append(f"\033[?7h\033[{first_patch_row};{size.lines}r\033[{first_patch_row};1H")
     print("".join(output), end="", flush=True)
+    return first_patch_row
+
+
+def draw_page(lines, offset, first_row, size):
+    page_height = max(1, size.lines - first_row)
+    offset = min(max(0, offset), max(0, len(lines) - page_height))
+    visible = lines[offset:offset + page_height]
+    output = [f"\033[{first_row};1H\033[J\033[?7l".encode()]
+    for row, line in enumerate(visible, first_row):
+        output.extend((f"\033[{row};1H".encode(), line, b"\033[0m"))
+    cursor_row = min(size.lines or 1, first_row + len(visible))
+    output.append(f"\033[{cursor_row};1H".encode())
+    if len(lines) > page_height and size.lines > first_row:
+        status = f"{offset + 1}-{offset + len(visible)}/{len(lines)}  ^E/^Y lines  Space/b pages"
+        output.append(f"\033[2m{status[:size.columns]}\033[0m\033[{cursor_row};1H".encode())
+    output.append(b"\033[?7h")
+    sys.stdout.buffer.write(b"".join(output))
+    sys.stdout.buffer.flush()
+    return offset
 
 
 def revisions(git, *specs):
@@ -204,7 +226,7 @@ def push_oldest(git, ref, commit, terminal, settings):
              f"--force-with-lease={target}:{tip}", "--", remote, f"{commit}:{target}"],
         )
     finally:
-        tty.setcbreak(terminal)
+        set_review_terminal(terminal)
     return result.returncode == 0
 
 
@@ -238,29 +260,28 @@ def review(git, repo, ref, delta, revision, follow_latest):
     files_only = False
     function_context = False
     icdiff = None
-    rendered_width = None
     overview_open = True
-    overview_size = None
-
-    def draw(commit):
-        nonlocal rendered_width
-        rendered_width = render(git, repo, delta, commit, side_by_side,
-                                files_only, function_context, icdiff)
+    detail_top = 1
+    detail_size = None
+    detail_lines = []
+    offset = 0
 
     def redraw(intro=None):
-        nonlocal overview_size
-        if overview_size is not None:
+        nonlocal detail_top, detail_size, detail_lines, offset
+        if detail_top > 1:
             print("\033[r", end="", flush=True)
-            overview_size = None
         clear()
-        size = os.get_terminal_size(sys.stdout.fileno())
-        if overview_open and size.lines >= 5 and size.columns:
-            draw_overview(git, commits, selected, size)
-            overview_size = size
-        if intro:
-            print(intro, flush=True)
+        detail_top = 1
+        detail_size = os.get_terminal_size(sys.stdout.fileno())
+        if overview_open and detail_size.lines >= 5 and detail_size.columns:
+            detail_top = draw_overview(git, commits, selected, detail_size)
+        detail_lines = [intro.encode()] if intro else []
         if selected >= 0:
-            draw(commits[selected])
+            patch = render(git, repo, delta, commits[selected], detail_size.columns or 80,
+                           side_by_side, files_only, function_context, icdiff)
+            if patch:
+                detail_lines.extend(patch.removesuffix(b"\n").split(b"\n"))
+        offset = draw_page(detail_lines, offset, detail_top, detail_size)
 
     label = revision or "Unpushed"
     if follow:
@@ -273,12 +294,14 @@ def review(git, repo, ref, delta, revision, follow_latest):
     settings = termios.tcgetattr(terminal)
     key_sequences = {
         b"\x1b[15~": b"r",
+        b"\x1b[5~": b"b", b"\x1b[6~": b" ",
         b"\x1b[A": b"k", b"\x1b[B": b"j",
         b"\x1bOA": b"k", b"\x1bOB": b"j",
     }
     try:
         curses.setupterm()
-        for capability, key in (("kf5", b"r"), ("kcuu1", b"k"), ("kcud1", b"j")):
+        for capability, key in (("kf5", b"r"), ("kcuu1", b"k"), ("kcud1", b"j"),
+                                ("kpp", b"b"), ("knp", b" ")):
             sequence = curses.tigetstr(capability)
             if sequence:
                 key_sequences[sequence] = key
@@ -296,7 +319,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
 
     previous_handler = signal.signal(signal.SIGWINCH, resized)
     try:
-        tty.setcbreak(terminal)
+        set_review_terminal(terminal)
         redraw(f"{label}  ·  {controls}  ·  Ctrl+C quit")
         if not commits:
             print(empty_message, flush=True)
@@ -313,12 +336,19 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 key = read_key(terminal, key_sequences)
                 if not key:
                     return
-                if key == b"o":
+                if key in b" \x05b\x19":
+                    if selected < 0:
+                        continue
+                    page = max(1, detail_size.lines - detail_top - 1)
+                    step = {b" ": page, b"b": -page, b"\x05": 3, b"\x19": -3}[key]
+                    offset = draw_page(detail_lines, offset + step, detail_top, detail_size)
+                elif key == b"o":
                     overview_open = not overview_open
                     redraw()
                 elif key == b"d" and follow:
                     commits.clear()
                     selected = -1
+                    offset = 0
                     redraw()
                 elif key == b"p":
                     if selected != 0:
@@ -327,17 +357,16 @@ def review(git, repo, ref, delta, revision, follow_latest):
                     if push_oldest(git, ref, commits[0], terminal, settings):
                         commits.pop(0)
                         selected = 0 if commits else -1
-                        if overview_open:
-                            redraw()
-                        elif commits:
-                            draw(commits[selected])
-                        else:
+                        offset = 0
+                        redraw()
+                        if not commits:
                             print("Review queue is empty.", flush=True)
                 elif key in b"\tfWijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
                     elif key == b"f":
                         files_only = not files_only
+                        offset = 0
                     elif key == b"W":
                         function_context = not function_context
                     elif key == b"i":
@@ -350,8 +379,10 @@ def review(git, repo, ref, delta, revision, follow_latest):
                                 continue
                     elif key == b"k" and selected + 1 < len(commits):
                         selected += 1
+                        offset = 0
                     elif key == b"j" and selected > 0:
                         selected -= 1
+                        offset = 0
                     elif key != b"r":
                         continue
                     if selected >= 0 or overview_open:
@@ -359,10 +390,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
 
             if resize_at is not None and time.monotonic() >= resize_at:
                 resize_at = None
-                size = os.get_terminal_size(sys.stdout.fileno())
-                if overview_open and size != overview_size:
-                    redraw()
-                elif selected >= 0 and (size.columns or 80) != rendered_width:
+                if os.get_terminal_size(sys.stdout.fileno()) != detail_size:
                     redraw()
 
             if not follow:
@@ -379,19 +407,15 @@ def review(git, repo, ref, delta, revision, follow_latest):
             if arrived:
                 commits.extend(arrived)
                 selected = len(commits) - 1
-                if overview_open:
-                    redraw()
-                else:
-                    for commit in arrived:
-                        draw(commit)
+                offset = 0
+                redraw()
             previous = current
     finally:
         signal.signal(signal.SIGWINCH, previous_handler)
         os.close(resize_read)
         os.close(resize_write)
         termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
-        if overview_size is not None:
-            print("\033[r\033[999;1H", flush=True)
+        print("\033[r\033[999;1H", flush=True)
 
 
 def main():
