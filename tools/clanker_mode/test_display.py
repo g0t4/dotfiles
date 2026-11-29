@@ -40,7 +40,8 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
         assert panel.startswith("    🐚 > print(")
         assert "╭" not in panel
         assert call["name"] not in panel
-    assert result.splitlines()[-1].rstrip() == " " * 9 + "[green]literal output[/green]"
+    assert not result.splitlines()[-1].strip()
+    assert result.splitlines()[-2].rstrip() == " " * 9 + "[green]literal output[/green]"
     assert "# Heading" in render(assistant_panel("# Heading", 100))
 
 

@@ -99,7 +99,8 @@ def tool_panel(call, width, result=None):
         lane = min(width, 160)
         margin = (width - lane) // 2
         inset = min(4, max(0, lane - prompt.cell_len - 2))
-        return Padding(command, (0, width - lane - margin, 0, margin + inset), expand=False)
+        bottom = 1 if result is not None else 0
+        return Padding(command, (0, width - lane - margin, bottom, margin + inset), expand=False)
     body = command
     if result is not None:
         body = Group(command, Text(), Text.from_ansi(str(result.content)))
