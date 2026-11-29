@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import curses
 import os
 import select
 import shutil
@@ -11,7 +12,8 @@ import tty
 
 
 def render(git, repo, delta, commit, side_by_side, files_only):
-    detail = "--stat" if files_only else "--patch"
+    width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
+    detail = f"--stat={width}" if files_only else "--patch"
     patch = subprocess.run(
         [*git, "show", "--format=medium", detail, "--diff-merges=first-parent",
          "--no-color", "--no-ext-diff", "--no-textconv", commit, "--"],
@@ -23,13 +25,30 @@ def render(git, repo, delta, commit, side_by_side, files_only):
     overrides = env.get("GIT_CONFIG_PARAMETERS", "")
     env["GIT_CONFIG_PARAMETERS"] = f"{overrides} 'delta.side-by-side'='{layout}'".strip()
     subprocess.run(
-        [delta, "--line-numbers", "--paging=never"],
+        [delta, "--line-numbers", "--paging=never", f"--width={width}"],
         cwd=repo, env=env, input=patch.stdout, check=True,
     )
 
 
 def clear():
     print("\033[H\033[2J", end="", flush=True)
+
+
+def read_key(terminal, f5_sequences):
+    key = os.read(terminal, 1)
+    if key != b"\x1b":
+        return key
+    while any(sequence.startswith(key) for sequence in f5_sequences):
+        ready, _, _ = select.select([terminal], [], [], 0.1)
+        if not ready:
+            break
+        next_byte = os.read(terminal, 1)
+        if not next_byte:
+            break
+        key += next_byte
+        if key in f5_sequences:
+            return b"r"
+    return b"\x1b"
 
 
 def revisions(git, *specs):
@@ -127,12 +146,20 @@ def review(git, repo, ref, delta, revision, follow):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  j/k next/prev"
+    controls = "Tab layout  ·  f files/patch  ·  j/k next/prev  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
     terminal = sys.stdin.fileno()
     settings = termios.tcgetattr(terminal)
+    f5_sequences = {b"\x1b[15~"}
+    try:
+        curses.setupterm()
+        f5 = curses.tigetstr("kf5")
+        if f5:
+            f5_sequences.add(f5)
+    except curses.error:
+        pass
     try:
         tty.setcbreak(terminal)
         print(f"{label}  ·  {controls}  ·  Ctrl+C quit", flush=True)
@@ -144,39 +171,38 @@ def review(git, repo, ref, delta, revision, follow):
         while True:
             ready, _, _ = select.select([terminal], [], [], 0.5 if follow else None)
             if ready:
-                keys = os.read(terminal, 1024)
-                if not keys:
+                key = read_key(terminal, f5_sequences)
+                if not key:
                     return
-                for key in keys:
-                    if key == ord("d") and follow:
-                        commits.clear()
-                        selected = -1
-                        clear()
-                    elif key == ord("p"):
-                        if selected != 0:
-                            print("Select the oldest commit to push.", flush=True)
-                            continue
-                        if push_oldest(git, ref, commits[0], terminal, settings):
-                            commits.pop(0)
-                            selected = 0 if commits else -1
-                            if commits:
-                                render(git, repo, delta, commits[selected], side_by_side, files_only)
-                            else:
-                                print("Review queue is empty.", flush=True)
-                    elif key in b"\tfjk":
-                        if key == 9:
-                            side_by_side = not side_by_side
-                        elif key == ord("f"):
-                            files_only = not files_only
-                        elif key == ord("j") and selected + 1 < len(commits):
-                            selected += 1
-                        elif key == ord("k") and selected > 0:
-                            selected -= 1
-                        else:
-                            continue
-                        if selected >= 0:
-                            clear()
+                if key == b"d" and follow:
+                    commits.clear()
+                    selected = -1
+                    clear()
+                elif key == b"p":
+                    if selected != 0:
+                        print("Select the oldest commit to push.", flush=True)
+                        continue
+                    if push_oldest(git, ref, commits[0], terminal, settings):
+                        commits.pop(0)
+                        selected = 0 if commits else -1
+                        if commits:
                             render(git, repo, delta, commits[selected], side_by_side, files_only)
+                        else:
+                            print("Review queue is empty.", flush=True)
+                elif key in b"\tfjkr":
+                    if key == b"\t":
+                        side_by_side = not side_by_side
+                    elif key == b"f":
+                        files_only = not files_only
+                    elif key == b"j" and selected + 1 < len(commits):
+                        selected += 1
+                    elif key == b"k" and selected > 0:
+                        selected -= 1
+                    elif key != b"r":
+                        continue
+                    if selected >= 0:
+                        clear()
+                        render(git, repo, delta, commits[selected], side_by_side, files_only)
 
             if not follow:
                 continue
