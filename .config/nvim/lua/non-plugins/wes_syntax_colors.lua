@@ -1,21 +1,27 @@
 local M = {}
 local api = vim.api
 local source = debug.getinfo(1, "S").source:sub(2)
-local root = vim.fs.dirname(vim.uv.fs_realpath(source) or source) .. "/../../../.."
 
 function M.load_palette()
-    local python = root .. "/.venv/bin/python"
+    local root = vim.env.WES_DOTFILES
+    if not root or root == "" then
+        root = vim.fs.dirname(vim.uv.fs_realpath(source) or source) .. "/../../../.."
+    end
+    local python = vim.fs.joinpath(root, ".venv/bin/python")
+    local palette = vim.fs.joinpath(root, "tools/wes_package/wes/syntax/palette.yaml")
     if vim.fn.executable(python) == 0 then
-        error("The wes colorscheme needs the dotfiles Python environment (.venv).", 0)
+        error("The wes colorscheme needs the dotfiles Python environment at " .. python, 0)
     end
 
     local result = vim.system({
         python, "-c", [[
 import json
+import sys
 from wes.syntax import load_style
 
-print(json.dumps(load_style()[0]))
+print(json.dumps(load_style(sys.argv[1])[0]))
 ]],
+        palette,
     }, { cwd = root, text = true }):wait()
     if result.code ~= 0 then
         error("Could not load the wes.syntax palette:\n" .. vim.trim(result.stderr), 0)

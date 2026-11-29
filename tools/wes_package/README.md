@@ -81,6 +81,8 @@ uses the Wes palette for Lua and Python Tree-sitter captures, including
 Lua and Python code in Markdown fences. The editor UI and other languages
 use OneDark. The colors follow the YAML's `default_theme`. Run
 `:colorscheme onedark` to reload them after editing the palette.
+Neovim finds the palette and Python environment through `$WES_DOTFILES`.
+When the variable is unset, it locates the repo through the config file.
 
 Try the existing specimens side by side from the dotfiles root.
 
