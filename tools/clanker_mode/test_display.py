@@ -213,3 +213,24 @@ def test_user_message_stays_in_scrollback_as_a_literal_right_aligned_box():
     assert "👤 Wes" in lines[0]
     assert "read [red]this[/red]" in lines[1]
     assert "then stop" in lines[2]
+
+
+@pytest.mark.parametrize("reasoning, content", [
+    ("Inspect the active file.", "# Looking now"),
+    ("Inspect the active file.", ""),
+    ("", "# Looking now"),
+    ("", ""),
+])
+def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
+    call = {"name": "inspect", "args": {}, "id": "one"}
+    output = io.StringIO()
+    with TurnDisplay(Console(file=output, width=100)) as display:
+        display("assistant", AIMessage(content=content, tool_calls=[call],
+                                      additional_kwargs={"reasoning_content": reasoning}))
+        display("tool_start", {"call": call, "index": 0, "total": 1})
+        display("tool_result", ToolMessage(content="ok", tool_call_id="one"))
+    rendered = output.getvalue()
+    assert rendered.count("✨ Clanker") == int(bool(reasoning or content))
+    sections = [s for s in (reasoning, content, "Tool call 1/1", "🔧 Tool result") if s]
+    positions = [rendered.index(s) for s in sections]
+    assert positions == sorted(positions)

@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import ClassVar
 
-from rich.console import Console, ConsoleDimensions
+from rich.console import Console, ConsoleDimensions, Group
 from rich.live import Live
 from rich.padding import Padding
 from rich.panel import Panel
@@ -65,10 +65,12 @@ class MessagePanel:
         yield Padding(panel, (0, 0, 0, left), expand=False)
 
 
-def assistant_panel(answer, width):
-    return MessagePanel(
-        syntax(answer, "markdown", word_wrap=True), "✨ Clanker", "yellow", width
-    )
+def assistant_panel(answer, width, *, reasoning=""):
+    body = syntax(answer, "markdown", word_wrap=True)
+    if reasoning:
+        rationale = Text(TERMINAL_CONTROLS.sub("", reasoning), style="italic dim")
+        body = Group(rationale, Text(), body) if answer else rationale
+    return MessagePanel(body, "✨ Clanker", "yellow", width)
 
 
 def tool_panel(call, index, total, width):
@@ -184,8 +186,11 @@ class TurnDisplay:
         self.stop_preview()
         if event == "assistant":
             # The final answer is rendered once on stdout by the alias.
-            if payload.tool_calls and payload.text:
-                self.console.print(assistant_panel(payload.text, self.console.width))
+            reasoning = payload.additional_kwargs.get("reasoning_content")
+            if payload.tool_calls and (payload.text or reasoning):
+                self.console.print(
+                    assistant_panel(payload.text, self.console.width, reasoning=reasoning)
+                )
         elif event == "tool_start":
             self.console.print(
                 tool_panel(
