@@ -16,12 +16,12 @@ import unicodedata
 
 def render(git, repo, delta, commit, side_by_side, files_only):
     width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
-    detail = f"--stat={width}" if files_only else "--patch"
-    patch = subprocess.run(
-        [*git, "show", "--format=medium", detail, "--diff-merges=first-parent",
-         "--no-color", "--no-ext-diff", "--no-textconv", commit, "--"],
-        stdout=subprocess.PIPE, check=True,
-    )
+    show = [*git, "show", "--format=medium", "--diff-merges=first-parent",
+            "--no-ext-diff", "--no-textconv"]
+    if files_only:
+        subprocess.run([*show, f"--stat={width}", "--color=always", commit, "--"], check=True)
+        return width
+    patch = subprocess.check_output([*show, "--patch", "--no-color", commit, "--"])
     env = os.environ.copy()
     # Delta reads git -c overrides, including the user's other delta settings.
     layout = "true" if side_by_side else "false"
@@ -29,7 +29,7 @@ def render(git, repo, delta, commit, side_by_side, files_only):
     env["GIT_CONFIG_PARAMETERS"] = f"{overrides} 'delta.side-by-side'='{layout}'".strip()
     subprocess.run(
         [delta, "--line-numbers", "--paging=never", f"--width={width}"],
-        cwd=repo, env=env, input=patch.stdout, check=True,
+        cwd=repo, env=env, input=patch, check=True,
     )
     return width
 
@@ -80,7 +80,7 @@ def overview_row(line, columns, style):
 
 
 def draw_overview(git, commits, selected, size):
-    capacity = max(1, size.lines // 3 - 1)
+    capacity = max(1, size.lines // 3 - 2)
     count = len(commits)
     start = min(max(0, selected - capacity // 2), max(0, count - capacity))
     end = min(start + capacity, count)
@@ -110,7 +110,7 @@ def draw_overview(git, commits, selected, size):
         style = "\033[7m" if line.startswith("> ") else "\033[1m" if row == 1 else ""
         text = overview_row(line, size.columns, style)
         output.append(f"\033[{row};1H{text}\033[0m")
-    first_patch_row = len(rows) + 1
+    first_patch_row = len(rows) + 2
     output.append(f"\033[?7h\033[{first_patch_row};{size.lines}r\033[{first_patch_row};1H")
     print("".join(output), end="", flush=True)
 
@@ -210,14 +210,14 @@ def review(git, repo, ref, delta, revision, follow_latest):
     side_by_side = True
     files_only = False
     rendered_width = None
-    overview_open = False
+    overview_open = True
     overview_size = None
 
     def draw(commit):
         nonlocal rendered_width
         rendered_width = render(git, repo, delta, commit, side_by_side, files_only)
 
-    def redraw():
+    def redraw(intro=None):
         nonlocal overview_size
         if overview_size is not None:
             print("\033[r", end="", flush=True)
@@ -227,6 +227,8 @@ def review(git, repo, ref, delta, revision, follow_latest):
         if overview_open and size.lines >= 5 and size.columns:
             draw_overview(git, commits, selected, size)
             overview_size = size
+        if intro:
+            print(intro, flush=True)
         if selected >= 0:
             draw(commits[selected])
 
@@ -265,10 +267,8 @@ def review(git, repo, ref, delta, revision, follow_latest):
     previous_handler = signal.signal(signal.SIGWINCH, resized)
     try:
         tty.setcbreak(terminal)
-        print(f"{label}  ·  {controls}  ·  Ctrl+C quit", flush=True)
-        if commits:
-            draw(commits[selected])
-        else:
+        redraw(f"{label}  ·  {controls}  ·  Ctrl+C quit")
+        if not commits:
             print(empty_message, flush=True)
 
         while True:
