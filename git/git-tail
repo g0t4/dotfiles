@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import termios
+import time
 import tty
 
 
@@ -28,6 +29,7 @@ def render(git, repo, delta, commit, side_by_side, files_only):
         [delta, "--line-numbers", "--paging=never", f"--width={width}"],
         cwd=repo, env=env, input=patch.stdout, check=True,
     )
+    return width
 
 
 def clear():
@@ -143,6 +145,12 @@ def review(git, repo, ref, delta, revision, follow):
     selected = 0 if commits else -1
     side_by_side = True
     files_only = False
+    rendered_width = None
+
+    def draw(commit):
+        nonlocal rendered_width
+        rendered_width = render(git, repo, delta, commit, side_by_side, files_only)
+
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
@@ -160,17 +168,34 @@ def review(git, repo, ref, delta, revision, follow):
             f5_sequences.add(f5)
     except curses.error:
         pass
+    resize_read, resize_write = os.pipe()
+    os.set_blocking(resize_write, False)
+    resize_at = None
+
+    def resized(_signum, _frame):
+        try:
+            os.write(resize_write, b"w")
+        except BlockingIOError:
+            pass
+
+    previous_handler = signal.signal(signal.SIGWINCH, resized)
     try:
         tty.setcbreak(terminal)
         print(f"{label}  ·  {controls}  ·  Ctrl+C quit", flush=True)
         if commits:
-            render(git, repo, delta, commits[selected], side_by_side, files_only)
+            draw(commits[selected])
         else:
             print(empty_message, flush=True)
 
         while True:
-            ready, _, _ = select.select([terminal], [], [], 0.5 if follow else None)
-            if ready:
+            timeout = 0.5 if follow else None
+            if resize_at is not None:
+                timeout = max(0, resize_at - time.monotonic())
+            ready, _, _ = select.select([terminal, resize_read], [], [], timeout)
+            if resize_read in ready:
+                os.read(resize_read, 4096)
+                resize_at = time.monotonic() + 0.15
+            if terminal in ready:
                 key = read_key(terminal, f5_sequences)
                 if not key:
                     return
@@ -186,7 +211,7 @@ def review(git, repo, ref, delta, revision, follow):
                         commits.pop(0)
                         selected = 0 if commits else -1
                         if commits:
-                            render(git, repo, delta, commits[selected], side_by_side, files_only)
+                            draw(commits[selected])
                         else:
                             print("Review queue is empty.", flush=True)
                 elif key in b"\tfjkr":
@@ -202,7 +227,14 @@ def review(git, repo, ref, delta, revision, follow):
                         continue
                     if selected >= 0:
                         clear()
-                        render(git, repo, delta, commits[selected], side_by_side, files_only)
+                        draw(commits[selected])
+
+            if resize_at is not None and time.monotonic() >= resize_at:
+                resize_at = None
+                columns = os.get_terminal_size(sys.stdout.fileno()).columns or 80
+                if selected >= 0 and columns != rendered_width:
+                    clear()
+                    draw(commits[selected])
 
             if not follow:
                 continue
@@ -216,12 +248,15 @@ def review(git, repo, ref, delta, revision, follow):
                 specs.append(f"^{previous}")
             arrived = revisions(git, *specs)
             for commit in arrived:
-                render(git, repo, delta, commit, side_by_side, files_only)
+                draw(commit)
             if arrived:
                 commits.extend(arrived)
                 selected = len(commits) - 1
             previous = current
     finally:
+        signal.signal(signal.SIGWINCH, previous_handler)
+        os.close(resize_read)
+        os.close(resize_write)
         termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
 
 
