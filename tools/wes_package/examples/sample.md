@@ -44,7 +44,7 @@ end
 
 See [the baseline][theme]. ~~An old idea~~ can recede gently.
 
-[theme]: ../palette.json
+[theme]: ../wes/syntax/palette.yaml
 
 Another heading style
 ---------------------

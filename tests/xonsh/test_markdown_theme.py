@@ -23,8 +23,8 @@ def test_grayscale_removes_chroma_without_changing_default():
     spec = importlib.util.spec_from_file_location('lab', WES_PACKAGE_DIR / 'highlight.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    original, _ = module.load_style(WES_PACKAGE_DIR / 'wes/syntax/palette.json')
-    gray, _ = module.load_style(WES_PACKAGE_DIR / 'wes/syntax/palette.json', grayscale=True)
+    original, _ = module.load_style()
+    gray, _ = module.load_style(grayscale=True)
     for role, color in gray.items():
         assert color[1:3] == color[3:5] == color[5:7]
         assert abs(module.contrast(original[role], original['background']) - module.contrast(color, gray['background'])) < 0.15

@@ -1,7 +1,7 @@
 """Build a Rich theme from the wes_package palette.
 
 The palette lives in the ``wes.syntax`` package
-(``tools/wes_package/wes/syntax/palette.json``) and is the single source of
+(``tools/wes_package/wes/syntax/palette.yaml``) and is the single source of
 truth for Wes's colors -- the same one ``highlight`` uses. This module maps
 it onto Rich's theme names, so anything rendered through a themed console
 (``print(some_dict)``, JSON, Markdown, tracebacks) picks up the palette.
@@ -10,26 +10,7 @@ it onto Rich's theme names, so anything rendered through a themed console
 from rich.style import Style, StyleType
 from rich.theme import Theme
 
-from wes.syntax import load_style
-
-#: Palette roles exposed verbatim as theme names, usable in markup:
-#: print("[keyword]def[/keyword] [function]greet[/function]([string]name[/string])")
-PALETTE_ROLES = (
-    "background",
-    "text",
-    "comment",
-    "keyword",
-    "function",
-    "type",
-    "string",
-    "number",
-    "builtin",
-    "decorator",
-    "operator",
-    "punctuation",
-    "escape",
-    "error",
-)
+from wes.syntax import PALETTE_ROLES as PALETTE_ROLES, load_style
 
 
 def _rich_styles(colors: dict[str, str]) -> dict[str, StyleType]:

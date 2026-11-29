@@ -23,7 +23,7 @@ def options(*args):
 
 
 def test_background_sweep_changes_only_background_and_contains_baseline():
-    colors, _ = lab.load_style(WES_PACKAGE_DIR / 'wes/syntax/palette.json')
+    colors, _ = lab.load_style()
     variants = explorer.backgrounds(colors, options('--steps', '7'))
     assert variants[3].colors == colors
     lightness = [explorer.oklch(v.colors['background'])[0] for v in variants]
@@ -33,7 +33,7 @@ def test_background_sweep_changes_only_background_and_contains_baseline():
 
 
 def test_hue_shuffles_are_repeatable_and_preserve_role_lightness():
-    colors, _ = lab.load_style(WES_PACKAGE_DIR / 'wes/syntax/palette.json')
+    colors, _ = lab.load_style()
     variant = explorer.hue_shuffle(colors, 42)
     assert variant == explorer.hue_shuffle(colors, 42)
     assert variant != explorer.hue_shuffle(colors, 43)
@@ -46,7 +46,7 @@ def test_hue_shuffles_are_repeatable_and_preserve_role_lightness():
 
 
 def test_grid_fits_reported_terminal_width():
-    colors, _ = lab.load_style(WES_PACKAGE_DIR / 'wes/syntax/palette.json')
+    colors, _ = lab.load_style()
     variants = explorer.shuffles(colors, options('--steps', '7'))
     _, narrow = explorer.layout('short sample', variants, options(), Console(width=80))
     _, wide = explorer.layout('short sample', variants, options(), Console(width=160))

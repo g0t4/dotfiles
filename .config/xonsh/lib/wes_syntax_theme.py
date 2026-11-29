@@ -18,7 +18,7 @@ def syntax_theme():
     spec = importlib.util.spec_from_file_location("wes_package_highlight", WES_PACKAGE_DIR / "highlight.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    _, style = module.load_style(WES_PACKAGE_DIR / "wes/syntax/palette.json")
+    _, style = module.load_style()
     return PygmentsSyntaxTheme(style)
 
 

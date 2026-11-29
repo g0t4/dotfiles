@@ -1495,6 +1495,7 @@ dependencies = [
     { name = "langchain-llama-server" },
     { name = "pillow" },
     { name = "pygments" },
+    { name = "pyyaml" },
     { name = "rich" },
     { name = "xonsh" },
 ]
@@ -1507,6 +1508,7 @@ requires-dist = [
     { name = "langchain-llama-server" },
     { name = "pillow", specifier = ">=11,<13" },
     { name = "pygments", specifier = ">=2.19,<3" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "rich", specifier = ">=13.9,<15" },
     { name = "xonsh", specifier = ">=0.24,<0.25" },
 ]

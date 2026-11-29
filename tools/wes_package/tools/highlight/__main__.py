@@ -92,7 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--language", "-l", help="Pygments lexer, e.g. python, lua, or yaml"
     )
     language.completer = complete_languages  # type: ignore[attr-defined]
-    parser.add_argument("--palette", type=Path, default=WES_PACKAGE_DIR / "wes/syntax/palette.json")
+    parser.add_argument("--palette", type=Path, help="palette YAML or JSON file")
+    parser.add_argument("--theme", default="default", help="named palette theme (default: default)")
     parser.add_argument(
         "--grayscale",
         action="store_true",
@@ -157,9 +158,10 @@ def run(args: argparse.Namespace) -> int:
     from rich.console import Console
     from rich.syntax import PygmentsSyntaxTheme, Syntax
 
-    from wes.syntax import load_style, source_lexer, style_for_lexer
+    from wes.syntax import DEFAULT_PALETTE, load_style, source_lexer, style_for_lexer
 
-    colors, style = load_style(args.palette, grayscale=args.grayscale)
+    palette = args.palette or DEFAULT_PALETTE
+    colors, style = load_style(palette, theme=args.theme, grayscale=args.grayscale)
     colored = args.force_color or (sys.stdout.isatty() and "NO_COLOR" not in os.environ)
     console = Console(
         color_system="truecolor" if colored else None,
@@ -169,7 +171,7 @@ def run(args: argparse.Namespace) -> int:
     )
     if args.swatches:
         console.print(
-            f"Palette: {args.palette}\n"
+            f"Palette: {palette}\n"
             f"Background reference: {colors['background']} "
             "(terminal background is preserved)"
         )

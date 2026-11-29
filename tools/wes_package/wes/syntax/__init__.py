@@ -4,10 +4,28 @@ import json
 from pathlib import Path
 import re
 
+import yaml
 from pygments.style import Style
 from pygments.token import Comment, Error, Generic, Keyword, Name, Number, Operator, Punctuation, String, Token
 
-DEFAULT_PALETTE = Path(__file__).with_name("palette.json")
+DEFAULT_PALETTE = Path(__file__).with_name("palette.yaml")
+
+PALETTE_ROLES = (
+    "background",
+    "text",
+    "comment",
+    "keyword",
+    "function",
+    "type",
+    "string",
+    "number",
+    "builtin",
+    "decorator",
+    "operator",
+    "punctuation",
+    "escape",
+    "error",
+)
 
 
 def source_lexer(language=None, *, filename=None):
@@ -46,13 +64,35 @@ def grayscale_color(color):
     return f"#{channel:02x}{channel:02x}{channel:02x}"
 
 
-def load_style(path=None, *, grayscale=False):
+def load_style(path=None, *, theme="default", grayscale=False):
     path = Path(path) if path is not None else DEFAULT_PALETTE
-    colors = json.loads(path.read_text())
-    required = json.loads(DEFAULT_PALETTE.read_text()).keys()
-    for key in required:
-        if not re.fullmatch(r"#[0-9a-fA-F]{6}", colors.get(key, "")):
-            raise ValueError(f"{key}: expected a #RRGGBB color in {path}")
+    try:
+        data = path.read_text(encoding="utf-8")
+        if path.suffix.lower() in (".yaml", ".yml"):
+            # Palette scalars are strings, including all-digit RGB values.
+            colors = yaml.load(data, Loader=yaml.BaseLoader)
+        else:
+            colors = json.loads(data)
+    except yaml.YAMLError as error:
+        raise ValueError(f"Invalid palette YAML in {path}: {error}") from error
+
+    if isinstance(colors, dict) and "themes" in colors:
+        themes = colors["themes"]
+        colors = themes.get(theme) if isinstance(themes, dict) else None
+        if colors is None:
+            raise ValueError(f"Unknown palette theme {theme!r} in {path}")
+    elif theme != "default":
+        raise ValueError(f"Unknown palette theme {theme!r} in {path}")
+
+    if not isinstance(colors, dict):
+        raise ValueError(f"Expected a palette mapping in {path}")
+    normalized = {}
+    for key in dict.fromkeys((*PALETTE_ROLES, *colors)):
+        color = colors.get(key)
+        if not isinstance(color, str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", color):
+            raise ValueError(f"{key}: expected a six-digit RGB hex color in {path}")
+        normalized[key] = "#" + color.removeprefix("#")
+    colors = normalized
     if grayscale:
         colors = {role: grayscale_color(color) for role, color in colors.items()}
 
@@ -147,14 +187,14 @@ def style_for_lexer(lexer, colors, base_style):
     return base_style
 
 
-def syntax(source, language="python", *, palette=None, grayscale=False, **options):
+def syntax(source, language="python", *, palette=None, theme="default", grayscale=False, **options):
     """Return a Rich Syntax renderable using the current palette.
 
     Palette edits apply at each call. Options are forwarded to Rich Syntax.
     """
     from rich.syntax import PygmentsSyntaxTheme, Syntax
 
-    colors, base = load_style(palette, grayscale=grayscale)
+    colors, base = load_style(palette, theme=theme, grayscale=grayscale)
     lexer = source_lexer(language) if isinstance(language, str) else language
     style = style_for_lexer(lexer, colors, base)
     options.setdefault("background_color", "default")

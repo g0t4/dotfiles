@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pygments>=2.19,<3", "rich>=13.9,<15", "xonsh>=0.24,<0.25"]
+# dependencies = ["pyyaml>=6,<7", "pygments>=2.19,<3", "rich>=13.9,<15", "xonsh>=0.24,<0.25"]
 # ///
 """Use our theme for supported source views; delegate other requests to bat."""
 
@@ -14,8 +14,6 @@ from pygments import highlight
 from pygments.formatters import TerminalTrueColorFormatter
 
 from wes.syntax import load_style, source_lexer, style_for_lexer
-
-WES_PACKAGE = Path(__file__).resolve().parent
 
 LANGUAGES = {
     "py": "python", "python": "python", "python3": "python",
@@ -116,7 +114,7 @@ def main(args=None):
     files, languages, color, numbers, grayscale = options
     colored = color == "always" or (color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ)
     try:
-        colors, style = load_style(WES_PACKAGE / "wes/syntax/palette.json", grayscale=grayscale)
+        colors, style = load_style(grayscale=grayscale)
     except (OSError, ValueError):
         # Fall back before consuming any stdin if the theme is unavailable.
         return stock(args)

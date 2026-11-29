@@ -12,6 +12,7 @@ dependencies = [
     "colorspacious>=1.1.2,<2",
     "pillow>=11,<13",
     "pygments>=2.19,<3",
+    "pyyaml>=6,<7",
     "rich>=13.9,<15",
     "xonsh>=0.24,<0.25",
     "langchain-llama-server",
@@ -28,4 +29,4 @@ py-modules = ["explorer"]
 include = ["tools*", "wes*"]
 
 [tool.setuptools.package-data]
-wes = ["wes/syntax/palette.json"]
+"wes.syntax" = ["palette.yaml"]

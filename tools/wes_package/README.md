@@ -42,8 +42,11 @@ Python, Lua, Markdown, Xonsh, Bash/sh, and YAML are also handled directly by
 the daily `bat.py` interceptor. Other `bat` languages or options still delegate
 to stock `bat` without consuming stdin.
 
-Edit `palette.json`, then rerun the same specimen. `--palette path/to/variant.json`
-lets you compare copies. No terminal preferences are changed. Output uses truecolor
+Edit `wes/syntax/palette.yaml`, then rerun the same specimen. Add named palettes
+alongside `default` under `themes` and preview one with `highlight -l md --theme NAME`.
+Each named palette supplies all color roles. Write values as bare six-digit RGB
+hex, such as `82b0df`, and use `#` for comments.
+`--palette PATH` accepts a YAML file or an existing JSON variant. No terminal preferences are changed. Output uses truecolor
 foreground escapes and preserves the terminal background; redirected output is plain
 unless `--force-color` is supplied. `NO_COLOR` is respected unless forced.
 
@@ -290,9 +293,9 @@ Console().print(syntax(python_source, "python", grayscale=True))
 It preserves the terminal background and forwards Rich options such as
 `word_wrap` and `line_numbers`. `load_style()`, `make_style()`,
 `style_for_lexer()`, `source_lexer()`, and `grayscale_color()` are available for lower-level uses.
-`palette=` accepts another palette JSON path. The CLI and library share the same
-implementation; the existing `palette.json` path is a symlink to the packaged
-palette in `wes/syntax/palette.json`. Editable installs read palette edits on
+`palette=` accepts a YAML or JSON path, and `theme=` selects a named palette.
+The CLI and library use the same packaged `wes/syntax/palette.yaml` by default.
+Editable installs read palette edits on
 each new renderable. Library calls do not invoke the explorer or image renderer.
 
 Pygments' `diff` lexer uses our green for inserted lines, red for deleted lines,

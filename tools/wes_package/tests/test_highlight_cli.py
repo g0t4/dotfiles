@@ -30,6 +30,30 @@ def test_yaml_is_explicitly_highlighted() -> None:
     assert re.sub(r"\x1b\[[0-9;]*m", "", result.stdout) == source
 
 
+def test_markdown_uses_named_yaml_palette(tmp_path) -> None:
+    from wes.syntax import load_style
+
+    colors, _ = load_style()
+    palette = tmp_path / "palette.yaml"
+    alternate = {**colors, "keyword": "#000123"}
+    palette.write_text(
+        "themes:\n"
+        + "".join(
+            f"  {name}:\n"
+            + "".join(f"    {role}: {color[1:]} # RGB\n" for role, color in theme.items())
+            for name, theme in (("default", colors), ("alternate", alternate))
+        )
+    )
+
+    result = run_highlight(
+        "-", "-l", "md", "--palette", str(palette), "--theme", "alternate",
+        "--force-color", input="# Heading\n",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[38;2;0;1;35m# Heading" in result.stdout
+
+
 def test_unknown_language_reports_an_error_without_bat_fallback() -> None:
     result = run_highlight("-", "--language", "definitely-not-a-lexer", input="text\n")
 

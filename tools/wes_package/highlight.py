@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pygments>=2.19,<3", "rich>=13.9,<15", "pillow>=11,<13", "colorspacious>=1.1.2,<2", "xonsh>=0.24,<0.25"]
+# dependencies = ["pyyaml>=6,<7", "pygments>=2.19,<3", "rich>=13.9,<15", "pillow>=11,<13", "colorspacious>=1.1.2,<2", "xonsh>=0.24,<0.25"]
 # ///
 """Compatibility launcher for the first-class ``highlight`` command."""
 
