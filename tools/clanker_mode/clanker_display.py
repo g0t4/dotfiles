@@ -154,7 +154,7 @@ class TurnDisplay:
             self.console.print(
                 MessagePanel(
                     Text(TERMINAL_CONTROLS.sub("", payload.text)),
-                    "👤 You",
+                    "👤 Wes",
                     "cyan",
                     self.console.width,
                     "right",

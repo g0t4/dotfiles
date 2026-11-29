@@ -210,6 +210,6 @@ def test_user_message_stays_in_scrollback_as_a_literal_right_aligned_box():
         display("user_message", HumanMessage(content="read [red]this[/red]\nthen stop"))
     lines = output.getvalue().splitlines()
     assert lines[0].startswith(" " * 50 + "╭")
-    assert "👤 You" in lines[0]
+    assert "👤 Wes" in lines[0]
     assert "read [red]this[/red]" in lines[1]
     assert "then stop" in lines[2]
