@@ -339,6 +339,7 @@ def run_agent(
     max_rounds=None,
     on_event=None,
     steering=None,
+    pair=None,
     session=None,
     profile=None,
 ):
@@ -384,9 +385,10 @@ def run_agent(
                 if xsh.history is not None
                 else "disabled (XSH.history is None)"
             )
-            session.add_message(
-                SystemMessage(SYSTEM_PROMPT.format(history_backend=history_backend))
-            )
+            instructions = SYSTEM_PROMPT.format(history_backend=history_backend)
+            if pair:
+                instructions += pair.instructions
+            session.add_message(SystemMessage(instructions))
         prior_context = tuple(session.messages)
         session.add_message(HumanMessage(prompt))
         session.retry_input = (session.id, prior_context, session.messages[-1])
@@ -399,9 +401,12 @@ def run_agent(
         )
         from langchain_core.utils.function_calling import convert_to_openai_tool
 
+        tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool)}
+        if pair:
+            tools.update({t.name: t for t in pair.tools()})
         definitions = [
             convert_to_openai_tool(tool)
-            for tool in (shell_tool, patch_tool, rollback_tool)
+            for tool in tools.values()
         ]
         session.record_tools(definitions)
 
@@ -434,6 +439,8 @@ def run_agent(
             emit("assistant", answer)
             if not answer.tool_calls and answer.invalid_tool_calls:
                 raise RuntimeError(f"Invalid tool calls: {answer.invalid_tool_calls}")
+            if pair:
+                steers.extend(pair.drain())
             if not answer.tool_calls and not steers:
                 status = "success"
                 return answer.text
@@ -443,19 +450,11 @@ def run_agent(
                     {"call": call, "index": index, "total": len(answer.tool_calls)},
                 )
                 executing_call = call["id"]
-                if call["name"] == shell_tool.name:
+                if pair and (pair.paused or steers):
+                    result = "Skipped. Wes has steered or the pair session is paused."
+                elif call["name"] in tools:
                     try:
-                        result = shell_tool.invoke(call["args"])
-                    except Exception as error:
-                        result = f"{type(error).__name__}: {error}"
-                elif call["name"] == apply_patch.name:
-                    try:
-                        result = apply_patch.invoke(call["args"])
-                    except Exception as error:
-                        result = f"{type(error).__name__}: {error}"
-                elif call["name"] == rollback_tool.name:
-                    try:
-                        result = rollback_tool.invoke(call["args"])
+                        result = tools[call["name"]].invoke(call["args"])
                     except Exception as error:
                         result = f"{type(error).__name__}: {error}"
                 else:
@@ -467,6 +466,11 @@ def run_agent(
                 pending.pop(call["id"])
                 executing_call = None
                 emit("tool_result", result_message)
+                if pair and not pair.paused:
+                    steers.extend(pair.drain())
+            if pair and pair.paused:
+                status = "success"
+                return pair.paused
             if steers:
                 if not answer.tool_calls and answer.text:
                     emit("assistant_intermediate", answer)
@@ -548,7 +552,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
     if (
         len(args) > 1
         and (args[0] in ROOT_COMMANDS or args[0] == "--saved")
-        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry"}
+        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair"}
     ):
         print(f"Clanker: {args[0]} takes no arguments", file=stderr or sys.stderr)
         return 2
@@ -559,6 +563,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "Manage commands: list, save, rename, restore, delete, compact, rollback, "
             "clear, trace, messages. Legacy --options remain supported.\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
+            "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "
             "and change this live Xonsh shell.",
             file=stdout,
@@ -660,6 +665,17 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             if interactive
             else {}
         )
+
+        def enter_pair(arguments):
+            from clanker_pair import run_pair
+            if not interactive:
+                raise ValueError("Pair mode needs an interactive terminal")
+            if len(arguments) != 1 or not arguments[0].isdecimal():
+                raise ValueError("Usage: clank --pair PID (Neovim: :echo getpid())")
+            return run_pair(int(arguments[0]), XSH, prompt_io, status_console)
+
+        if args[:1] == ["--pair"]:
+            return enter_pair(args[1:])
 
         def choose_profile(names):
             if len(names) > 1:
@@ -778,11 +794,17 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages, /profile [name], /retry [name], /exit. Ctrl+D exits.",
+                    "/trace, /messages, /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 continue
             control, _, value = prompt.partition(" ")
+            if control == "/pair":
+                try:
+                    enter_pair(value.split())
+                except Exception as error:
+                    print(f"Clanker: {error}", file=stderr or sys.stderr)
+                continue
             if control in {"/profile", "/retry"}:
                 arguments = [f"--{control[1:]}", *value.split()]
                 clank(arguments, stdin=stdin, stdout=stdout, stderr=stderr)

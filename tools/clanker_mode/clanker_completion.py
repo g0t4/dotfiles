@@ -11,6 +11,7 @@ from clanker_saved import SavedConversations
 
 ROOT_COMMANDS = {
     "manage": "Saved context and conversation controls",
+    "--pair": "Pair with a Neovim PID",
     "--profile": "Choose a model profile",
     "--retry": "Retry last turn in a separate conversation",
     "--help": "Show Clanker usage",
@@ -39,6 +40,7 @@ MANAGE_COMMANDS = {
 }
 
 REPL_COMMANDS = {
+    "/pair": "Pair with a Neovim PID",
     "/list": "List saved conversations",
     "/save": "Save the active conversation",
     "/rename": "Rename and save the active conversation",

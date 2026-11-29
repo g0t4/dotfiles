@@ -54,6 +54,49 @@ has completed. This pending input also survives leaving and re-entering `clank`
 within the same Xonsh process; it is local UI state and is not written to the
 conversation trace until submitted.
 
+### Voice pairing with Neovim
+
+In the editor, run `:echo getpid()`. From the Git worktree you want edited,
+start `clank --pair PID`, or enter `/pair PID` at the normal Clanker prompt.
+Keep `git tail` open on the side if you want to watch each commit arrive.
+
+Speak or type a small change. Pair mode shows the live private transcript and
+submits it when speech stops. You can keep Neovim focused. Input arriving during
+a tool queues immediately. The running tool finishes, remaining calls in its
+batch are skipped, and the next model request receives your steering. At rest,
+the same input starts the next turn. Keyboard controls apply in the pair REPL.
+
+| Key | Action |
+| --- | --- |
+| Shift-F7 | Mute or re-arm private voice. Retry if the microphone was unavailable. |
+| Escape | Discard the current transcription. Between utterances, interrupt the active model or tool. |
+| Ctrl+C | Interrupt work even while dictating. External side effects can persist. |
+| Enter | Send typed input, or say “ready” at an empty idle prompt. |
+| F9 or Ctrl+D | Leave pair mode and release its voice connection. |
+
+Clanker can read the active tab’s visible windows, cursor and numbered lines,
+refresh visible files, send an editor notification, or speak a short cue using
+voiced’s TTS client, falling back to macOS speech when the server is offline.
+Private capture mutes during playback. Moving the view
+with the focus tool ends the turn and waits for your next input. Save any
+manual edits before saying “ready”. Reload skips buffers with unsaved changes.
+The pair prompt asks for one checked commit per small edit and a clarification
+whenever a spoken fragment is ambiguous.
+
+Pair mode runs its own Xonsh process at the worktree root and writes a normal
+Clanker trace. It inherits exported shell settings, including the selected
+profile. Its Python variables, shell aliases and conversation belong to that
+pair session. A separate process keeps voice and Escape responsive during
+synchronous shell tools.
+
+The client reuses a resident voiced daemon with private hands-free support. If
+none is listening, it starts the sibling `ask-openai.nvim/.venv` voiced runtime
+on a private connection and releases it on exit. An older running daemon needs
+a restart for hands-free pairing. Microphone errors appear in the toolbar and
+typed pairing stays available.
+
+### Manual private dictation
+
 Shift-F7 toggles private voice dictation at both the Clanker and steering prompts.
 It connects to the existing `voiced` Unix socket, requires private-dictation
 support, and owns the microphone until Shift-F7 is pressed again. The final
