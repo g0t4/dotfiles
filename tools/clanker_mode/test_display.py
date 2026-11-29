@@ -245,8 +245,21 @@ def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
         assert "inspect" in previews[-1] and "inspect" not in output.getvalue()
         display("tool_result", ToolMessage(content="Probe finished", tool_call_id="one"))
     rendered = output.getvalue()
-    assert rendered.count("✨ Clanker") == int(bool(reasoning or content))
+    assert rendered.count("Clanker") == int(bool(reasoning or content))
     sections = [s for s in (reasoning, content, "inspect", "Probe finished") if s]
     assert rendered.count("inspect") == 1
     positions = [rendered.index(s) for s in sections]
     assert positions == sorted(positions)
+
+@pytest.mark.parametrize("value, icon", [(True, "🖕🖕"), ("YES", "🖕🖕"), ("0", "✨"), (None, "✨")])
+def test_assistant_titles_follow_shell_vulgar_setting(shell, value, icon):
+    from langchain_core.messages import AIMessageChunk
+    from clanker_display import partial_panel
+
+    if value is None:
+        shell.env.pop("WES_VULGAR", None)
+    else:
+        shell.env["WES_VULGAR"] = value
+    assert assistant_panel("ok", 80).title == f"{icon} Clanker"
+    preview = partial_panel(AIMessageChunk(content="ok"), Console(width=80))
+    assert preview.title == f"{icon} Clanker · streaming"

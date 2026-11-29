@@ -70,12 +70,20 @@ class MessagePanel:
         yield Padding(panel, (0, 0, 0, left), expand=False)
 
 
+def assistant_title():
+    from xonsh.built_ins import XSH
+
+    env = XSH.env if XSH.env is not None else os.environ
+    vulgar = str(env.get("WES_VULGAR", "")).lower() in {"1", "true", "yes"}
+    return "🖕🖕 Clanker" if vulgar else "✨ Clanker"
+
+
 def assistant_panel(answer, width, *, reasoning=""):
     body = syntax(answer, "markdown", word_wrap=True)
     if reasoning:
         rationale = Text(TERMINAL_CONTROLS.sub("", reasoning), style="italic dim")
         body = Group(rationale, Text(), body) if answer else rationale
-    return MessagePanel(body, "✨ Clanker", "yellow", width)
+    return MessagePanel(body, assistant_title(), "yellow", width)
 
 
 def tool_panel(call, width, result=None):
@@ -129,7 +137,7 @@ def partial_panel(message, console):
         append(f"{call['name'] or 'Tool call'} {call['args'] or ''}", "cyan")
     lines = body.wrap(console, inner)
     tail = Text("\n").join(lines[-rows:])
-    return MessagePanel(tail, "✨ Clanker · streaming", "yellow", width)
+    return MessagePanel(tail, f"{assistant_title()} · streaming", "yellow", width)
 
 
 class TurnDisplay:
