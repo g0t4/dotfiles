@@ -4,6 +4,7 @@ import curses
 import os
 import re
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -14,12 +15,36 @@ import tty
 import unicodedata
 
 
-def render(git, repo, delta, commit, side_by_side, files_only, function_context):
+def render_icdiff(git, show, icdiff, commit, width):
+    base = subprocess.run(
+        [*git, "rev-parse", "--verify", "--quiet", f"{commit}^1"],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    if not base:
+        base = subprocess.check_output(
+            [*git, "hash-object", "-t", "tree", "--stdin"], input=b"",
+        ).decode().strip()
+    options = subprocess.run(
+        [*git, "config", "--get", "icdiff.options"], capture_output=True, text=True,
+    ).stdout
+    tool = shlex.join([icdiff, *shlex.split(options), "--is-git-diff", f"--cols={width}"])
+    subprocess.run([*show, "--no-patch", "--color=always", commit, "--"], check=True)
+    subprocess.run(
+        [*git, "difftool", "--no-prompt", f"--extcmd={tool}", "--no-textconv",
+         base, commit, "--"],
+        check=True,
+    )
+
+
+def render(git, repo, delta, commit, side_by_side, files_only, function_context, icdiff):
     width = os.get_terminal_size(sys.stdout.fileno()).columns or 80
     show = [*git, "show", "--format=medium", "--diff-merges=first-parent",
             "--no-ext-diff", "--no-textconv"]
     if files_only:
         subprocess.run([*show, f"--stat={width}", "--color=always", commit, "--"], check=True)
+        return width
+    if icdiff:
+        render_icdiff(git, show, icdiff, commit, width)
         return width
     if function_context:
         show.append("--function-context")
@@ -212,6 +237,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     side_by_side = True
     files_only = False
     function_context = False
+    icdiff = None
     rendered_width = None
     overview_open = True
     overview_size = None
@@ -219,7 +245,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     def draw(commit):
         nonlocal rendered_width
         rendered_width = render(git, repo, delta, commit, side_by_side,
-                                files_only, function_context)
+                                files_only, function_context, icdiff)
 
     def redraw(intro=None):
         nonlocal overview_size
@@ -239,7 +265,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  W function context  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -307,13 +333,21 @@ def review(git, repo, ref, delta, revision, follow_latest):
                             draw(commits[selected])
                         else:
                             print("Review queue is empty.", flush=True)
-                elif key in b"\tfWjkr":
+                elif key in b"\tfWijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
                     elif key == b"f":
                         files_only = not files_only
                     elif key == b"W":
                         function_context = not function_context
+                    elif key == b"i":
+                        if icdiff:
+                            icdiff = None
+                        else:
+                            icdiff = shutil.which("icdiff")
+                            if not icdiff:
+                                print("icdiff is unavailable on PATH.", flush=True)
+                                continue
                     elif key == b"k" and selected + 1 < len(commits):
                         selected += 1
                     elif key == b"j" and selected > 0:
