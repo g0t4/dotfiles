@@ -18,6 +18,7 @@ XOMPLETION_PRUNED_DIRECTORIES = {
     ".git",
     ".venv",
     "__pycache__",
+    "build",
     "node_modules",
     "venv",
 }

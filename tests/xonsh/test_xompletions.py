@@ -85,6 +85,18 @@ def test_discovery_prunes_environment_and_generated_directories(tmp_path):
     ]
 
 
+def test_wheel_build_copy_does_not_duplicate_editable_tool(tmp_path):
+    source = tmp_path / "tools" / "wes_package"
+    make_project(source, "highlight", "source")
+    make_project(source / "build" / "lib", "highlight", "wheel build")
+
+    loaded = load_xompletions([tmp_path, source])
+    try:
+        assert list(loaded.completions["highlight"]("ctx")) == ["source:ctx"]
+    finally:
+        loaded.unload()
+
+
 def test_loader_supports_relative_imports_without_importing_tools(tmp_path):
     make_project(tmp_path, "cats", "native")
     before = set(sys.modules)
