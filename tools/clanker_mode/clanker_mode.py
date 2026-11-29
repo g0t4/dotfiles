@@ -488,10 +488,10 @@ def run_agent(
                 if call["id"] == executing_call
                 else "Tool not executed because the turn ended."
             )
-            session.add_message(
-                ToolMessage(content=result, tool_call_id=call["id"], name=call["name"]),
-                synthetic=True,
-            )
+            message = ToolMessage(content=result, tool_call_id=call["id"], name=call["name"])
+            session.add_message(message, synthetic=True)
+            if call["id"] == executing_call:
+                emit("tool_result", message)
         if steers:
             append_steering(steers)
         session.append(

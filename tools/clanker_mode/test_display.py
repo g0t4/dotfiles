@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from rich.console import Console
 
-from clanker_display import TurnDisplay, assistant_panel, tool_panel, tool_result_panel
+from clanker_display import TurnDisplay, assistant_panel, tool_panel
 from clanker_mode import run_agent
 from trace_test_helpers import message_bodies, read_records
 
@@ -23,19 +23,18 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
             "other": {"key": 1},
         },
     }
-    rendered = render(tool_panel(call, 1, 3, 100))
-    assert "Tool call 2/3" in rendered
+    rendered = render(tool_panel(call, 100))
+    assert "> print(" in rendered
     assert "execute_in_current_xonsh" in rendered
     assert "[red]literal[/red]" in rendered
     assert "value = 42" in rendered
     assert "other:" in rendered
     assert "├" not in rendered  # Indentation, like TreeWrapper.
     result = render(
-        tool_result_panel(
+        tool_panel(call, 100,
             ToolMessage(
                 content="[green]literal output[/green]", name="test", tool_call_id="1"
             ),
-            100,
         )
     )
     assert "[green]literal output[/green]" in result
@@ -154,15 +153,14 @@ def test_content_sized_bubbles_use_centered_lane_and_visible_cell_width(width):
     assert cell_len(short.strip()) == min(width, 50)
 
     call = {"name": "inspect", "args": {"code": "x" * width}}
-    nested = render(tool_panel(call, 0, 1, width), width).splitlines()
+    nested = render(tool_panel(call, width), width).splitlines()
     assert nested[0].startswith(" " * (left + 4) + "╭")
     assert all(cell_len(line.rstrip()) <= left + lane for line in nested)
 
     text = "界" * 30
     result = ToolMessage(content=f"\x1b[31m{text}\x1b[0m", tool_call_id="1")
-    lines = render(tool_result_panel(result, width), width).splitlines()
-    assert cell_len(lines[0].rstrip()) == left + lane
-    assert cell_len(lines[0].strip()) == min(68, width)
+    lines = render(tool_panel(call, width, result), width).splitlines()
+    assert lines[0].startswith(" " * (left + 4) + "╭")
     assert all(cell_len(line) <= width and "\x1b" not in line for line in lines)
     assert "".join(lines).count("界") == 30
 
@@ -229,13 +227,16 @@ def test_user_message_stays_in_scrollback_as_a_literal_right_aligned_box():
 def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
     call = {"name": "inspect", "args": {}, "id": "one"}
     output = io.StringIO()
-    with TurnDisplay(Console(file=output, width=100)) as display:
+    previews = []
+    with TurnDisplay(Console(file=output, width=100), tool_preview=previews.append) as display:
         display("assistant", AIMessage(content=content, tool_calls=[call],
                                       additional_kwargs={"reasoning_content": reasoning}))
         display("tool_start", {"call": call, "index": 0, "total": 1})
-        display("tool_result", ToolMessage(content="ok", tool_call_id="one"))
+        assert "inspect" in previews[-1] and "inspect" not in output.getvalue()
+        display("tool_result", ToolMessage(content="Probe finished", tool_call_id="one"))
     rendered = output.getvalue()
     assert rendered.count("✨ Clanker") == int(bool(reasoning or content))
-    sections = [s for s in (reasoning, content, "Tool call 1/1", "🔧 Tool result") if s]
+    sections = [s for s in (reasoning, content, "inspect", "Probe finished") if s]
+    assert rendered.count("inspect") == 1
     positions = [rendered.index(s) for s in sections]
     assert positions == sorted(positions)

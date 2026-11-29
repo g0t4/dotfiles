@@ -161,7 +161,6 @@ def worker(fd, address, width):
     send("trace", path=str(session.path))
     output = io.StringIO()
     console = Console(file=output, width=width, force_terminal=True)
-    display = TurnDisplay(console)
 
     class Preview:
         exit_requested = False
@@ -170,7 +169,9 @@ def worker(fd, address, width):
         def update_preview(self, rendered):
             send("preview", text=rendered)
 
-    display.steering = Preview()
+    preview = Preview()
+    display = TurnDisplay(console, tool_preview=preview.update_preview)
+    display.steering = preview
 
     def event(kind, value):
         if kind in {"thinking", "steering_start"}:

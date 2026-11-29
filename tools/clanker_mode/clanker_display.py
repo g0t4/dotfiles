@@ -10,6 +10,7 @@ from rich.live import Live
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.pretty import Pretty
+from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 from wes.syntax import syntax
@@ -77,22 +78,23 @@ def assistant_panel(answer, width, *, reasoning=""):
     return MessagePanel(body, "✨ Clanker", "yellow", width)
 
 
-def tool_panel(call, index, total, width):
-    root = ToolTree(Text(f"🐚 {call['name']}", style="bold"), guide_style="dim")
+def tool_panel(call, width, result=None):
+    arguments = []
     for name, value in call["args"].items():
         if name == "code" and isinstance(value, str):
-            root.add(syntax(value, "xonsh", word_wrap=True))
+            arguments.append(syntax(value, "xonsh", word_wrap=True))
         else:
-            node = root.add(Text(f"{name}:", style="blue"))
+            node = ToolTree(Text(f"{name}:", style="blue"))
             node.add(Pretty(value))
-    return MessagePanel(root, f"Tool call {index + 1}/{total}", "yellow", width, indent=4)
-
-
-def tool_result_panel(message, width):
-    root = ToolTree(Text(message.name or "Tool result", style="bold"))
-    # Tool output is literal data, never Rich markup or Markdown instructions.
-    root.add(Text.from_ansi(str(message.content)))
-    return MessagePanel(root, "🔧 Tool result", "red", width, "right")
+            arguments.append(node)
+    command = Table.grid(padding=(0, 1))
+    command.add_column(width=1)
+    command.add_column()
+    command.add_row(Text(">", style="cyan"), Group(*arguments) if arguments else Text("{}"))
+    body = command
+    if result is not None:
+        body = Group(command, Text(), Text.from_ansi(str(result.content)))
+    return MessagePanel(body, call["name"], "yellow", width, indent=4)
 
 
 def partial_panel(message, console):
@@ -123,7 +125,9 @@ def partial_panel(message, console):
 class TurnDisplay:
     """Render transient model output and permanent execution boxes."""
 
-    def __init__(self, console):
+    def __init__(self, console, *, tool_preview=None):
+        self.tool_preview = tool_preview
+        self.active_call = None
         self.console = console
         self.steering = None
         self.preview = None
@@ -143,6 +147,24 @@ class TurnDisplay:
             self.preview = None
         if self.steering is not None:
             self.steering.preview = ""
+
+    def show_preview(self, panel, update_prompt):
+        if update_prompt is not None:
+            with self.console.capture() as capture:
+                self.console.print(panel)
+            update_prompt(capture.get())
+        elif self.preview is None:
+            self.preview = Live(
+                panel,
+                console=self.console,
+                transient=True,
+                auto_refresh=False,
+                redirect_stdout=False,
+                redirect_stderr=False,
+            )
+            self.preview.start(refresh=True)
+        else:
+            self.preview.update(panel, refresh=True)
 
     def __exit__(self, *error):
         self.stop_waiting()
@@ -170,22 +192,8 @@ class TurnDisplay:
         self.stop_waiting()
         if event == "assistant_partial":
             panel = partial_panel(payload, self.console)
-            if self.steering is not None and not self.steering.exit_requested:
-                with self.console.capture() as capture:
-                    self.console.print(panel)
-                self.steering.update_preview(capture.get())
-            elif self.preview is None:
-                self.preview = Live(
-                    panel,
-                    console=self.console,
-                    transient=True,
-                    auto_refresh=False,
-                    redirect_stdout=False,
-                    redirect_stderr=False,
-                )
-                self.preview.start(refresh=True)
-            else:
-                self.preview.update(panel, refresh=True)
+            update = self.steering.update_preview if self.steering and not self.steering.exit_requested else None
+            self.show_preview(panel, update)
             return
         self.stop_preview()
         if event == "assistant":
@@ -196,16 +204,11 @@ class TurnDisplay:
                     assistant_panel(payload.text, self.console.width, reasoning=reasoning)
                 )
         elif event == "tool_start":
-            self.console.print(
-                tool_panel(
-                    payload["call"],
-                    payload["index"],
-                    payload["total"],
-                    self.console.width,
-                )
-            )
+            self.active_call = payload["call"]
+            self.show_preview(tool_panel(self.active_call, self.console.width), self.tool_preview)
         elif event == "tool_result":
-            self.console.print(tool_result_panel(payload, self.console.width))
+            self.console.print(tool_panel(self.active_call, self.console.width, payload))
+            self.active_call = None
         elif event == "assistant_intermediate":
             self.console.print(assistant_panel(payload.text, self.console.width))
 
