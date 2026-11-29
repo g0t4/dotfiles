@@ -6,7 +6,7 @@
 #   "pyobjc-framework-ScreenCaptureKit>=12.0",
 # ]
 # ///
-"""Pick the screen color under the cursor. Click to copy and press Command-Q to quit."""
+"""Pick screen colors. Click to copy, y to copy all, c to clear, Command-Q to quit."""
 
 import os
 import signal
@@ -25,7 +25,13 @@ ZOOM = 2
 LENS = AREA * ZOOM
 PANEL_WIDTH = LENS + 80
 PANEL_HEIGHT = LENS + 45
+VISIBLE_PICKS = 5
+PICK_ROW_HEIGHT = 18
 SRGB = Q.CGColorSpaceCreateWithName(Q.kCGColorSpaceSRGB)
+
+
+def hex_color(rgb):
+    return "#%02X%02X%02X" % rgb
 
 
 def pixel_rgb(image, x, y):
@@ -46,14 +52,19 @@ class PickerWindow(A.NSWindow):
     def sendEvent_(self, event):
         kind = event.type()
         if kind == A.NSEventTypeKeyDown:
-            command_q = (
-                event.modifierFlags() & A.NSEventModifierFlagCommand
-                and event.charactersIgnoringModifiers() == "q"
-            )
+            command = event.modifierFlags() & A.NSEventModifierFlagCommand
+            key = event.charactersIgnoringModifiers()
+            command_q = command and key == "q"
             if command_q or event.keyCode() == 53:
                 A.NSApp.terminate_(None)
             elif event.keyCode() in (36, 76):
                 self.picker.pick(released=True)
+            elif not command and event.characters() == "y":
+                self.picker.copyPicks()
+            elif not command and event.characters() == "c":
+                self.picker.picks.clear()
+                if self.picker.active_view is not None:
+                    self.picker.active_view.setNeedsDisplay_(True)
         elif kind in (A.NSEventTypeLeftMouseDown, A.NSEventTypeRightMouseDown, A.NSEventTypeOtherMouseDown):
             point = event.locationInWindow()
             self.picker.pick((self.display_id, point.x, point.y))
@@ -73,13 +84,19 @@ class PickerView(A.NSView):
         if frame is None:
             return
         image, rgb, x, y, left, top, width, height = frame
+        picks = self.window().picker.picks
+        visible_picks = picks[-VISIBLE_PICKS:]
+        list_height = 22 + PICK_ROW_HEIGHT * len(visible_picks) if visible_picks else 0
+        panel_height = PANEL_HEIGHT + list_height
         bounds = self.bounds().size
         panel_x = x + 20 if x + 20 + PANEL_WIDTH <= bounds.width else x - 20 - PANEL_WIDTH
-        panel_y = y - 20 - PANEL_HEIGHT if y >= 20 + PANEL_HEIGHT else y + 20
+        panel_y = y - 20 - panel_height if y >= 20 + panel_height else y + 20
         panel_x = max(0, min(panel_x, bounds.width - PANEL_WIDTH))
-        panel_y = max(0, min(panel_y, bounds.height - PANEL_HEIGHT))
+        panel_y = max(0, min(panel_y, bounds.height - panel_height))
         A.NSColor.colorWithWhite_alpha_(0.10, 1).setFill()
-        A.NSRectFill(((panel_x, panel_y), (PANEL_WIDTH, PANEL_HEIGHT)))
+        A.NSRectFill(((panel_x, panel_y), (PANEL_WIDTH, panel_height)))
+        list_y = panel_y
+        panel_y += list_height
         lens_x, lens_y = panel_x + 10, panel_y + 35
         context = A.NSGraphicsContext.currentContext().CGContext()
         Q.CGContextSetInterpolationQuality(context, Q.kCGInterpolationNone)
@@ -106,6 +123,23 @@ class PickerView(A.NSView):
         F.NSString.stringWithString_("Click / ↩ copy   ⌘Q").drawAtPoint_withAttributes_(
             (panel_x + 10, panel_y + 10), attributes
         )
+        if visible_picks:
+            F.NSString.stringWithString_("y copy all · c clear").drawAtPoint_withAttributes_(
+                (panel_x + 10, panel_y - 17), attributes
+            )
+            for index, picked_rgb in enumerate(visible_picks):
+                row_y = list_y + 6 + (len(visible_picks) - index - 1) * PICK_ROW_HEIGHT
+                A.NSColor.colorWithSRGBRed_green_blue_alpha_(
+                    *(component / 255 for component in picked_rgb), 1
+                ).setFill()
+                A.NSRectFill(((panel_x + 10, row_y + 2), (14, 12)))
+                F.NSString.stringWithString_(hex_color(picked_rgb)).drawAtPoint_withAttributes_(
+                    (panel_x + 32, row_y), attributes
+                )
+            if len(picks) > VISIBLE_PICKS:
+                F.NSString.stringWithString_(f"{len(picks)} picks").drawAtPoint_withAttributes_(
+                    (panel_x + 104, list_y + 6), attributes
+                )
 
 
 class Picker(F.NSObject):
@@ -116,6 +150,7 @@ class Picker(F.NSObject):
         self.selection = None
         self.selected_rgb = None
         self.released = False
+        self.picks = []
         self.active_view = None
         for screen in A.NSScreen.screens():
             display_id = int(screen.deviceDescription()["NSScreenNumber"])
@@ -252,12 +287,23 @@ class Picker(F.NSObject):
     @objc.python_method
     def copyIfReady(self):
         if self.released and self.selected_rgb is not None:
-            clipboard = A.NSPasteboard.generalPasteboard()
-            clipboard.clearContents()
-            clipboard.setString_forType_("#%02X%02X%02X" % self.selected_rgb, A.NSPasteboardTypeString)
+            self.picks.append(self.selected_rgb)
+            self.copyText(hex_color(self.selected_rgb))
             self.selection = None
             self.selected_rgb = None
             self.released = False
+            self.active_view.setNeedsDisplay_(True)
+
+    @objc.python_method
+    def copyPicks(self):
+        if self.picks:
+            self.copyText("\n".join(map(hex_color, self.picks)))
+
+    @objc.python_method
+    def copyText(self, text):
+        clipboard = A.NSPasteboard.generalPasteboard()
+        clipboard.clearContents()
+        clipboard.setString_forType_(text, A.NSPasteboardTypeString)
 
     @objc.python_method
     def fail(self, message):
