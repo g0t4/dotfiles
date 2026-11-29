@@ -56,7 +56,7 @@ class PickerWindow(A.NSWindow):
             key = event.characters()
             command_q = command and event.charactersIgnoringModifiers() == "q"
             if command_q or key in ("q", A.NSF9FunctionKey, "\x1b"):
-                A.NSApp.terminate_(None)
+                self.picker.quit()
             elif event.keyCode() in (36, 76):
                 self.picker.pick(released=True)
             elif not command and key == "y":
@@ -147,6 +147,8 @@ class Picker(F.NSObject):
         self.windows = {}
         self.filters = {}
         self.busy = False
+        self.quitting = False
+        self.timer = None
         self.selection = None
         self.selected_rgb = None
         self.released = False
@@ -180,6 +182,8 @@ class Picker(F.NSObject):
 
     @objc.python_method
     def configure(self, content, error):
+        if self.quitting:
+            return
         if content is None:
             self.fail(f"Could not enumerate displays: {error}")
             return
@@ -216,13 +220,13 @@ class Picker(F.NSObject):
 
     @objc.python_method
     def pick(self, target=None, *, released=False):
-        if self.selection is None:
+        if not self.quitting and self.selection is None:
             self.selection = target or self.pointer()
             self.released = released
             self.tick_(None)
 
     def tick_(self, timer):
-        if self.busy or self.selected_rgb is not None:
+        if self.quitting or self.busy or self.selected_rgb is not None:
             return
         target = self.selection or self.pointer()
         if target is None or target[0] not in self.filters:
@@ -266,6 +270,9 @@ class Picker(F.NSObject):
     @objc.python_method
     def present(self, view, image, error, picking, x, y, left, top, width, height, px, py):
         self.busy = False
+        if self.quitting:
+            self.finishQuit()
+            return
         if image is None:
             self.fail(f"Screen capture failed: {error}")
             return
@@ -286,7 +293,7 @@ class Picker(F.NSObject):
 
     @objc.python_method
     def copyIfReady(self):
-        if self.released and self.selected_rgb is not None:
+        if not self.quitting and self.released and self.selected_rgb is not None:
             self.picks.append(self.selected_rgb)
             self.copyText(hex_color(self.selected_rgb))
             self.selection = None
@@ -304,6 +311,30 @@ class Picker(F.NSObject):
         clipboard = A.NSPasteboard.generalPasteboard()
         clipboard.clearContents()
         clipboard.setString_forType_(text, A.NSPasteboardTypeString)
+
+    @objc.python_method
+    def quit(self):
+        if self.quitting:
+            return
+        self.quitting = True
+        for window in self.windows.values():
+            window.orderOut_(None)
+        if self.timer is not None:
+            self.timer.invalidate()
+        if self.busy:
+            # Still quit if ScreenCaptureKit never calls back.
+            F.NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+                1.0, False, lambda _: A.NSApp.terminate_(None)
+            )
+        else:
+            self.finishQuit()
+
+    @objc.python_method
+    def finishQuit(self):
+        # replayd can still be checking the audit token after delivering the image.
+        F.NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+            0.25, False, lambda _: A.NSApp.terminate_(None)
+        )
 
     @objc.python_method
     def fail(self, message):
