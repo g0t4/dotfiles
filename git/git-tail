@@ -203,7 +203,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  j/k or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -211,12 +211,12 @@ def review(git, repo, ref, delta, revision, follow_latest):
     settings = termios.tcgetattr(terminal)
     key_sequences = {
         b"\x1b[15~": b"r",
-        b"\x1b[A": b"j", b"\x1b[B": b"k",
-        b"\x1bOA": b"j", b"\x1bOB": b"k",
+        b"\x1b[A": b"k", b"\x1b[B": b"j",
+        b"\x1bOA": b"k", b"\x1bOB": b"j",
     }
     try:
         curses.setupterm()
-        for capability, key in (("kf5", b"r"), ("kcuu1", b"j"), ("kcud1", b"k")):
+        for capability, key in (("kf5", b"r"), ("kcuu1", b"k"), ("kcud1", b"j")):
             sequence = curses.tigetstr(capability)
             if sequence:
                 key_sequences[sequence] = key
@@ -278,9 +278,9 @@ def review(git, repo, ref, delta, revision, follow_latest):
                         side_by_side = not side_by_side
                     elif key == b"f":
                         files_only = not files_only
-                    elif key == b"j" and selected + 1 < len(commits):
+                    elif key == b"k" and selected + 1 < len(commits):
                         selected += 1
-                    elif key == b"k" and selected > 0:
+                    elif key == b"j" and selected > 0:
                         selected -= 1
                     elif key != b"r":
                         continue
