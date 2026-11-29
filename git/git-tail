@@ -2,6 +2,7 @@
 import argparse
 import curses
 import os
+import re
 import select
 import shutil
 import signal
@@ -10,6 +11,7 @@ import sys
 import termios
 import time
 import tty
+import unicodedata
 
 
 def render(git, repo, delta, commit, side_by_side, files_only):
@@ -53,6 +55,30 @@ def read_key(terminal, key_sequences):
     return b"\x1b"
 
 
+SGR = re.compile(r"(\x1b\[[0-9;:]*m)")
+
+
+def overview_row(line, columns, style):
+    output = [style]
+    for index, part in enumerate(SGR.split(line)):
+        if index % 2:
+            output.extend((part, style))
+            continue
+        for char in part:
+            if char in "\t\n":
+                char = " "
+            if not char.isprintable():
+                continue
+            width = 0 if unicodedata.combining(char) else (
+                2 if unicodedata.east_asian_width(char) in "WF" else 1
+            )
+            if width > columns:
+                return "".join(output)
+            output.append(char)
+            columns -= width
+    return "".join(output)
+
+
 def draw_overview(git, commits, selected, size):
     capacity = max(1, size.lines // 3 - 1)
     count = len(commits)
@@ -63,15 +89,18 @@ def draw_overview(git, commits, selected, size):
         heading += f"  ·  commits {start + 1}–{end} of {count}"
     rows = [heading]
     if count:
-        subjects = subprocess.check_output(
-            [*git, "log", "--no-walk=unsorted", "--no-show-signature", "--no-notes",
-             "--no-color", "--no-decorate", "--format=%h %s",
-             *reversed(commits[start:end]), "--"],
+        configured_pretty = subprocess.run(
+            [*git, "config", "--get", "format.pretty"],
+            stdout=subprocess.DEVNULL,
+        ).returncode == 0
+        pretty = [] if configured_pretty else ["--format=%C(auto)%h%Creset %s"]
+        entries = subprocess.check_output(
+            [*git, "log", "-z", "--no-walk=unsorted", "--no-show-signature", "--no-notes",
+             "--color=always", *pretty, *reversed(commits[start:end]), "--"],
             text=True, errors="replace",
-        ).split("\n")
-        for index, subject in zip(range(end - 1, start - 1, -1), subjects):
-            subject = "".join(char for char in subject if char.isprintable())
-            rows.append(f"> {subject}" if index == selected else f"  {subject}")
+        ).split("\0")
+        for index, entry in zip(range(end - 1, start - 1, -1), entries):
+            rows.append(f"> {entry}" if index == selected else f"  {entry}")
     else:
         rows.append("  No commits to review.")
 
@@ -79,7 +108,8 @@ def draw_overview(git, commits, selected, size):
     output = ["\033[?7l"]
     for row, line in enumerate(rows, 1):
         style = "\033[7m" if line.startswith("> ") else "\033[1m" if row == 1 else ""
-        output.append(f"\033[{row};1H{style}{line[:size.columns]}\033[0m")
+        text = overview_row(line, size.columns, style)
+        output.append(f"\033[{row};1H{text}\033[0m")
     first_patch_row = len(rows) + 1
     output.append(f"\033[?7h\033[{first_patch_row};{size.lines}r\033[{first_patch_row};1H")
     print("".join(output), end="", flush=True)
