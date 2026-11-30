@@ -245,9 +245,11 @@ and at most 50 model rounds per invocation.
 
 ### Code-based worker profiles
 
-Use `/profile inkling-low` to select Inkling with low reasoning effort, or
-`/retry inkling-low` to try it on the previous input once. The original profiles
-leave sampling, effort, and output length at their provider defaults.
+Use `/profile deepseek-low`, `/profile deepseek-none`, or `/profile inkling-low`
+to select an explicit reasoning effort. Use `/retry deepseek-none` to try a
+profile on the previous input once. The DeepSeek presets share the same
+connection overrides. The original profiles leave sampling, effort, and output
+length at their provider defaults.
 
 A launcher can derive an immutable profile for one call. Passing the object
 directly to `run_agent`, `retry_agent`, or `compact_session` bypasses named preset

@@ -112,6 +112,21 @@ def test_runtime_profile_client(shell, base, effort):
 
 
 @pytest.mark.parametrize(
+    ("name", "effort"),
+    [("deepseek", None), ("deepseek-low", "low"), ("deepseek-none", "none")],
+)
+def test_deepseek_presets_use_same_connection(shell, name, effort):
+    shell.env["CLANKER_BASE_URL"] = "http://localhost:12345/v1"
+    shell.env["CLANKER_MODEL"] = "test"
+    assert clank(["--profile", name]) == 0
+    profile = resolve_profile(shell)
+    assert profile.base_url == shell.env["CLANKER_BASE_URL"]
+    assert profile.model == "test"
+    assert profile.api_key_env == DEEPSEEK.api_key_env
+    assert get_model(shell).reasoning_effort == effort
+
+
+@pytest.mark.parametrize(
     ("base", "settings"),
     [
         (DEEPSEEK, {"reasoning_effort": 0.42}),

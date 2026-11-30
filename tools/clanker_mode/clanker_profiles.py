@@ -89,8 +89,11 @@ INKLING = Profile(
     numeric_effort_range=(0, 0.99),
 )
 DEFAULT_PROFILE = DEEPSEEK.name
+DEEPSEEK_LOW = replace(DEEPSEEK, name="deepseek-low", reasoning_effort="low")
+DEEPSEEK_NONE = replace(DEEPSEEK, name="deepseek-none", reasoning_effort="none")
 INKLING_LOW = replace(INKLING, name="inkling-low", reasoning_effort="low")
-PROFILES = {p.name: p for p in (DEEPSEEK, INKLING, INKLING_LOW)}
+DEEPSEEK_PROFILES = (DEEPSEEK, DEEPSEEK_LOW, DEEPSEEK_NONE)
+PROFILES = {p.name: p for p in (*DEEPSEEK_PROFILES, INKLING, INKLING_LOW)}
 
 
 def selected_profile(xsh, name=None):
@@ -137,7 +140,7 @@ def resolve_profile(xsh, profile=None):
         return profile
     name = selected_profile(xsh, profile)
     preset = PROFILES[name]
-    if name == DEFAULT_PROFILE:
+    if preset in DEEPSEEK_PROFILES:
         return replace(
             preset,
             base_url=xsh.env.get("CLANKER_BASE_URL", preset.base_url),
