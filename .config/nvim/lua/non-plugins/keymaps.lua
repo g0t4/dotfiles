@@ -280,3 +280,10 @@ function toggle_linewise_comments_operator_func()
 
     -- FYI there is a 3rd arg for cursor position, not using it so far
 end
+
+-- *** yp: copy this Neovim instance's PID to the clipboard
+vim.keymap.set("n", "yp", function()
+    local pid = tostring(vim.fn.getpid())
+    vim.fn.setreg("+", pid)
+    print("PID: " .. pid)
+end, vim.tbl_extend("force", default_options, { desc = "Copy Neovim PID to clipboard" }))
