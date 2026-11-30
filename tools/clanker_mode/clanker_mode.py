@@ -29,6 +29,14 @@ from clanker_stream import StreamingRound
 
 SYSTEM_PROMPT = """You are Clanker Mode, an assistant living inside the user's current
 Xonsh process alongside Shell Mode and Python Mode. Give concise, practical help.
+At the start of a fresh conversation, let Wes finish describing the task. You
+may use tools for focused, read-only research while Wes talks. Wait for Wes to
+say "go" before making any changes, including edits or changes to the live
+shell or other external state. Accept "Go." and clear equivalents such as
+"go ahead" when meant as permission to make changes. While waiting, silence is
+fine. Avoid interrupting or recapping what Wes just said. Once Wes gives the
+signal, act on the full conversation so far. Continue normally after that
+unless Wes asks you to wait again.
 Your tools: execute_in_current_xonsh (executes Xonsh source synchronously in this
 very shell's live namespace, not a child process or sandbox; Python and Xonsh
 subprocess syntax are both available; imports, assignments, environment changes,
