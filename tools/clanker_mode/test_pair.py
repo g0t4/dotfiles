@@ -1,3 +1,4 @@
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -81,6 +82,63 @@ def test_visible_reload_focus_and_pause(shell, editor):
     assert "Ready?" in result
     assert "acted" not in shell.ctx
     assert pair.editor("visible")[0]["cursor"] == [2, 0]
+
+
+def test_review_new_commit_in_place(editor):
+    from clanker_pair_worker import nvim
+
+    pair, source = editor
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=pair.root, check=True, capture_output=True)
+
+    def commit(contents):
+        source.write_text("".join(f"{line}\n" for line in contents))
+        git("add", "--", source.name)
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "step")
+
+    def highlights():
+        expression = """
+            vim.tbl_map(function(mark)
+                return { mark[2] + 1, mark[4].line_hl_group }
+            end, vim.api.nvim_buf_get_extmarks(0,
+                vim.api.nvim_get_namespaces().clanker_pair_review, 0, -1, { details = true }))
+        """
+        expression = json.dumps(" ".join(expression.split()))
+        return json.loads(nvim(pair.address, f"json_encode(luaeval({expression}))"))
+
+    git("init")
+    lines = [f"-- line {i}" for i in range(1, 81)]
+    commit(lines)
+    previous = pair.head()
+    assert pair.review_commit(previous) is None
+
+    lines[0] = "-- modified"
+    lines.insert(3, "-- added")
+    del lines[7]
+    lines[-1] = "-- offscreen"
+    commit(lines)
+    assert pair.review_commit(previous)["offscreen"] == 1
+    assert pair.editor("visible")[0]["cursor"] == [1, 0]
+    assert highlights() == [
+        [1, "ClankerPairModified"],
+        [4, "ClankerPairAdded"],
+        [80, "ClankerPairModified"],
+    ]
+
+    previous = pair.head()
+    lines[2] = "-- next step"
+    commit(lines)
+    assert pair.review_commit(previous)["offscreen"] == 0
+    assert highlights() == [[3, "ClankerPairModified"]]
+
+    previous = pair.head()
+    nvim(pair.address, "setline(1, '-- unsaved')")
+    lines[0] = "-- third commit"
+    commit(lines)
+    assert pair.review_commit(previous)["unsaved"] == [str(source)]
+    assert pair.editor("visible")[0]["lines"][0] == [1, "-- unsaved"]
+    assert highlights() == []
 
 
 def test_steer_during_tool_skips_remaining_batch(shell, tmp_path):

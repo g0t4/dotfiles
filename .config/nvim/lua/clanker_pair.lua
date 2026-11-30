@@ -1,5 +1,7 @@
 local M = {}
 local api = vim.api
+local review_namespace = api.nvim_create_namespace("clanker_pair_review")
+local reviewed_buffers = {}
 
 local function windows()
     return vim.tbl_filter(function(win)
@@ -53,6 +55,94 @@ function M.reload()
         end
     end
     return { checked = refreshed, unsaved = unsaved }
+end
+
+local function git_blob(root, revision, path)
+    local result = vim.system({ "git", "show", revision .. ":" .. path }, { cwd = root }):wait()
+    if result.code == 0 then
+        return result.stdout
+    end
+end
+
+local function review_buffer(args, buf, views)
+    local path = api.nvim_buf_get_name(buf)
+    local prefix = args.root .. "/"
+    if path:sub(1, #prefix) ~= prefix or vim.bo[buf].modified then
+        return 0
+    end
+    local relative = path:sub(#prefix + 1)
+    local after = git_blob(args.root, args.commit, relative)
+    if not after or after:find("\0", 1, true) then
+        return 0
+    end
+    local separator = ({ dos = "\r\n", mac = "\r" })[vim.bo[buf].fileformat] or "\n"
+    local contents = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), separator)
+    if vim.bo[buf].endofline then
+        contents = contents .. separator
+    end
+    if after ~= contents then
+        return 0
+    end
+
+    local before = git_blob(args.root, args.commit .. "^1", relative) or ""
+    if before:find("\0", 1, true) then
+        return 0
+    end
+    local hidden = 0
+    local hunks = vim.diff(before:gsub(separator, "\n"), after:gsub(separator, "\n"), { result_type = "indices" })
+    for _, hunk in ipairs(hunks) do
+        local _, old_count, first, new_count = unpack(hunk)
+        if new_count > 0 then
+            for offset = 0, new_count - 1 do
+                api.nvim_buf_set_extmark(buf, review_namespace, first + offset - 1, 0, {
+                    line_hl_group = offset < old_count and "ClankerPairModified" or "ClankerPairAdded",
+                })
+            end
+            reviewed_buffers[buf] = true
+            local last = first + new_count - 1
+            if not vim.iter(views):any(function(view)
+                return first <= view.last and last >= view.first
+            end) then
+                hidden = hidden + 1
+            end
+        end
+    end
+    return hidden
+end
+
+function M.review_commit(args)
+    local result = M.reload()
+    vim.cmd.redraw()
+    for buf in pairs(reviewed_buffers) do
+        if api.nvim_buf_is_valid(buf) then
+            api.nvim_buf_clear_namespace(buf, review_namespace, 0, -1)
+        end
+    end
+    reviewed_buffers = {}
+
+    local dark = vim.o.background == "dark"
+    api.nvim_set_hl(0, "ClankerPairAdded", { bg = dark and "#203e2b" or "#d8efdc", default = true })
+    api.nvim_set_hl(0, "ClankerPairModified", { bg = dark and "#223950" or "#d9eaf8", default = true })
+
+    local buffers = {}
+    for _, win in ipairs(windows()) do
+        local buf = api.nvim_win_get_buf(win)
+        if vim.bo[buf].buftype == "" then
+            buffers[buf] = buffers[buf] or {}
+            table.insert(buffers[buf], api.nvim_win_call(win, function()
+                return { first = vim.fn.line("w0"), last = vim.fn.line("w$") }
+            end))
+        end
+    end
+    local hidden = 0
+    for buf, views in pairs(buffers) do
+        hidden = hidden + review_buffer(args, buf, views)
+    end
+    if hidden > 0 then
+        M.notify({ text = hidden == 1 and "1 change outside the view" or hidden .. " changes outside the view" })
+    end
+    result.offscreen = hidden
+    return result
 end
 
 function M.focus(args)

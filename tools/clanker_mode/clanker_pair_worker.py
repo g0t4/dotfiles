@@ -104,6 +104,27 @@ turn immediately. No unattended sequence of refactors.
         expr = f"""json_encode(luaeval("require('clanker_pair').{operation}(_A)", json_decode('{arg}')))"""
         return json.loads(nvim(self.address, expr))
 
+    def head(self):
+        try:
+            result = subprocess.run(
+                ["git", "rev-parse", "--verify", "HEAD"],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return result.stdout.strip()
+
+    def review_commit(self, previous):
+        if previous is None:
+            return
+        commit = self.head()
+        if commit and commit != previous:
+            return self.editor("review_commit", root=str(self.root), commit=commit)
+
     def tools(self):
         @tool
         def pair_visible() -> str:
@@ -195,10 +216,15 @@ def worker(fd, address, width):
         pair.paused = ""
         try:
             signal.signal(signal.SIGINT, signal.default_int_handler)
+            previous = pair.head()
             send("started")
             answer = run_agent(
                 request["text"], XSH, session=session, pair=pair, on_event=event
             )
+            try:
+                pair.review_commit(previous)
+            except Exception as error:
+                send("notice", text=f"Could not highlight the latest commit: {error}")
             console.print(assistant_panel(answer, width))
             send("output", text=output.getvalue())
         except KeyboardInterrupt:
