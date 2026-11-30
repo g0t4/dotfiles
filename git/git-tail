@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 import tty
@@ -24,10 +25,7 @@ def render_icdiff(git, show, icdiff, commit, width):
         base = subprocess.check_output(
             [*git, "hash-object", "-t", "tree", "--stdin"], input=b"",
         ).decode().strip()
-    options = subprocess.run(
-        [*git, "config", "--get", "icdiff.options"], capture_output=True, text=True,
-    ).stdout
-    tool = shlex.join([icdiff, *shlex.split(options), "--is-git-diff", f"--cols={width}"])
+    tool = icdiff_command(git, icdiff, width)
     header = subprocess.check_output([*show, "--no-patch", "--color=always", commit, "--"])
     return header + subprocess.check_output(
         [*git, "difftool", "--no-prompt", f"--extcmd={tool}", "--no-textconv",
@@ -35,16 +33,52 @@ def render_icdiff(git, show, icdiff, commit, width):
     )
 
 
-def render(git, repo, delta, commit, width, side_by_side, files_only, function_context, icdiff):
+def icdiff_command(git, icdiff, width):
+    options = subprocess.run(
+        [*git, "config", "--get", "icdiff.options"], capture_output=True, text=True,
+    ).stdout
+    return shlex.join([icdiff, *shlex.split(options), "--is-git-diff", f"--cols={width}"])
+
+
+def worktree_git(git, directory):
+    index = subprocess.check_output(
+        [*git, "rev-parse", "--path-format=absolute", "--git-path", "index"], text=True,
+    ).rstrip("\n")
+    snapshot = os.path.join(directory, "index")
+    if os.path.isfile(index):
+        shutil.copyfile(index, snapshot)
+    elif os.path.exists(snapshot):
+        os.unlink(snapshot)
+    objects = os.path.join(directory, "objects")
+    os.makedirs(objects, exist_ok=True)
+    original_objects = subprocess.check_output(
+        [*git, "rev-parse", "--path-format=absolute", "--git-path", "objects"], text=True,
+    ).rstrip("\n")
+    os.makedirs(os.path.join(objects, "info"), exist_ok=True)
+    with open(os.path.join(objects, "info", "alternates"), "w") as alternates:
+        alternates.write(original_objects + "\n")
+    snapshot_git = ["env", f"GIT_INDEX_FILE={snapshot}", f"GIT_OBJECT_DIRECTORY={objects}", *git]
+    subprocess.check_output([*snapshot_git, "add", "--all"], stderr=subprocess.PIPE)
+    return snapshot_git
+
+
+def render(git, repo, delta, commit, width, side_by_side, files_only, function_context, icdiff, worktree=None):
     show = [*git, "show", "--format=medium", "--diff-merges=first-parent",
             "--no-ext-diff", "--no-textconv"]
+    if worktree:
+        show = [*worktree, "diff", "--cached", "--no-ext-diff", "--no-textconv"]
+    revision = [commit, "--"] if commit else ["--"]
     if files_only:
-        return subprocess.check_output([*show, f"--stat={width}", "--color=always", commit, "--"])
+        return subprocess.check_output([*show, f"--stat={width}", "--color=always", *revision])
+    if icdiff and worktree:
+        return subprocess.check_output([*worktree, "difftool", "--cached", "--no-prompt",
+                                        f"--extcmd={icdiff_command(git, icdiff, width)}",
+                                        "--no-textconv", "--"])
     if icdiff:
         return render_icdiff(git, show, icdiff, commit, width)
     if function_context:
         show.append("--function-context")
-    patch = subprocess.check_output([*show, "--patch", "--no-color", commit, "--"])
+    patch = subprocess.check_output([*show, "--patch", "--no-color", *revision])
     env = os.environ.copy()
     # Delta reads git -c overrides, including the user's other delta settings.
     layout = "true" if side_by_side else "false"
@@ -109,7 +143,7 @@ def overview_row(line, columns, style):
     return "".join(output)
 
 
-def draw_overview(git, commits, selected, size):
+def draw_overview(git, commits, selected, dirty, size):
     capacity = max(1, size.lines // 3 - 2)
     count = len(commits)
     start = min(max(0, selected - capacity // 2), max(0, count - capacity))
@@ -118,6 +152,9 @@ def draw_overview(git, commits, selected, size):
     if end - start < count:
         heading += f"  ·  commits {start + 1}–{end} of {count}"
     rows = [heading]
+    if dirty:
+        marker = "> " if selected == count else "  "
+        rows.append(f"{marker}\033[33mWorktree (WIP)\033[0m")
     if count:
         configured_pretty = subprocess.run(
             [*git, "config", "--get", "format.pretty"],
@@ -266,21 +303,54 @@ def review(git, repo, ref, delta, revision, follow_latest):
     detail_lines = []
     offset = 0
 
-    def redraw(intro=None):
+    has_worktree = subprocess.check_output(
+        [*git, "rev-parse", "--is-inside-work-tree"], text=True,
+    ).strip() == "true"
+
+    def is_dirty():
+        return has_worktree and bool(subprocess.check_output(
+            [*git, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
+        ))
+
+    dirty = is_dirty()
+    if dirty and not commits:
+        selected = 0
+
+    def redraw(intro=None, *, worktree_poll=False):
         nonlocal detail_top, detail_size, detail_lines, offset
+        size = os.get_terminal_size(sys.stdout.fileno())
+        width = (detail_size if worktree_poll else size).columns or 80
+        lines = [intro.encode()] if intro else []
+        if dirty and selected == len(commits):
+            lines.append(b"Worktree (WIP) compared with HEAD")
+            try:
+                with tempfile.TemporaryDirectory(prefix="git-tail-") as directory:
+                    snapshot = worktree_git(git, directory)
+                    patch = render(git, repo, delta, None, width, side_by_side, files_only,
+                                   function_context, icdiff, worktree=snapshot)
+                lines.extend(patch.removesuffix(b"\n").split(b"\n") if patch else
+                             [b"No net file changes against HEAD."])
+            except (OSError, subprocess.CalledProcessError):
+                lines.append(b"Could not render the worktree. Git tail will retry.")
+        elif selected >= 0:
+            patch = render(git, repo, delta, commits[selected], width,
+                           side_by_side, files_only, function_context, icdiff)
+            if patch:
+                lines.extend(patch.removesuffix(b"\n").split(b"\n"))
+        if worktree_poll:
+            if lines == detail_lines:
+                return
+            detail_lines = lines
+            offset = draw_page(detail_lines, offset, detail_top, detail_size)
+            return
         if detail_top > 1:
             print("\033[r", end="", flush=True)
         clear()
         detail_top = 1
-        detail_size = os.get_terminal_size(sys.stdout.fileno())
+        detail_size = size
         if overview_open and detail_size.lines >= 5 and detail_size.columns:
-            detail_top = draw_overview(git, commits, selected, detail_size)
-        detail_lines = [intro.encode()] if intro else []
-        if selected >= 0:
-            patch = render(git, repo, delta, commits[selected], detail_size.columns or 80,
-                           side_by_side, files_only, function_context, icdiff)
-            if patch:
-                detail_lines.extend(patch.removesuffix(b"\n").split(b"\n"))
+            detail_top = draw_overview(git, commits, selected, dirty, detail_size)
+        detail_lines = lines
         offset = draw_page(detail_lines, offset, detail_top, detail_size)
 
     label = revision or "Unpushed"
@@ -321,11 +391,11 @@ def review(git, repo, ref, delta, revision, follow_latest):
     try:
         set_review_terminal(terminal)
         redraw(f"{label}  ·  {controls}  ·  q quit")
-        if not commits:
+        if not commits and not dirty:
             print(empty_message, flush=True)
 
         while True:
-            timeout = 0.5 if follow else None
+            timeout = 0.5 if follow or has_worktree else None
             if resize_at is not None:
                 timeout = max(0, resize_at - time.monotonic())
             ready, _, _ = select.select([terminal, resize_read], [], [], timeout)
@@ -353,19 +423,19 @@ def review(git, repo, ref, delta, revision, follow_latest):
                     redraw()
                 elif key == b"d" and follow:
                     commits.clear()
-                    selected = -1
+                    selected = 0 if dirty else -1
                     offset = 0
                     redraw()
                 elif key == b"p":
-                    if selected != 0:
+                    if selected != 0 or not commits:
                         print("Select the oldest commit to push.", flush=True)
                         continue
                     if push_oldest(git, ref, commits[0], terminal, settings):
                         commits.pop(0)
-                        selected = 0 if commits else -1
+                        selected = 0 if commits or dirty else -1
                         offset = 0
                         redraw()
-                        if not commits:
+                        if not commits and not dirty:
                             print("Review queue is empty.", flush=True)
                 elif key in b"\tfWijkr":
                     if key == b"\t":
@@ -383,7 +453,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
                             if not icdiff:
                                 print("icdiff is unavailable on PATH.", flush=True)
                                 continue
-                    elif key == b"k" and selected + 1 < len(commits):
+                    elif key == b"k" and selected + 1 < len(commits) + dirty:
                         selected += 1
                         offset = 0
                     elif key == b"j" and selected > 0:
@@ -398,6 +468,18 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 resize_at = None
                 if os.get_terminal_size(sys.stdout.fileno()) != detail_size:
                     redraw()
+
+            was_dirty = dirty
+            dirty = is_dirty()
+            if dirty != was_dirty:
+                if not dirty and selected == len(commits):
+                    selected -= 1
+                    offset = 0
+                elif dirty and selected < 0:
+                    selected = len(commits)
+                redraw()
+            elif not ready and dirty and selected == len(commits):
+                redraw(worktree_poll=True)
 
             if not follow:
                 continue
