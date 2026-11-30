@@ -32,6 +32,7 @@ return {
             require('non-plugins.devtools-wip')
             require('non-plugins.misc')
             require('non-plugins.keymaps')
+            require('non-plugins.clanker_mode')
             require('non-plugins.clear_undos')
             require('non-plugins.run_everywhere')
             -- require('non-plugins.spal_repl_client')
