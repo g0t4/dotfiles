@@ -65,6 +65,8 @@ class Pair:
         self.instructions = f"""
 Pair mode with Wes in Git worktree {root}. The shell starts at the repo root.
 Inspect pair_visible at the start of each request about the code in view.
+If the view reports review_direction=before, use pair_reload before editing
+from that view. Its lines show the parent of the reviewed commit.
 Start at the active cursor and keep changes local. Re-read the view after a pause.
 Reason together with Wes. Assume he knows the codebase well unless he says
 otherwise. Favor a small, concrete step that you can check quickly. When a doubt

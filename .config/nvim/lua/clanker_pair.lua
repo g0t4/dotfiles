@@ -2,11 +2,26 @@ local M = {}
 local api = vim.api
 local review_namespace = api.nvim_create_namespace("clanker_pair_review")
 local reviewed_buffers = {}
+local reverse_views = {}
+local flip_key = "<F4>"
 
 local function windows()
     return vim.tbl_filter(function(win)
         return api.nvim_win_get_config(win).relative == ""
     end, api.nvim_tabpage_list_wins(0))
+end
+
+local function restore_forward(win)
+    local buf = api.nvim_win_get_buf(win)
+    local reverse = reverse_views[buf]
+    if reverse and api.nvim_buf_is_valid(reverse.source) then
+        api.nvim_win_set_buf(win, reverse.source)
+        api.nvim_win_call(win, function()
+            vim.fn.winrestview(reverse.view)
+        end)
+        return true
+    end
+    return false
 end
 
 function M.visible()
@@ -18,6 +33,11 @@ function M.visible()
             path = api.nvim_buf_get_name(buf), modified = vim.bo[buf].modified,
             cursor = api.nvim_win_get_cursor(win), lines = {},
         }
+        local reverse = reverse_views[buf]
+        if reverse and api.nvim_buf_is_valid(reverse.source) then
+            item.path = api.nvim_buf_get_name(reverse.source)
+            item.review_direction = "before"
+        end
         api.nvim_win_call(win, function()
             item.first = vim.fn.line("w0")
             item.last = vim.fn.line("w$")
@@ -36,6 +56,7 @@ end
 function M.reload()
     local seen, refreshed, unsaved = {}, {}, {}
     for _, win in ipairs(windows()) do
+        restore_forward(win)
         local buf = api.nvim_win_get_buf(win)
         local path = api.nvim_buf_get_name(buf)
         if not seen[buf] and vim.bo[buf].buftype == "" and path ~= "" then
@@ -55,6 +76,20 @@ function M.reload()
         end
     end
     return { checked = refreshed, unsaved = unsaved }
+end
+
+local function mark_lines(buf, first, old_count, new_count)
+    for offset = 0, new_count - 1 do
+        api.nvim_buf_set_extmark(buf, review_namespace, first + offset - 1, 0, {
+            line_hl_group = offset < old_count and "ClankerPairModified" or "ClankerPairAdded",
+        })
+    end
+end
+
+local function map_flip(buf)
+    vim.keymap.set("n", flip_key, function() M.flip_review() end, {
+        buffer = buf, desc = "Flip Clanker review direction",
+    })
 end
 
 local function git_blob(root, revision, path)
@@ -94,7 +129,9 @@ local function review_buffer(args, buf, views)
     local hunks = vim.diff(before, after, { result_type = "indices" })
     local old_lines = vim.split(before, "\n", { plain = true })
     local new_lines = vim.split(after, "\n", { plain = true })
-    local review = { tick = api.nvim_buf_get_changedtick(buf), hunks = {} }
+    local review = {
+        tick = api.nvim_buf_get_changedtick(buf), hunks = {}, before = before, after = after,
+    }
     for _, hunk in ipairs(hunks) do
         local old_first, old_count, first, new_count = unpack(hunk)
         table.insert(review.hunks, {
@@ -103,11 +140,7 @@ local function review_buffer(args, buf, views)
             vend = first + math.max(new_count - 1, 0),
         })
         if new_count > 0 then
-            for offset = 0, new_count - 1 do
-                api.nvim_buf_set_extmark(buf, review_namespace, first + offset - 1, 0, {
-                    line_hl_group = offset < old_count and "ClankerPairModified" or "ClankerPairAdded",
-                })
-            end
+            mark_lines(buf, first, old_count, new_count)
             local last = first + new_count - 1
             if not vim.iter(views):any(function(view)
                 return first <= view.last and last >= view.first
@@ -118,8 +151,60 @@ local function review_buffer(args, buf, views)
     end
     if #review.hunks > 0 then
         reviewed_buffers[buf] = review
+        map_flip(buf)
     end
     return hidden
+end
+
+function M.flip_review()
+    local win = api.nvim_get_current_win()
+    if restore_forward(win) then
+        return "after"
+    end
+    local source = api.nvim_win_get_buf(win)
+    local review = reviewed_buffers[source]
+    if not review or review.tick ~= api.nvim_buf_get_changedtick(source) then
+        return "unavailable"
+    end
+
+    local view = vim.fn.winsaveview()
+    local buf = api.nvim_create_buf(false, true)
+    api.nvim_buf_set_name(buf, ("clanker-before://%d/%s"):format(buf, vim.fn.fnamemodify(api.nvim_buf_get_name(source), ":t")))
+    vim.bo[buf].bufhidden = "wipe"
+    local text = review.before:gsub("\n$", "")
+    api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n", { plain = true }))
+    vim.bo[buf].filetype = vim.bo[source].filetype
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].readonly = true
+    reverse_views[buf] = { source = source, view = view }
+    api.nvim_create_autocmd("BufWipeout", {
+        buffer = buf,
+        callback = function() reverse_views[buf] = nil end,
+    })
+    map_flip(buf)
+
+    local count = api.nvim_buf_line_count(buf)
+    local target = view.lnum
+    for _, hunk in ipairs(vim.diff(review.after, review.before, { result_type = "indices" })) do
+        local first, old_count, reversed_first, new_count = unpack(hunk)
+        mark_lines(buf, reversed_first, old_count, new_count)
+        if new_count < old_count then
+            api.nvim_buf_set_extmark(buf, review_namespace, math.max(0, reversed_first + new_count - 1), 0, {
+                sign_text = "−", sign_hl_group = "DiagnosticError",
+            })
+        end
+        if view.lnum >= first + math.max(old_count, 1) then
+            target = target + new_count - old_count
+        elseif old_count > 0 and view.lnum >= first then
+            target = reversed_first + math.min(view.lnum - first, math.max(0, new_count - 1))
+        end
+    end
+    api.nvim_win_set_buf(win, buf)
+    vim.fn.winrestview({
+        lnum = math.min(count, math.max(1, target)),
+        topline = math.max(1, view.topline + target - view.lnum),
+    })
+    return "before"
 end
 
 function M.review_hunks(buf)
@@ -138,6 +223,7 @@ function M.review_commit(args)
     for buf in pairs(reviewed_buffers) do
         if api.nvim_buf_is_valid(buf) then
             api.nvim_buf_clear_namespace(buf, review_namespace, 0, -1)
+            pcall(vim.keymap.del, "n", flip_key, { buffer = buf })
         end
     end
     reviewed_buffers = {}

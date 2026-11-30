@@ -131,6 +131,26 @@ def test_review_new_commit_in_place(editor):
     assert hunks[0]["added"]["lines"] == ["-- modified"]
     assert hunks[2]["added"]["lines"] == []
 
+    nvim(pair.address, "cursor(4, 1)")
+    forward_view = nvim(pair.address, "json_encode(winsaveview())")
+    assert nvim(pair.address, "maparg('<F4>', 'n', 0, 1).desc") == "Flip Clanker review direction"
+    assert pair.editor("flip_review") == "before"
+    before = pair.editor("visible")[0]
+    assert before["lines"][0] == [1, "-- line 1"]
+    assert before["path"] == str(source)
+    assert before["review_direction"] == "before"
+    assert nvim(pair.address, "&modifiable") == "0"
+    assert highlights() == [
+        [1, "ClankerPairModified"],
+        [3],
+        [7, "ClankerPairAdded"],
+        [80, "ClankerPairModified"],
+    ]
+    assert source.read_text().startswith("-- modified\n")
+    assert pair.editor("flip_review") == "after"
+    assert nvim(pair.address, "json_encode(winsaveview())") == forward_view
+    assert pair.editor("visible")[0]["path"] == str(source)
+
     previous = pair.head()
     lines[2] = "-- next step"
     commit(lines)
