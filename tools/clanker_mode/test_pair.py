@@ -125,6 +125,11 @@ def test_review_new_commit_in_place(editor):
         [4, "ClankerPairAdded"],
         [80, "ClankerPairModified"],
     ]
+    review_hunks = 'json_encode(luaeval("require([[clanker_pair]]).review_hunks(0)"))'
+    hunks = json.loads(nvim(pair.address, review_hunks))
+    assert hunks[0]["removed"]["lines"] == ["-- line 1"]
+    assert hunks[0]["added"]["lines"] == ["-- modified"]
+    assert hunks[2]["added"]["lines"] == []
 
     previous = pair.head()
     lines[2] = "-- next step"
@@ -134,6 +139,7 @@ def test_review_new_commit_in_place(editor):
 
     previous = pair.head()
     nvim(pair.address, "setline(1, '-- unsaved')")
+    assert json.loads(nvim(pair.address, review_hunks)) is None
     lines[0] = "-- third commit"
     commit(lines)
     assert pair.review_commit(previous)["unsaved"] == [str(source)]

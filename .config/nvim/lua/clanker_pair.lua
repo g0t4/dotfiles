@@ -88,17 +88,26 @@ local function review_buffer(args, buf, views)
     if before:find("\0", 1, true) then
         return 0
     end
+    before = before:gsub(separator, "\n")
+    after = after:gsub(separator, "\n")
     local hidden = 0
-    local hunks = vim.diff(before:gsub(separator, "\n"), after:gsub(separator, "\n"), { result_type = "indices" })
+    local hunks = vim.diff(before, after, { result_type = "indices" })
+    local old_lines = vim.split(before, "\n", { plain = true })
+    local new_lines = vim.split(after, "\n", { plain = true })
+    local review = { tick = api.nvim_buf_get_changedtick(buf), hunks = {} }
     for _, hunk in ipairs(hunks) do
-        local _, old_count, first, new_count = unpack(hunk)
+        local old_first, old_count, first, new_count = unpack(hunk)
+        table.insert(review.hunks, {
+            removed = { lines = old_count > 0 and vim.list_slice(old_lines, old_first, old_first + old_count - 1) or {} },
+            added = { start = first, lines = new_count > 0 and vim.list_slice(new_lines, first, first + new_count - 1) or {} },
+            vend = first + math.max(new_count - 1, 0),
+        })
         if new_count > 0 then
             for offset = 0, new_count - 1 do
                 api.nvim_buf_set_extmark(buf, review_namespace, first + offset - 1, 0, {
                     line_hl_group = offset < old_count and "ClankerPairModified" or "ClankerPairAdded",
                 })
             end
-            reviewed_buffers[buf] = true
             local last = first + new_count - 1
             if not vim.iter(views):any(function(view)
                 return first <= view.last and last >= view.first
@@ -107,7 +116,20 @@ local function review_buffer(args, buf, views)
             end
         end
     end
+    if #review.hunks > 0 then
+        reviewed_buffers[buf] = review
+    end
     return hidden
+end
+
+function M.review_hunks(buf)
+    if buf == 0 then
+        buf = api.nvim_get_current_buf()
+    end
+    local review = reviewed_buffers[buf]
+    if review and review.tick == api.nvim_buf_get_changedtick(buf) then
+        return review.hunks
+    end
 end
 
 function M.review_commit(args)

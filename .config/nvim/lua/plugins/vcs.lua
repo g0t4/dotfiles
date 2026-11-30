@@ -16,6 +16,7 @@ local plugins = {
         -- cons: adjusting the gutter can be annoying/jarring when you make a first change
 
         'lewis6991/gitsigns.nvim',
+        dependencies = { 'g0t4/devtools.nvim' },
         enabled = true,
         lazy = true, -- always true so it can be conditionally loaded (if not auto on event)
         -- can I lazy load depending on buffer read's file's path?
@@ -39,6 +40,8 @@ local plugins = {
 
 
         config = function()
+            -- The command, keymap, and hunk navigation all use this action.
+            require('gitsigns.actions.preview').preview_hunk = require('helpers.gitsigns_word_preview').open
             -- TODO! review config options and other features (just added it for gutter signs for now)
             --  try blame information in virtual text for current line only
             -- config: https://github.com/lewis6991/gitsigns.nvim#%EF%B8%8F-installation--usage
