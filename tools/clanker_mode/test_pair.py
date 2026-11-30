@@ -167,6 +167,58 @@ def test_review_new_commit_in_place(editor):
     assert highlights() == []
 
 
+def test_step_through_file_history(editor):
+    from clanker_pair_worker import nvim
+
+    pair, source = editor
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
+            cwd=pair.root,
+            text=True,
+        ).strip()
+
+    git("init", "-q")
+    old = source.with_name("old name.lua")
+    old.write_text(source.read_text())
+    git("add", old.name)
+    git("commit", "-qm", "add file")
+    first = pair.head()
+    git("mv", "-f", old.name, source.name)
+    git("commit", "-qm", "rename file")
+    rename = pair.head()
+    git("commit", "--allow-empty", "-qm", "unrelated")
+    source.write_text("local a = 2\n")
+    git("commit", "-qam", "change value")
+    latest = pair.head()
+
+    def step(offset):
+        return nvim(pair.address, f'luaeval("require([[clanker_pair]]).step_history({offset})")')
+
+    def first_line():
+        return pair.editor("visible")[0]["lines"][0][1]
+
+    nvim(pair.address, "execute('runtime lua/non-plugins/keymaps.lua')")
+    nvim(pair.address, "setline(1, '-- unsaved')")
+    nvim(pair.address, "execute('normal [H')")
+    assert first_line() == "local a = 2"
+    assert pair.editor("visible")[0]["historical"] is True
+    assert pair.editor("flip_review") == "before"
+    assert first_line() == "local a = 1"
+    assert pair.editor("flip_review") == "after"
+    assert first_line() == "local a = 2"
+    assert step(1) == rename
+    assert step(1) == first
+    assert first_line() == "local a = 1"
+    assert step(1) == "oldest"
+    assert step(-1) == rename
+    assert step(-1) == latest
+    nvim(pair.address, "execute('normal ]H')")
+    assert first_line() == "-- unsaved"
+    assert source.read_text() == "local a = 2\n"
+
+
 def test_steer_during_tool_skips_remaining_batch(shell, tmp_path):
     pair = Pair("", tmp_path, None, None)
     updates = iter([[], ["actually, stop there"], [], []])

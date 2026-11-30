@@ -2,7 +2,7 @@ local M = {}
 local api = vim.api
 local review_namespace = api.nvim_create_namespace("clanker_pair_review")
 local reviewed_buffers = {}
-local reverse_views = {}
+local snapshots = {}
 local flip_key = "<F4>"
 
 local function windows()
@@ -13,11 +13,11 @@ end
 
 local function restore_forward(win)
     local buf = api.nvim_win_get_buf(win)
-    local reverse = reverse_views[buf]
-    if reverse and api.nvim_buf_is_valid(reverse.source) then
-        api.nvim_win_set_buf(win, reverse.source)
+    local snapshot = snapshots[buf]
+    if snapshot and api.nvim_buf_is_valid(snapshot.source) then
+        api.nvim_win_set_buf(win, snapshot.source)
         api.nvim_win_call(win, function()
-            vim.fn.winrestview(reverse.view)
+            vim.fn.winrestview(snapshot.view)
         end)
         return true
     end
@@ -33,10 +33,11 @@ function M.visible()
             path = api.nvim_buf_get_name(buf), modified = vim.bo[buf].modified,
             cursor = api.nvim_win_get_cursor(win), lines = {},
         }
-        local reverse = reverse_views[buf]
-        if reverse and api.nvim_buf_is_valid(reverse.source) then
-            item.path = api.nvim_buf_get_name(reverse.source)
-            item.review_direction = "before"
+        local snapshot = snapshots[buf]
+        if snapshot and api.nvim_buf_is_valid(snapshot.source) then
+            item.path = api.nvim_buf_get_name(snapshot.source)
+            item.review_direction = snapshot.direction
+            item.historical = true
         end
         api.nvim_win_call(win, function()
             item.first = vim.fn.line("w0")
@@ -86,6 +87,12 @@ local function mark_lines(buf, first, old_count, new_count)
     end
 end
 
+local function set_review_colors()
+    local dark = vim.o.background == "dark"
+    api.nvim_set_hl(0, "ClankerPairAdded", { bg = dark and "#203e2b" or "#d8efdc", default = true })
+    api.nvim_set_hl(0, "ClankerPairModified", { bg = dark and "#223950" or "#d9eaf8", default = true })
+end
+
 local function map_flip(buf)
     vim.keymap.set("n", flip_key, function() M.flip_review() end, {
         buffer = buf, desc = "Flip Clanker review direction",
@@ -130,7 +137,7 @@ local function review_buffer(args, buf, views)
     local old_lines = vim.split(before, "\n", { plain = true })
     local new_lines = vim.split(after, "\n", { plain = true })
     local review = {
-        tick = api.nvim_buf_get_changedtick(buf), hunks = {}, before = before, after = after,
+        tick = api.nvim_buf_get_changedtick(buf), hunks = {}, before = before, after = after, commit = args.commit,
     }
     for _, hunk in ipairs(hunks) do
         local old_first, old_count, first, new_count = unpack(hunk)
@@ -156,55 +163,184 @@ local function review_buffer(args, buf, views)
     return hidden
 end
 
-function M.flip_review()
+local function show_snapshot(snapshot, view, target)
     local win = api.nvim_get_current_win()
-    if restore_forward(win) then
-        return "after"
-    end
-    local source = api.nvim_win_get_buf(win)
-    local review = reviewed_buffers[source]
-    if not review or review.tick ~= api.nvim_buf_get_changedtick(source) then
-        return "unavailable"
-    end
-
-    local view = vim.fn.winsaveview()
+    local review = snapshot.review
+    local reversed = snapshot.direction == "before"
+    local base = reversed and review.after or review.before
+    local contents = reversed and review.before or review.after
     local buf = api.nvim_create_buf(false, true)
-    api.nvim_buf_set_name(buf, ("clanker-before://%d/%s"):format(buf, vim.fn.fnamemodify(api.nvim_buf_get_name(source), ":t")))
+    local name = vim.fn.fnamemodify(snapshot.path or api.nvim_buf_get_name(snapshot.source), ":t")
+    api.nvim_buf_set_name(buf, ("git-%s://%s/%d/%s"):format(snapshot.direction, review.commit:sub(1, 8), buf, name))
     vim.bo[buf].bufhidden = "wipe"
-    local text = review.before:gsub("\n$", "")
+    local text = contents:gsub("\n$", "")
     api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n", { plain = true }))
-    vim.bo[buf].filetype = vim.bo[source].filetype
+    vim.bo[buf].filetype = vim.bo[snapshot.source].filetype
     vim.bo[buf].modifiable = false
     vim.bo[buf].readonly = true
-    reverse_views[buf] = { source = source, view = view }
+    snapshots[buf] = snapshot
     api.nvim_create_autocmd("BufWipeout", {
         buffer = buf,
-        callback = function() reverse_views[buf] = nil end,
+        callback = function() snapshots[buf] = nil end,
     })
     map_flip(buf)
 
+    set_review_colors()
     local count = api.nvim_buf_line_count(buf)
-    local target = view.lnum
-    for _, hunk in ipairs(vim.diff(review.after, review.before, { result_type = "indices" })) do
-        local first, old_count, reversed_first, new_count = unpack(hunk)
-        mark_lines(buf, reversed_first, old_count, new_count)
+    local hunks = vim.diff(base, contents, { result_type = "indices" })
+    for _, hunk in ipairs(hunks) do
+        local _, old_count, first, new_count = unpack(hunk)
+        mark_lines(buf, first, old_count, new_count)
         if new_count < old_count then
-            api.nvim_buf_set_extmark(buf, review_namespace, math.max(0, reversed_first + new_count - 1), 0, {
+            api.nvim_buf_set_extmark(buf, review_namespace, math.max(0, first + new_count - 1), 0, {
                 sign_text = "−", sign_hl_group = "DiagnosticError",
             })
         end
-        if view.lnum >= first + math.max(old_count, 1) then
-            target = target + new_count - old_count
-        elseif old_count > 0 and view.lnum >= first then
-            target = reversed_first + math.min(view.lnum - first, math.max(0, new_count - 1))
-        end
     end
     api.nvim_win_set_buf(win, buf)
-    vim.fn.winrestview({
-        lnum = math.min(count, math.max(1, target)),
-        topline = math.max(1, view.topline + target - view.lnum),
-    })
+    if target then
+        view = {
+            lnum = math.min(count, math.max(1, target)),
+            topline = math.max(1, view.topline + target - view.lnum),
+        }
+    end
+    vim.fn.winrestview(view)
+end
+
+local function corresponding_line(before, after, line)
+    local target = line
+    for _, hunk in ipairs(vim.diff(before, after, { result_type = "indices" })) do
+        local first, old_count, new_first, new_count = unpack(hunk)
+        if line >= first + math.max(old_count, 1) then
+            target = target + new_count - old_count
+        elseif old_count > 0 and line >= first then
+            return new_first + math.min(line - first, math.max(0, new_count - 1))
+        end
+    end
+    return target
+end
+
+function M.flip_review()
+    local buf = api.nvim_get_current_buf()
+    local snapshot = snapshots[buf]
+    if snapshot and snapshot.direction == "before" then
+        if snapshot.history then
+            show_snapshot(vim.tbl_extend("force", snapshot, { direction = "after" }), snapshot.after_view)
+        else
+            restore_forward(api.nvim_get_current_win())
+        end
+        return "after"
+    end
+
+    local view = vim.fn.winsaveview()
+    if not snapshot then
+        local review = reviewed_buffers[buf]
+        if not review or review.tick ~= api.nvim_buf_get_changedtick(buf) then
+            return "unavailable"
+        end
+        snapshot = { source = buf, view = view, review = review }
+    end
+    local review = snapshot.review
+    local reversed = vim.tbl_extend("force", snapshot, { direction = "before", after_view = view })
+    show_snapshot(reversed, view, corresponding_line(review.after, review.before, view.lnum))
     return "before"
+end
+
+local function file_history(buf)
+    local path = api.nvim_buf_get_name(buf)
+    if path == "" or vim.bo[buf].buftype ~= "" then
+        return
+    end
+    local result = vim.system({ "git", "rev-parse", "--show-toplevel" }, { cwd = vim.fs.dirname(path) }):wait()
+    if result.code ~= 0 then
+        return
+    end
+    local root = result.stdout:gsub("\n$", "")
+    local relative = vim.fs.relpath(root, path)
+    if not relative then
+        return
+    end
+    result = vim.system({
+        "git", "--literal-pathspecs", "log", "--follow", "--format=%x00%H",
+        "--name-status", "-z", "HEAD", "--", relative,
+    }, { cwd = root }):wait()
+    if result.code ~= 0 then
+        return
+    end
+
+    local entries = {}
+    local fields = vim.split(result.stdout, "\0", { plain = true })
+    for i, field in ipairs(fields) do
+        local commit = fields[i + 1]
+        if field == "" and commit and commit:match("^[0-9a-f]+$") then
+            local status = fields[i + 2] or ""
+            local previous = relative
+            if status:match("^\nR%d+$") and fields[i + 4] == relative then
+                previous = fields[i + 3]
+            end
+            table.insert(entries, { commit = commit, path = relative, previous = previous })
+            relative = previous
+        end
+    end
+    return { root = root, entries = entries }
+end
+
+function M.step_history(offset)
+    local win = api.nvim_get_current_win()
+    local buf = api.nvim_win_get_buf(win)
+    local snapshot = snapshots[buf]
+    local source = snapshot and snapshot.source or buf
+    local history = snapshot and snapshot.history
+    local index = snapshot and snapshot.index or 0
+    if not history then
+        if offset < 0 then
+            restore_forward(win)
+            return "live"
+        end
+        history = file_history(source)
+        if not history or #history.entries == 0 then
+            M.notify({ text = "No Git history for this file" })
+            return "unavailable"
+        end
+        local review = snapshot and snapshot.review or reviewed_buffers[source]
+        if review and (snapshot or review.tick == api.nvim_buf_get_changedtick(source)) then
+            for i, entry in ipairs(history.entries) do
+                if entry.commit == review.commit then
+                    index = i
+                    break
+                end
+            end
+        end
+    end
+
+    local next_index = index + offset
+    if next_index < 1 then
+        restore_forward(win)
+        return "live"
+    end
+    local entry = history.entries[next_index]
+    if not entry then
+        M.notify({ text = "Oldest commit for this file" })
+        return "oldest"
+    end
+
+    local before = git_blob(history.root, entry.commit .. "^1", entry.previous) or ""
+    local after = git_blob(history.root, entry.commit, entry.path) or ""
+    if before:find("\0", 1, true) or after:find("\0", 1, true) then
+        M.notify({ text = "This commit contains a binary version of the file" })
+        return "unavailable"
+    end
+    before = before:gsub("\r\n", "\n")
+    after = after:gsub("\r\n", "\n")
+    local view = vim.fn.winsaveview()
+    local current = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
+    local target = corresponding_line(current, after, view.lnum)
+    show_snapshot({
+        source = source, view = snapshot and snapshot.view or view, direction = "after",
+        index = next_index, history = history, path = entry.path,
+        review = { commit = entry.commit, before = before, after = after },
+    }, view, target)
+    return entry.commit
 end
 
 function M.review_hunks(buf)
@@ -228,9 +364,7 @@ function M.review_commit(args)
     end
     reviewed_buffers = {}
 
-    local dark = vim.o.background == "dark"
-    api.nvim_set_hl(0, "ClankerPairAdded", { bg = dark and "#203e2b" or "#d8efdc", default = true })
-    api.nvim_set_hl(0, "ClankerPairModified", { bg = dark and "#223950" or "#d9eaf8", default = true })
+    set_review_colors()
 
     local buffers = {}
     for _, win in ipairs(windows()) do

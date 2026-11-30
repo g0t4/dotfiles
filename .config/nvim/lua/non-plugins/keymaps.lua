@@ -1,5 +1,8 @@
 local default_options = { noremap = true, silent = true }
 
+vim.keymap.set("n", "[H", function() require("clanker_pair").step_history(1) end, { desc = "Older commit for this file" })
+vim.keymap.set("n", "]H", function() require("clanker_pair").step_history(-1) end, { desc = "Newer commit for this file" })
+
 -- *** s and S => / and ?
 --   inspired by trying vim-sneak which I like that s/S is much easier to type!
 --   and I don't much find myself using s/S key for substitute command in normal/vim modes
