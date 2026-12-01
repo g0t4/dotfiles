@@ -111,6 +111,7 @@ def make_style(colors):
     from pygments.token import Comment, Error, Generic, Keyword, Name, Number, Operator, Punctuation, String, Token
 
     class WesDark(Style):
+        """ legacy pygment token to color mapping, prefer treesitter """
         background_color = colors["background"]
         styles = {
             Token: colors["text"],
@@ -148,6 +149,7 @@ def style_for_yaml(colors, base_style):
     from pygments.token import Token
 
     class WesYAML(base_style):
+        """ legacy pygment token to color mapping, prefer treesitter """
         styles = {
             **base_style.styles,
             Token.Name.Tag: colors["function"],
@@ -162,6 +164,7 @@ def style_for_markdown(colors, base_style):
     from pygments.token import Generic, Name, String
 
     class WesMarkdown(base_style):
+        """ legacy pygment token to color mapping, prefer treesitter """
         styles = {
             **base_style.styles,
             Generic.Heading: colors["keyword"],
@@ -181,6 +184,7 @@ def style_for_markdown(colors, base_style):
 
 def style_for_jinja(colors, base_style):
     class WesJinja(base_style):
+        """ legacy pygment token to color mapping, prefer treesitter """
         styles = {
             **base_style.styles,
             # Token.Comment.Preproc: colors.get("jinja_delim", colors["decorator"]),
