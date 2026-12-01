@@ -1,26 +1,35 @@
 ## Edit files with `apply_patch`
 
-Here's a patch file to change the type of `win`:
+Change the type of `win`:
 
 *** Begin Patch
 *** Update File: src/silence.py
 @@
- @dataclass
  class DetectedSilence:
 -    win: GapWindow
--    gap_rms: TimeSeries
--    analysis: AudioAnalysisResult
 +    win: SilenceWindow
-+    gap_rms: TimeSeries
-+    analysis: AudioAnalysisResult
 *** End Patch
 
-In this case the ` @dataclass` and ` class GapContext:` are an anchor line for where to make the edit
+The unchanged lines around `win` locate the edit.
+
+Create a file:
+
+*** Begin Patch
+*** Add File: app.py
++import sys
++
++def greet():
++    print("Hello, world!")
++
++greet()
+*** End Patch
+
+Add a file and edit two parts of another:
 
 *** Begin Patch
 *** Add File: hello.txt
 +Hello, world!
-*** Update File: src/app.py
+*** Update File: app.py
 @@
  import sys
 +from pathlib import Path
@@ -30,27 +39,22 @@ In this case the ` @dataclass` and ` class GapContext:` are an anchor line for w
 +    print(Path("hello.txt").read_text().strip())
 *** End Patch
 
-## Format
+## Hunks
 
-Each file operation starts with a header:
-*** Add File: <path>
-*** Update File: <path>
+Each hunk starts with a line containing only @@
 
-Then one or more "hunks", each introduced by @@
+Every line in a hunk starts with one character:
+- "-" removes the line
+- "+" adds the line
+- " " (space) keeps the line unchanged and locates the edit
 
-Within a hunk each line must start with ("-" | "+" | " ")
-- MINUS means remove the line
-- PLUS means add the line
-- SPACE means unchanged (an anchor line)
+After that character, write the line exactly as it appears in the file, including
+indentation.
 
-Include enough unchanged anchor lines to identify the change uniquely.
-
-### Combining file operations
-
-A patch can change multiple files:
+Include enough unchanged lines to identify each change uniquely.
 
 ### If a patch fails
 
-- Inspect the current file before retrying.
-- Check whitespace.
-- Consdier splitting a large patch into smaller patches.
+- Read the current file before retrying.
+- Check whitespace and indentation.
+- Split a large patch into smaller ones.
