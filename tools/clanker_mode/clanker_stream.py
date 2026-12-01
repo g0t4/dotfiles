@@ -58,7 +58,7 @@ def _validated_answer(completion):
     # Existing JSONL readers use these fields on the assistant message.
     metadata = dict(message.response_metadata)
     for event in completion.raw_chunks:
-        for key in ("timings", "metrics", "sglext"):
+        for key in ("timings", "metrics", "sglext", "usage"):
             if event.get(key) is not None:
                 metadata[key] = event[key]
     updates = {"response_metadata": metadata}
