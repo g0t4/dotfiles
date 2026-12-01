@@ -321,3 +321,7 @@ if $WATCH_COMMAND:
     abbr('lsof_numeric_fds_watch', $WATCH_COMMAND + ' sudo lsof -p % -a -d 0-1000000', cursor_marker="%")  # AFAICT there isn't a filter for only numeric fds so I just provide a huge range :) .. or awk it
 else:
     raise RuntimeError("WATCH_COMMAND environment variable not set")
+
+# * find and replace curly quotes with straight quotes
+reminder_abbr("find_smart_quotes", "rg '[“”‘’]'")
+reminder_abbr("replace_smart_quotes", $sed_cmd + """ -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md""")
