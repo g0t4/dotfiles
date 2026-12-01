@@ -18,9 +18,10 @@ def timestamp():
 
 def serialize_message(message):
     """Separate conversation content from local inference diagnostics."""
+    finished_at = timestamp()
     roles = {"human": "user", "ai": "assistant", "system": "system", "tool": "tool"}
     body = {"role": roles[message.type], "content": deepcopy(message.content)}
-    metadata = {"finished_at": timestamp()}
+    metadata = {}
     if message.type == "ai":
         body.update(deepcopy(message.additional_kwargs))
         # Preserve raw argument strings when available, rather than repeatedly
@@ -45,8 +46,10 @@ def serialize_message(message):
             )
         metadata.update(
             response=deepcopy(message.response_metadata),
-            usage=deepcopy(message.usage_metadata),
+            # TODO I'd like to take openai compatible (prompt_/completion_) usage over langchain (input_/output_)
         )
+        metadata["response"]["usage"] = deepcopy(message.usage_metadata)
+        metadata["response"]["finished_at"] = finished_at
         if message.invalid_tool_calls:
             metadata["invalid_tool_calls"] = deepcopy(message.invalid_tool_calls)
         if raw_calls and message.invalid_tool_calls:

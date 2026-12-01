@@ -106,9 +106,8 @@ system message with `metadata.compaction` and `metadata.synthetic` set to true.
 
 | Field | Meaning |
 | --- | --- |
-| `finished_at` | UTC time when this message was recorded |
 | `response` | Assistant's provider response metadata; keys are provider-dependent |
-| `usage` | Assistant's normalized usage dictionary, or `null` if unavailable |
+| `response.finished_at` | UTC time when this message was recorded |
 | `provider_message_id` | Optional provider-supplied message ID |
 | `invalid_tool_calls` | Optional malformed-call diagnostics |
 | `raw_tool_calls` | Original raw calls retained when malformed calls were present |
@@ -145,29 +144,6 @@ If a turn aborts with pending tool calls, synthetic result messages close those
 calls so the next user turn can be sent as a valid conversation. An interrupted
 tool may already have changed shell state. Pending calls are not automatically
 retried, and synthetic results must not be displayed as successful tool output.
-
-## Complete example
-
-The first turn calls a tool. A reset follows. The second turn fails before an
-assistant response. Each physical line below is one record:
-
-```jsonl
-{"type":"version","sequence":0,"timestamp":"2026-11-12T21:30:00+00:00","version":1}
-{"type":"session","sequence":1,"timestamp":"2026-11-12T21:30:00+00:00","session_id":"example-session","trace_type":"clanker_mode","pid":12345}
-{"type":"turn_start","sequence":2,"timestamp":"2026-11-12T21:30:01+00:00","turn_id":1}
-{"type":"message","sequence":3,"timestamp":"2026-11-12T21:30:01+00:00","turn_id":1,"message":{"role":"system","content":"You are Clanker Mode..."},"metadata":{"finished_at":"2026-11-12T21:30:01+00:00"}}
-{"type":"message","sequence":4,"timestamp":"2026-11-12T21:30:01+00:00","turn_id":1,"message":{"role":"user","content":"What is two plus two?"},"metadata":{"finished_at":"2026-11-12T21:30:01+00:00"}}
-{"type":"message","sequence":5,"timestamp":"2026-11-12T21:30:02+00:00","turn_id":1,"message":{"role":"assistant","content":"","tool_calls":[{"id":"call-1","type":"function","function":{"name":"execute_in_current_xonsh","arguments":"{\"code\": \"print(2 + 2)\"}"}}]},"metadata":{"finished_at":"2026-11-12T21:30:02+00:00","response":{"finish_reason":"tool_calls"},"usage":null}}
-{"type":"message","sequence":6,"timestamp":"2026-11-12T21:30:02+00:00","turn_id":1,"message":{"role":"tool","content":"4\n","tool_call_id":"call-1","name":"execute_in_current_xonsh"},"metadata":{"finished_at":"2026-11-12T21:30:02+00:00"}}
-{"type":"message","sequence":7,"timestamp":"2026-11-12T21:30:03+00:00","turn_id":1,"message":{"role":"assistant","content":"4"},"metadata":{"finished_at":"2026-11-12T21:30:03+00:00","response":{"finish_reason":"stop"},"usage":{"input_tokens":100,"output_tokens":2,"total_tokens":102}}}
-{"type":"turn_end","sequence":8,"timestamp":"2026-11-12T21:30:03+00:00","turn_id":1,"status":"success"}
-{"type":"context_reset","sequence":9,"timestamp":"2026-11-12T21:30:10+00:00","after_turn_id":1}
-{"type":"turn_start","sequence":10,"timestamp":"2026-11-12T21:30:11+00:00","turn_id":2}
-{"type":"message","sequence":11,"timestamp":"2026-11-12T21:30:11+00:00","turn_id":2,"message":{"role":"system","content":"You are Clanker Mode..."},"metadata":{"finished_at":"2026-11-12T21:30:11+00:00"}}
-{"type":"message","sequence":12,"timestamp":"2026-11-12T21:30:11+00:00","turn_id":2,"message":{"role":"user","content":"Hello again"},"metadata":{"finished_at":"2026-11-12T21:30:11+00:00"}}
-{"type":"error","sequence":13,"timestamp":"2026-11-12T21:30:12+00:00","turn_id":2,"error":{"class":"RuntimeError","message":"Endpoint unavailable"}}
-{"type":"turn_end","sequence":14,"timestamp":"2026-11-12T21:30:12+00:00","turn_id":2,"status":"error"}
-```
 
 ## Live readers and durability
 

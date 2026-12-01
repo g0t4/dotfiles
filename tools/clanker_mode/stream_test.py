@@ -111,9 +111,14 @@ def test_parallel_calls_retain_raw_arguments_and_trailing_usage():
         '{"a":  1}',
         '{"b":2}',
     ]
+
+    # test finished_at is set but then remove it so I can compare easier below
+    assert metadata["response"]["finished_at"] is not None
+    del metadata["response"]["finished_at"]
+
     assert metadata["response"] == {
         "finish_reason": "tool_calls",
         "metrics": {"time": 0.2},
+        "usage": usage
     }
-    assert metadata["usage"] == usage
     assert metadata["provider_message_id"] == "response"
