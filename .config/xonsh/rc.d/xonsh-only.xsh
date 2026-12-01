@@ -323,11 +323,14 @@ else:
     raise RuntimeError("WATCH_COMMAND environment variable not set")
 
 # * find and replace curly quotes with straight quotes
+# FYI this is why xonsh fuckin rocks... b/c it's pure python here
+
 reminder_abbr("find_smart_quotes", """
 
     rg '[“”‘’]'
 
 """.strip())
+
 reminder_abbr("replace_smart_quotes", f"""
 
     {$sed_cmd} -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md
