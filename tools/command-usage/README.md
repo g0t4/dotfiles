@@ -110,7 +110,7 @@ using today's filesystem.
 ## Tests and future spikes
 
 ```sh
-.venv/bin/pytest -q tests/xonsh/test_command_usage.py
+.venv/bin/pytest -q tests/xonsh/command_usage_test.py
 ```
 
 Tests launch real Xonsh subprocesses, including an interactive dumb shell with the

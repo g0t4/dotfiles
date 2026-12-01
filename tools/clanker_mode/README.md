@@ -373,7 +373,7 @@ Pipes and redirection receive the original text without wrapping or ANSI escapes
 Edit or add entries to validate another model. Run one, several, or all entries:
 
 ```sh
-tools/clanker_mode/.venv/bin/pytest -v -s tools/clanker_mode/test_capabilities.py \
+tools/clanker_mode/.venv/bin/pytest -v -s tools/clanker_mode/capabilities_test.py \
   --clanker-live --clanker-model muse --clanker-model gpt-oss \
   --junitxml=/tmp/clanker-capabilities.xml
 ```

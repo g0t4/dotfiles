@@ -134,7 +134,7 @@ A cancelled turn retains its submitted user message; subsequent questions can fo
 ```sh
 uv sync --project tools/slop_reel
 ./tools/slop_reel/.venv/bin/python tools/slop_reel/fixtures.py
-./tools/slop_reel/.venv/bin/pytest -q tools/slop_reel/test_reel.py
+./tools/slop_reel/.venv/bin/pytest -q tools/slop_reel/reel_test.py
 ./tools/slop_reel/.venv/bin/python tools/slop_reel/smoke_test.py '/path/to/video.mp4' --live
 ./tools/slop_reel/.venv/bin/ruff check tools/slop_reel tools/wes_package
 ```
@@ -191,7 +191,7 @@ It checks keyboard jumps in both directions (including rapid repeats), sequence
 paging, source-adjacent diff references, and isolation from chat-editor keys.
 Model-judged candidate filtering, extra sensitivity levels, and desktop-wrapper acceptance
 are tracked in [TODO.md](TODO.md). Desktop file-open/lifecycle checks run without
-OpenGL using `pytest -q tools/slop_reel/test_macos_app.py`; they cover queued and
+OpenGL using `pytest -q tools/slop_reel/macos_app_test.py`; they cover queued and
 running Finder events, duplicate opens, picker/drop paths, menus, and multi-window
 quit cleanup. They do not substitute for Finder/Dock acceptance on a live desktop.
 
@@ -256,8 +256,8 @@ The agent uses its own worker-owned decoder and lazily cached change scan to avo
 sharing mutable decoding state with the frame zoom worker. No source audio or
 playback-control capability is exposed. `/frame` and `/frames` remain available.
 
-Validation: `test_agent.py` checks actual decoded black-frame identity, pagination,
-bounds, automatic tool observations, and trace replay. `test_voice.py` exercises Qt
+Validation: `agent_test.py` checks actual decoded black-frame identity, pagination,
+bounds, automatic tool observations, and trace replay. `voice_test.py` exercises Qt
 socket framing, final-only insertion, release-before-connect, and refusal of an old
 daemon. The voiced tests verify isolation from other subscribers, busy handling,
 disconnect cleanup, recognition failures, and legacy global PTT behavior. Live model

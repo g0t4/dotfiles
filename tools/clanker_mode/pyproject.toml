@@ -12,6 +12,7 @@ wes_package = { path = "../wes_package", editable = true }
 langchain-llama-server = { path = "../../../langchain-llama-server", editable = true }
 
 [tool.pytest.ini_options]
+python_files = ["*_test.py"]
 markers = ["live: calls ask.lan (opt in with CLANKER_LIVE_TEST=1)"]
 
 [tool.ruff.lint]

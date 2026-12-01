@@ -1,0 +1,156 @@
+from test_support import REPO_ROOT
+
+import importlib
+import platform
+import re
+import subprocess
+from pathlib import Path
+
+
+from generate_from_fish import MAPPINGS  # noqa: E402
+from fish_to_xonsh import parse_abbreviation  # noqa: E402
+from wes_abbreviations import AbbreviationContext, reset_registry  # noqa: E402
+from wes_python_functions import run_wcl, wcl_completion_candidates  # noqa: E402
+
+SOURCE = next(m.fish_file for m in MAPPINGS if m.xonsh_module.stem == "wes_python")
+
+
+def context(token, *, command_path=(), command_position=True):
+    return AbbreviationContext(
+        buffer=token,
+        cursor=len(token),
+        token_start=0,
+        token_end=len(token),
+        token=token,
+        command_path=command_path,
+        command_position=command_position,
+    )
+
+
+def registry():
+    generated = importlib.import_module("wes_python")
+    result = reset_registry()
+    generated.register_wes_python()
+    return result
+
+
+def test_duplicate_python_triggers_use_the_last_declaration():
+    source_names = []
+    for line in SOURCE.read_text().splitlines():
+        if re.match(r"^\s*abbr(?:\s|$)", line):
+            source_names.append(parse_abbreviation(line)[0])
+
+    entries = registry().abbreviations
+    assert len([entry for entry in entries if entry.trigger == "uvt"]) == source_names.count("uvt")
+    result, _ = registry().expand(context("uvt"))
+    assert result.text == "uv tool"
+
+
+def test_python_uv_and_pytest_abbreviations():
+    abbreviations = registry()
+
+    expected = {
+        "py": "ipython3",
+        "pyt": "python3",
+        "vea": "source .venv*/bin/activate.xsh",
+        "uv_pip_install_upgrade": 'uv pip install --upgrade $(uv pip list --outdated | tail +3 | cut -d " " -f1)',
+    }
+    for trigger, expansion in expected.items():
+        result, _ = abbreviations.expand(context(trigger))
+        assert result.text == expansion
+
+    result, _ = abbreviations.expand(
+        context("-s", command_path=("pytest",), command_position=False)
+    )
+    assert result.text == "--capture=no"
+    assert abbreviations.expand(
+        context("-s", command_path=("python",), command_position=False)
+    ) is None
+
+
+def test_function_inventory_and_dynamic_ptw_expansion():
+    from xonsh.built_ins import XSH
+    registry()
+    assert "uv_add" in XSH.aliases
+    assert "apply_patch_multi" in XSH.aliases
+
+    matching = registry().applicable(context("ptw_one"))
+    assert len(matching) == 1
+    assert callable(matching[0].replacement)
+
+
+def test_python_rc_loads_with_native_wcl():
+    abbreviations = REPO_ROOT / ".config/xonsh/rc.d/abbreviations.xsh"
+    python_rc = REPO_ROOT / ".config/xonsh/rc.d/python-specific.xsh"
+    command = (
+        f"source {abbreviations}; source {python_rc}; "
+        "assert $PYTEST_ADDOPTS == '-o verbosity_assertions=2'; "
+        "assert callable(aliases['wcl']); "
+        "print(len(wes_abbreviations.XONSH_ABBREVIATIONS.abbreviations))"
+    )
+
+    completed = subprocess.run(
+        ["xonsh", "--no-rc", "-c", command], capture_output=True, text=True
+    )
+
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_run_wcl_changes_xonsh_directory_from_stderr_protocol(tmp_path, monkeypatch):
+    destination = tmp_path / "github/g0t4/example"
+    destination.mkdir(parents=True)
+    calls = []
+
+    def fake_run(*_args, **_kwargs):
+        return subprocess.CompletedProcess(
+            [], 0, stderr=f"ordinary warning\n__wcl_cd {destination}\n"
+        )
+
+    def fake_cd(args):
+        calls.append(args)
+        return None, None, 0
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    stderr = __import__("io").StringIO()
+
+    result = run_wcl(
+        ["--cd", "example"],
+        script=Path("wcl.py"),
+        python=Path("python3"),
+        cd=fake_cd,
+        stderr=stderr,
+    )
+
+    assert result == 0
+    assert calls == [[str(destination)]]
+    assert stderr.getvalue() == "ordinary warning\n"
+
+
+def test_run_wcl_does_not_change_directory_after_failure(tmp_path, monkeypatch):
+    destination = tmp_path / "example"
+    destination.mkdir()
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            [], 2, stderr=f"__wcl_cd {destination}\n"
+        ),
+    )
+
+    calls = []
+    result = run_wcl(
+        ["--cd", "example"],
+        script=Path("wcl.py"),
+        python=Path("python3"),
+        cd=lambda args: calls.append(args),
+    )
+
+    assert result == 2
+    assert calls == []
+
+
+def test_wcl_completion_candidates_select_options_or_repositories():
+    repositories = ["dotfiles", "docker", "ask-openai.nvim"]
+
+    assert wcl_completion_candidates("do", repositories) == ["dotfiles", "docker"]
+    assert wcl_completion_candidates("--d", repositories) == ["--dry-run"]
