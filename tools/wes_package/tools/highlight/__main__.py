@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import yaml
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -169,7 +170,7 @@ def run(args: argparse.Namespace) -> int:
         result = inventory()
         if "reason" in result:
             raise ValueError(result["reason"])
-        print(json.dumps(result["languages"], indent=2))
+        print(yaml.dump(result["languages"], indent=2))
         return 0
 
     palette = args.palette or DEFAULT_PALETTE
@@ -183,7 +184,7 @@ def run(args: argparse.Namespace) -> int:
     )
     if args.swatches:
         if args.diagnostics:
-            print(json.dumps({"backend": "palette", "palette": str(palette)}, indent=2))
+            print(yaml.dump({"backend": "palette", "palette": str(palette)}, indent=2))
             return 0
         console.print(
             f"Palette: {palette}\n"
@@ -260,7 +261,7 @@ def run(args: argparse.Namespace) -> int:
                 }
                 if result.get("injected_query_files"):
                     diagnostic["injected_query_files"] = result["injected_query_files"]
-                print(json.dumps(diagnostic, indent=2))
+                print(yaml.dump(diagnostic, indent=2))
             else:
                 spans = highlighted_spans(code, colors, result, grayscale=args.grayscale)
                 if args.tokens:
@@ -286,7 +287,7 @@ def run(args: argparse.Namespace) -> int:
         if not fallback:
             raise
         if args.diagnostics:
-            print(json.dumps({
+            print(yaml.dump({
                 "backend": "plain", "language": language, "fallback_reason": fallback["reason"],
                 "neovim_query_files": fallback["query_files"], "lexer_error": str(error),
             }, indent=2))
@@ -303,7 +304,7 @@ def run(args: argparse.Namespace) -> int:
         }
         if fallback:
             diagnostic.update(fallback_reason=fallback["reason"], neovim_query_files=fallback["query_files"])
-        print(json.dumps(diagnostic, indent=2))
+        print(yaml.dump(diagnostic, indent=2))
         return report_fallback(fallback, language, args.force_color) if fallback else 0
 
     if explorer:
