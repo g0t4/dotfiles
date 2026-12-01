@@ -5,8 +5,6 @@ from pathlib import Path
 import re
 
 import yaml
-from pygments.style import Style
-from pygments.token import Comment, Error, Generic, Keyword, Name, Number, Operator, Punctuation, String, Token
 
 DEFAULT_PALETTE = Path(__file__).with_name("palette.yaml")
 
@@ -64,7 +62,7 @@ def grayscale_color(color):
     return f"#{channel:02x}{channel:02x}{channel:02x}"
 
 
-def load_style(path=None, *, theme=None, grayscale=False):
+def load_palette(path=None, *, theme=None, grayscale=False):
     path = Path(path) if path is not None else DEFAULT_PALETTE
     try:
         data = path.read_text(encoding="utf-8")
@@ -100,10 +98,17 @@ def load_style(path=None, *, theme=None, grayscale=False):
     if grayscale:
         colors = {role: grayscale_color(color) for role, color in colors.items()}
 
+    return colors
+
+
+def load_style(path=None, *, theme=None, grayscale=False):
+    colors = load_palette(path, theme=theme, grayscale=grayscale)
     return colors, make_style(colors)
 
 
 def make_style(colors):
+    from pygments.style import Style
+    from pygments.token import Comment, Error, Generic, Keyword, Name, Number, Operator, Punctuation, String, Token
 
     class WesDark(Style):
         background_color = colors["background"]
@@ -140,6 +145,8 @@ def make_style(colors):
 
 
 def style_for_yaml(colors, base_style):
+    from pygments.token import Token
+
     class WesYAML(base_style):
         styles = {
             **base_style.styles,
@@ -152,6 +159,8 @@ def style_for_yaml(colors, base_style):
     return WesYAML
 
 def style_for_markdown(colors, base_style):
+    from pygments.token import Generic, Name, String
+
     class WesMarkdown(base_style):
         styles = {
             **base_style.styles,

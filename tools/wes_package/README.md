@@ -74,6 +74,23 @@ function call or distinguish every type annotation from an ordinary name. Use
 `--tokens` to see exactly what it recognized before changing a color mapping.
 The optional Rich renderer consumes the same custom Pygments style.
 
+### Python Tree-sitter preview
+
+```sh
+highlight tools/wes_package/examples/sample.py
+highlight --tree-sitter tools/wes_package/examples/sample.py
+highlight --tree-sitter --tokens tools/wes_package/examples/sample.py
+```
+
+The preview uses the Python grammar's bundled queries plus
+`wes/syntax/python_highlights.scm`. The token view shows the winning capture
+and Wes role for each span. Python calls and method calls use `function_call`,
+definitions use `function`, and built-in calls use `builtin`. For example,
+`asyncio.to_thread(...)` colors `to_thread` as a call and leaves `asyncio`
+in the text color. Older custom palettes inherit the definition color for calls.
+This preview supports terminal output and capture inspection. Its queries are
+separate from Neovim's installed Python queries.
+
 ### Wes colors in Neovim
 
 With the dotfiles config and its Python `.venv`, OneDark automatically

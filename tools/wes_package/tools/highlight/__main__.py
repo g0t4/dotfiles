@@ -89,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
         "file", nargs="?", help="source file, or - for stdin; defaults to Python demo"
     )
     language = parser.add_argument(
-        "--language", "-l", help="Pygments lexer, e.g. python, lua, or yaml"
+        "--language", "-l", help="source language, e.g. python, lua, or yaml"
     )
     language.completer = complete_languages  # type: ignore[attr-defined]
     parser.add_argument("--palette", type=Path, help="palette YAML or JSON file")
@@ -107,9 +107,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--tokens",
         action="store_true",
-        help="inspect lexer token assignments instead of coloring",
+        help="inspect lexer tokens or Tree-sitter captures instead of coloring",
     )
     parser.add_argument("--renderer", choices=("pygments", "rich"), default="pygments")
+    parser.add_argument("--tree-sitter", action="store_true", help="try Tree-sitter highlighting for Python")
     parser.add_argument("--pad-tables", action="store_true", help="align Markdown pipe tables in the output")
     parser.add_argument("--width", type=int, help="maximum padded table width in terminal columns")
     parser.add_argument("--line-numbers", action="store_true")
@@ -152,16 +153,12 @@ def run(args: argparse.Namespace) -> int:
     import os
     import sys
 
-    from pygments import highlight as pygments_highlight
-    from pygments import lex
-    from pygments.formatters import TerminalTrueColorFormatter
     from rich.console import Console
-    from rich.syntax import PygmentsSyntaxTheme, Syntax
 
-    from wes.syntax import DEFAULT_PALETTE, load_style, source_lexer, style_for_lexer
+    from wes.syntax import DEFAULT_PALETTE, load_palette
 
     palette = args.palette or DEFAULT_PALETTE
-    colors, style = load_style(palette, theme=args.theme, grayscale=args.grayscale)
+    colors = load_palette(palette, theme=args.theme, grayscale=args.grayscale)
     colored = args.force_color or (sys.stdout.isatty() and "NO_COLOR" not in os.environ)
     console = Console(
         color_system="truecolor" if colored else None,
@@ -199,7 +196,44 @@ def run(args: argparse.Namespace) -> int:
         if args.file and args.file != "-"
         else WES_PACKAGE_DIR / "examples" / example
     )
+    explorer = (
+        args.sweep
+        or args.blur is not None
+        or args.vision
+        or args.hue_shuffle
+        or args.background
+        or args.output
+        or args.export_dir
+    )
+    if args.tree_sitter:
+        if args.language:
+            is_python = args.language.lower() in {"python", "py", "python3", "py3"}
+        else:
+            is_python = path.suffix.lower() in {".py", ".pyw", ".pyi"}
+        if not is_python:
+            raise ValueError("--tree-sitter currently supports Python only")
+        if explorer or args.renderer == "rich":
+            raise ValueError("--tree-sitter supports terminal coloring and --tokens")
+
     code = sys.stdin.read() if args.file == "-" else path.read_text()
+    if args.tree_sitter:
+        from wes.syntax.python_tree_sitter import highlighted_spans, render
+
+        if args.tokens:
+            for capture, role, value in highlighted_spans(code):
+                if value.strip():
+                    print(f"@{capture:31} {role:14} {value!r}")
+        else:
+            sys.stdout.write(render(code, colors, line_numbers=args.line_numbers) if colored else code)
+        return 0
+
+    from pygments import highlight as pygments_highlight
+    from pygments import lex
+    from pygments.formatters import TerminalTrueColorFormatter
+    from rich.syntax import PygmentsSyntaxTheme, Syntax
+
+    from wes.syntax import make_style, source_lexer, style_for_lexer
+
     lexer = source_lexer(args.language, filename=path)
     if args.pad_tables and lexer.name == "Markdown":
         from wes.syntax.markdown_tables import pad_tables
@@ -208,21 +242,13 @@ def run(args: argparse.Namespace) -> int:
         if max_width is None and sys.stdout.isatty():
             max_width = console.width
         code = pad_tables(code, max_width=max_width)
-    if (
-        args.sweep
-        or args.blur is not None
-        or args.vision
-        or args.hue_shuffle
-        or args.background
-        or args.output
-        or args.export_dir
-    ):
+    if explorer:
         from explorer import explore
 
         explore(args, code, lexer, colors, console)
         return 0
 
-    style = style_for_lexer(lexer, colors, style)
+    style = style_for_lexer(lexer, colors, make_style(colors))
     if args.tokens:
         for token, value in lex(code, lexer):
             if value.strip():

@@ -10,7 +10,7 @@ it onto Rich's theme names, so anything rendered through a themed console
 from rich.style import Style, StyleType
 from rich.theme import Theme
 
-from wes.syntax import PALETTE_ROLES as PALETTE_ROLES, load_style
+from wes.syntax import PALETTE_ROLES as PALETTE_ROLES, load_palette
 
 
 def _rich_styles(colors: dict[str, str]) -> dict[str, StyleType]:
@@ -98,7 +98,7 @@ def wes_theme(palette=None, *, grayscale: bool = False) -> Theme:
     Palette edits apply on every call, the same way they do for
     ``highlight``.
     """
-    colors, _ = load_style(palette, grayscale=grayscale)
+    colors = load_palette(palette, grayscale=grayscale)
     styles = {role: colors[role] for role in PALETTE_ROLES}
     styles.update(_rich_styles(colors))
     return Theme(styles)

@@ -7,6 +7,7 @@ themes:
     comment: '#707a8f'
     keyword: '#b394e3'
     function: '#82b0df'
+    function_call: '#7ddded'
     type: '#d9bd83'
     string: '#acd095'
     number: '#dfa477'
@@ -23,6 +24,7 @@ themes:
     comment: '#707a8f'
     keyword: '#b394e3'
     function: '#82b0df'
+    function_call: '#7ddded'
     #
     # * type (currently) used for markdown **emphasis**, python class names
     # type: '#e07b98' # d65278 + 10% lightness (use color_shifter to adjust S/L)

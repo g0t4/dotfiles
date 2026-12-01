@@ -14,6 +14,8 @@ dependencies = [
     "pygments>=2.19,<3",
     "pyyaml>=6,<7",
     "rich>=13.9,<15",
+    "tree-sitter>=0.25,<0.26",
+    "tree-sitter-python>=0.25,<0.26",
     "xonsh>=0.24,<0.25",
     "langchain-llama-server",
     "httpx>=0.28",
@@ -29,4 +31,4 @@ py-modules = ["explorer"]
 include = ["tools*", "wes*"]
 
 [tool.setuptools.package-data]
-"wes.syntax" = ["palette.yaml"]
+"wes.syntax" = ["palette.yaml", "python_highlights.scm"]
