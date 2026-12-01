@@ -30,9 +30,6 @@ Within a hunk each line starts with:
 - for removed text, or
   space (" ") for context (unchanged lines to match)
 
-At the end of a truncated hunk you can emit:
-*** End of File
-
 Include enough unchanged context to identify the change uniquely. Use an `@@`
 function or class anchor when nearby lines alone are ambiguous.
 
