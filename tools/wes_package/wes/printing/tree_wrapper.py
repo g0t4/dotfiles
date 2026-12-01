@@ -1,21 +1,13 @@
 import traceback
-import os
-import rich
-from rich.console import RenderableType, Console
-from rich.style import Style, StyleType
+from rich.console import RenderableType
+from rich.style import StyleType
 from rich.syntax import Syntax
-from rich.padding import Padding
-from rich.live import Live
 from rich.text import Text
 from rich.tree import Tree
 from rich.pretty import Pretty
-from rich.markup import escape
-from rich.markdown import Markdown
 
 import json
-import sys
-import asyncio
-from typing import Any, List, Optional
+from typing import Any, override
 
 class TreeWrapper(Tree):
     """ Thin wrapper around :class:`rich.tree.Tree` with additional helpers. """
@@ -40,7 +32,7 @@ class TreeWrapper(Tree):
         self.label = label or ""
         self.style = style
         self.guide_style = guide_style
-        self.children: List[Tree] = []
+        self.children: list[Tree] = []
         self.expanded = expanded
         self.highlight = highlight
         self.hide_root = hide_root
@@ -64,14 +56,15 @@ class TreeWrapper(Tree):
         if not ends_newline:
             self.add_no_markup(BLANK_LINE)
 
+    @override
     def add(
         self,
         label: RenderableType | None = None,
         *,
-        style: Optional[StyleType] = None,
-        guide_style: Optional[StyleType] = None,
+        style: StyleType | None = None,
+        guide_style: StyleType | None = None,
         expanded: bool = True,
-        highlight: Optional[bool] = False,
+        highlight: bool | None = False,
     ) -> "TreeWrapper":
         """Add a child tree.
 
