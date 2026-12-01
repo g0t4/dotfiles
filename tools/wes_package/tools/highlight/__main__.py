@@ -112,10 +112,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="inspect lexer tokens or Tree-sitter captures instead of coloring",
     )
     parser.add_argument("--renderer", choices=("pygments", "rich"), help="use a Pygments-based renderer")
-    parser.add_argument("--diagnostics", action="store_true", help="show the selected backend and its query or lexer files")
+    parser.add_argument("--diagnostics", action="store_true", help="show the backend and its query or lexer files")
     backend = parser.add_mutually_exclusive_group()
-    backend.add_argument("--tree-sitter", action="store_true", help="use Tree-sitter (default for Python and Lua)")
-    backend.add_argument("--neovim", action="store_true", help="preview Python using the installed Neovim queries")
+    backend.add_argument("--neovim", "--tree-sitter", action="store_true", help="use Neovim's queries (default for Python and Lua)")
     backend.add_argument("--pygments", action="store_true", help="use the Pygments lexer")
     parser.add_argument("--pad-tables", action="store_true", help="align Markdown pipe tables in the output")
     parser.add_argument("--width", type=int, help="maximum padded table width in terminal columns")
@@ -222,51 +221,36 @@ def run(args: argparse.Namespace) -> int:
         else TREE_SITTER_SUFFIXES.get(path.suffix.lower())
     )
     use_pygments = args.pygments or args.renderer is not None or explorer
-    if args.tree_sitter and language is None:
-        raise ValueError("--tree-sitter currently supports Python and Lua")
-    if args.neovim and language != "python":
-        raise ValueError("--neovim currently supports Python only")
-    if (args.tree_sitter or args.neovim) and use_pygments:
-        raise ValueError("--tree-sitter and --neovim support terminal coloring and --tokens")
+    if args.neovim and language is None:
+        raise ValueError("--neovim currently supports Python and Lua")
+    if args.neovim and use_pygments:
+        raise ValueError("--neovim supports terminal coloring and --tokens")
 
-    code = "" if args.diagnostics else (
-        sys.stdin.read() if args.file == "-" else path.read_text()
-    )
+    code = "" if args.diagnostics else (sys.stdin.read() if args.file == "-" else path.read_text())
+    fallback = None
     if language is not None and not use_pygments:
-        from wes.syntax.tree_sitter_highlight import highlighted_spans, query_files, render, render_spans
+        from wes.syntax.neovim_highlight import highlighted_spans, inspect_source, render_spans
 
-        diagnostic = {"backend": "tree-sitter", "language": language, "query_files": query_files(language)}
-        if args.neovim and (colored or args.tokens or args.diagnostics):
-            from wes.syntax import neovim_highlight
-
-            result = neovim_highlight.inspect_source(code, language, colors)
-            if "spans" in result:
-                diagnostic.update(backend="neovim", query_files=result["query_files"])
-                if not args.diagnostics:
-                    spans = neovim_highlight.highlighted_spans(code, colors, result)
-                    if args.tokens:
-                        for capture, color, value in spans:
-                            if value.strip():
-                                print(f"@{capture:31} {color}  {value!r}")
-                    else:
-                        sys.stdout.write(render_spans(spans, line_numbers=args.line_numbers))
-                    return 0
-            else:
-                diagnostic.update(fallback_reason=result["reason"], neovim_query_files=result["query_files"])
-
-        if args.diagnostics:
-            print(json.dumps(diagnostic, indent=2))
+        if not (colored or args.tokens or args.diagnostics):
+            sys.stdout.write(code)
             return 0
-
-        if args.tokens:
-            for capture, role, value in highlighted_spans(code, language):
-                if value.strip():
-                    print(f"@{capture:31} {role:14} {value!r}")
+        result = inspect_source(code, language, colors)
+        if "reason" in result:
+            fallback = result
         else:
-            sys.stdout.write(
-                render(code, language, colors, line_numbers=args.line_numbers) if colored else code
-            )
-        return 0
+            if args.diagnostics:
+                print(json.dumps({
+                    "backend": "neovim", "language": language, "query_files": result["query_files"],
+                }, indent=2))
+            else:
+                spans = highlighted_spans(code, colors, result)
+                if args.tokens:
+                    for capture, color, value in spans:
+                        if value.strip():
+                            print(f"@{capture:31} {color}  {value!r}")
+                else:
+                    sys.stdout.write(render_spans(spans, line_numbers=args.line_numbers))
+            return 0
 
     from pygments import highlight as pygments_highlight
     from pygments import lex
@@ -277,14 +261,18 @@ def run(args: argparse.Namespace) -> int:
 
     lexer = source_lexer(args.language, filename=path)
     if args.diagnostics:
-        print(json.dumps({
+        diagnostic = {
             "backend": "pygments",
             "language": lexer.name,
             "lexer": f"{type(lexer).__module__}.{type(lexer).__qualname__}",
             "lexer_file": inspect.getfile(type(lexer)),
             "renderer": "explorer" if explorer else args.renderer or "pygments",
-        }, indent=2))
-        return 0
+        }
+        if fallback:
+            diagnostic.update(fallback_reason=fallback["reason"], neovim_query_files=fallback["query_files"])
+        print(json.dumps(diagnostic, indent=2))
+        return report_fallback(fallback, language, args.force_color) if fallback else 0
+
     if args.pad_tables and lexer.name == "Markdown":
         from wes.syntax.markdown_tables import pad_tables
 
@@ -325,7 +313,22 @@ def run(args: argparse.Namespace) -> int:
                 TerminalTrueColorFormatter(style=style, linenos=args.line_numbers),
             )
         )
-    return 0
+    return report_fallback(fallback, language, args.force_color) if fallback else 0
+
+
+def report_fallback(fallback, language, force_color) -> int:
+    import os
+    import sys
+
+    sys.stdout.flush()
+    message = (
+        f"🍑🍆 highlight: Neovim could not highlight {language}: {fallback['reason']}\n"
+        "Used Pygments instead. Fix the Neovim setup or pass --pygments to select it explicitly."
+    )
+    if force_color or (sys.stderr.isatty() and "NO_COLOR" not in os.environ):
+        message = f"\x1b[1;91m{message}\x1b[0m"
+    print(message, file=sys.stderr)
+    return 2
 
 
 def main(argv: Sequence[str] | None = None) -> int:

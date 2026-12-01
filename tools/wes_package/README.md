@@ -79,42 +79,23 @@ The optional Rich renderer consumes the same custom Pygments style.
 ```sh
 highlight tools/wes_package/examples/sample.py
 highlight tools/wes_package/examples/sample.lua
-highlight --tokens tools/wes_package/examples/sample.lua
+highlight --diagnostics -l lua
 highlight --pygments tools/wes_package/examples/sample.lua
 ```
 
-Python and Lua use Tree-sitter for terminal output and capture inspection.
-`--pygments` selects the previous highlighter for comparison. Other languages,
+Python and Lua use headless Neovim for terminal coloring and capture inspection.
+The CLI loads the same runtime highlight queries and Wes palette mappings as
+the editor. Put custom rules in the dotfiles Neovim files
+`.config/nvim/queries/python/highlights.scm` and
+`.config/nvim/queries/lua/highlights.scm`. Both files extend the installed queries.
+Use `--diagnostics` to list the exact query files or lexer source, and `--tokens`
+to see the winning capture and foreground on each span. The CLI renders syntax
+captures from a scratch buffer without LSP tokens.
+
+If Neovim cannot load the parser or queries, `highlight` renders through Pygments,
+reports the failure on stderr in bright red when color is enabled, and exits
+with status 2. `--pygments` selects that backend explicitly. Other languages,
 palette explorer views, and explicit `--renderer` choices use Pygments.
-
-The Tree-sitter path uses each grammar's bundled queries, with additional
-Python captures in `wes/syntax/python_highlights.scm`. These queries are separate
-from Neovim's installed queries. The token view shows the winning capture and
-Wes role for each span. Calls and method calls use `function_call`, definitions
-use `function`, and built-in calls use `builtin`. Older custom palettes inherit
-the definition color for calls.
-
-Try the Neovim-backed Python preview separately:
-
-```sh
-highlight --neovim tools/wes_package/examples/sample.py
-highlight --neovim --diagnostics -l python
-highlight --diagnostics -l lua
-highlight --pygments --diagnostics -l python
-```
-
-`--neovim` uses the installed Neovim config's Python captures, highlight groups,
-and priority metadata. If Neovim or its Python parser or queries are unavailable,
-it falls back to the bundled Tree-sitter path. `--diagnostics` shows the selected
-backend, query files or lexer source, and the reason for any fallback. With
-`--neovim --tokens`, the second column shows the resolved foreground color.
-This preview uses syntax captures from a scratch buffer, without LSP tokens.
-
-Put Python query additions in the dotfiles Neovim query at
-`.config/nvim/queries/python/highlights.scm`. Its `; extends` directive adds
-rules to the installed base query. Reload Neovim to see query edits there.
-Each CLI preview opens a fresh Neovim process and reads the query files again.
-Lua and the standalone fallback can continue using their own query sets.
 
 ### Wes colors in Neovim
 

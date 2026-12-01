@@ -15,7 +15,10 @@ local loaded, parser = pcall(vim.treesitter.language.add, language)
 if not loaded or not parser then
     return emit({ reason = "Neovim has no parser", query_files = files })
 end
-local query = vim.treesitter.query.get(language, "highlights")
+local compiled, query = pcall(vim.treesitter.query.get, language, "highlights")
+if not compiled then
+    return emit({ reason = tostring(query), query_files = files })
+end
 if not query then
     return emit({ reason = "Neovim has no active highlight query", query_files = files })
 end
