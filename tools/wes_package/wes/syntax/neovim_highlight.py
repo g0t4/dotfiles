@@ -1,17 +1,38 @@
 """Use the active Neovim queries and highlight groups for the terminal preview."""
 
+from __future__ import annotations
+
 import json
 from functools import cache
 from heapq import heappop, heappush
 import os
 from pathlib import Path
+import select
 import subprocess
+from threading import Lock
 
-def inspect_source(source: str, language: str | None, colors: dict[str, str], *, filename: Path) -> dict:
+
+COMMAND = [
+    "nvim", "--headless", "-i", "NONE", "-n",
+    "-c", "lua dofile(vim.env.WES_HIGHLIGHT_SCRIPT)", "-c", "qa!",
+]
+TIMEOUT = 10
+
+
+def bridge_environment(*, session=False):
+    return {
+        **os.environ,
+        "WES_HIGHLIGHT_SCRIPT": str(Path(__file__).with_suffix(".lua")),
+        "WES_HIGHLIGHT_SESSION": "1" if session else "0",
+    }
+
+
+def inspect_source(source: str, language: str | None, colors: dict[str, str], *, filename: Path,
+                   session: NeovimSession | None = None) -> dict:
     request = {"source": source, "colors": colors, "filename": str(filename)}
     if language is not None:
         request["language"] = language.lower()
-    return run_bridge(request)
+    return session.request(request) if session is not None else run_bridge(request)
 
 
 def inventory() -> dict:
@@ -19,14 +40,12 @@ def inventory() -> dict:
 
 
 def run_bridge(request: dict) -> dict:
-    script = Path(__file__).with_suffix(".lua")
     try:
         result = subprocess.run(
-            ["nvim", "--headless", "-i", "NONE", "-n",
-             "-c", "lua dofile(vim.env.WES_HIGHLIGHT_SCRIPT)", "-c", "qa!"],
+            COMMAND,
             input=json.dumps(request),
-            env={**os.environ, "WES_HIGHLIGHT_SCRIPT": str(script)},
-            capture_output=True, text=True, timeout=10,
+            env=bridge_environment(),
+            capture_output=True, text=True, timeout=TIMEOUT,
         )
     except FileNotFoundError:
         return {"reason": "Neovim executable unavailable", "query_files": []}
@@ -39,6 +58,63 @@ def run_bridge(request: dict) -> dict:
         pass
     reason = result.stderr.strip() or "Neovim returned no highlight data"
     return {"reason": reason, "query_files": []}
+
+
+class NeovimSession:
+    """Reuse one headless Neovim process for successive source blocks."""
+
+    def __init__(self):
+        self._process = None
+        self._error = None
+        self._lock = Lock()
+
+    def request(self, request: dict) -> dict:
+        with self._lock:
+            if self._error:
+                return {"reason": self._error, "query_files": []}
+            try:
+                if self._process is None:
+                    self._process = subprocess.Popen(
+                        COMMAND, env=bridge_environment(session=True), text=True, encoding="utf-8",
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    )
+                process = self._process
+                process.stdin.write(json.dumps(request) + "\n")
+                process.stdin.flush()
+                if not select.select([process.stdout], [], [], TIMEOUT)[0]:
+                    raise TimeoutError("Neovim startup or highlighting timed out")
+                return json.loads(process.stdout.readline())
+            except FileNotFoundError:
+                self._error = "Neovim executable unavailable"
+            except (OSError, ValueError) as error:
+                self._error = f"Neovim highlighting session failed: {error}"
+            self._close()
+            return {"reason": self._error, "query_files": []}
+
+    def _close(self):
+        if (process := self._process) is None:
+            return
+        self._process = None
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+
+    def close(self):
+        with self._lock:
+            self._close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
 
 
 def highlighted_spans(source: str, colors: dict[str, str], result: dict, *, grayscale: bool = False):

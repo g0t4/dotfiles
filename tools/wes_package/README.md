@@ -87,13 +87,30 @@ with `; extends` to add them to the installed queries.
 Use `--list-languages` to list installed parsers, their query files, and any
 load errors. `--diagnostics FILE` shows the exact queries used for that file,
 including injections. `--tokens` shows the winning capture and foreground on
-each span. Rendering uses syntax captures from a scratch buffer without LSP tokens.
+each span. Reports use YAML and get syntax colors on a terminal. Rendering
+uses syntax captures from a scratch buffer without LSP tokens.
 
 If Neovim cannot detect the language or load its parser and queries, `highlight`
 prints Pygments colors when a lexer is available, or plain text otherwise. It
 reports the failure on stderr and exits with status 2. `--pygments` selects
 Pygments explicitly. Palette explorer views and explicit `--renderer` choices
 also use Pygments.
+
+### Python API
+
+```python
+from rich.console import Console
+from wes.syntax.highlighting import highlight_source
+from wes.syntax.neovim_highlight import NeovimSession
+
+with NeovimSession() as session:
+    source = highlight_source("print('hello')", "python", session=session)
+    Console().print(source.rich())
+```
+
+Omit the session for one-off calls. Reuse it for multiple snippets. Use
+`source.ansi()` for terminal output and `source.backend` to see which backend
+handled the snippet.
 
 ### Wes colors in Neovim
 

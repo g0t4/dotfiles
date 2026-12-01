@@ -82,6 +82,10 @@ def test_language_completion_filters_the_xonsh_prefix() -> None:
 
 
 def test_markdown_fences_use_shared_lexers(tmp_path) -> None:
+    from wes.syntax import load_palette
+
+    keyword = load_palette()["keyword"].removeprefix("#")
+    keyword_rgb = ";".join(str(int(keyword[i:i + 2], 16)) for i in (0, 2, 4))
     source = (
         "# Example\n\n"
         "```sh title=demo\ngit status\n```\n\n"
@@ -97,7 +101,7 @@ def test_markdown_fences_use_shared_lexers(tmp_path) -> None:
     ):
         assert result.returncode == 0, result.stderr
         assert "38;2;130;176;223mgit" in result.stdout
-        assert "38;2;179;148;227mreturn" in result.stdout
+        assert f"38;2;{keyword_rgb}mreturn" in result.stdout
         assert re.sub(r"\x1b\[[0-9;]*m", "", result.stdout) == source
 
 

@@ -156,13 +156,23 @@ def contrast(foreground: str, background: str) -> float:
 
 def run(args: argparse.Namespace) -> int:
     import inspect
-    import json
     import os
     import sys
 
     from rich.console import Console
 
     from wes.syntax import DEFAULT_PALETTE, load_palette, source_lexer
+    from wes.syntax.highlighting import highlight_source
+
+    palette = args.palette or DEFAULT_PALETTE
+    colored = args.force_color or (sys.stdout.isatty() and "NO_COLOR" not in os.environ)
+
+    def dump_report(report):
+        document = yaml.safe_dump(report, sort_keys=False, allow_unicode=True)
+        if colored:
+            colors = load_palette(palette, theme=args.theme, grayscale=args.grayscale)
+            document = highlight_source(document, "yaml", colors=colors, grayscale=args.grayscale).ansi()
+        sys.stdout.write(document)
 
     if args.list_languages:
         from wes.syntax.neovim_highlight import inventory
@@ -170,12 +180,10 @@ def run(args: argparse.Namespace) -> int:
         result = inventory()
         if "reason" in result:
             raise ValueError(result["reason"])
-        print(yaml.dump(result["languages"], indent=2))
+        dump_report(result["languages"])
         return 0
 
-    palette = args.palette or DEFAULT_PALETTE
     colors = load_palette(palette, theme=args.theme, grayscale=args.grayscale)
-    colored = args.force_color or (sys.stdout.isatty() and "NO_COLOR" not in os.environ)
     console = Console(
         color_system="truecolor" if colored else None,
         force_terminal=colored,
@@ -184,7 +192,7 @@ def run(args: argparse.Namespace) -> int:
     )
     if args.swatches:
         if args.diagnostics:
-            print(yaml.dump({"backend": "palette", "palette": str(palette)}, indent=2))
+            dump_report({"backend": "palette", "palette": str(palette)})
             return 0
         console.print(
             f"Palette: {palette}\n"
@@ -242,105 +250,59 @@ def run(args: argparse.Namespace) -> int:
             max_width = console.width
         code = pad_tables(code, max_width=max_width)
 
-    fallback = None
-    language = args.language or (str(path) if args.file != "-" else "stdin")
-    if not use_pygments:
-        from wes.syntax.neovim_highlight import highlighted_spans, inspect_source, render_spans
-
-        if not (colored or args.tokens or args.diagnostics or args.language or args.neovim):
-            sys.stdout.write(code)
-            return 0
-        result = inspect_source(code, args.language, colors, filename=Path("-") if args.file == "-" else path)
-        language = result.get("language", language)
-        if "reason" in result:
-            fallback = result
-        else:
-            if args.diagnostics:
-                diagnostic = {
-                    "backend": "neovim", "language": language, "query_files": result["query_files"],
-                }
-                if result.get("injected_query_files"):
-                    diagnostic["injected_query_files"] = result["injected_query_files"]
-                print(yaml.dump(diagnostic, indent=2))
-            else:
-                spans = highlighted_spans(code, colors, result, grayscale=args.grayscale)
-                if args.tokens:
-                    for capture, color, value in spans:
-                        if value.strip():
-                            print(f"@{capture:31} {color}  {value!r}")
-                elif colored:
-                    sys.stdout.write(render_spans(spans, line_numbers=args.line_numbers))
-                else:
-                    sys.stdout.write(code)
-            return 0
-
-    from pygments import highlight as pygments_highlight
-    from pygments import lex
-    from pygments.formatters import TerminalTrueColorFormatter
-    from rich.syntax import PygmentsSyntaxTheme, Syntax
-
-    from wes.syntax import make_style, style_for_lexer
-
-    try:
-        lexer = lexer or source_lexer(args.language, filename=path)
-    except ValueError as error:
-        if not fallback:
-            raise
-        if args.diagnostics:
-            print(yaml.dump({
-                "backend": "plain", "language": language, "fallback_reason": fallback["reason"],
-                "neovim_query_files": fallback["query_files"], "lexer_error": str(error),
-            }, indent=2))
-        elif not args.tokens:
-            sys.stdout.write(code)
-        return report_fallback(fallback, language, args.force_color, used="plain text", detail=str(error))
-    if args.diagnostics:
-        diagnostic = {
-            "backend": "pygments",
-            "language": lexer.name,
-            "lexer": f"{type(lexer).__module__}.{type(lexer).__qualname__}",
-            "lexer_file": inspect.getfile(type(lexer)),
-            "renderer": "explorer" if explorer else args.renderer or "pygments",
-        }
-        if fallback:
-            diagnostic.update(fallback_reason=fallback["reason"], neovim_query_files=fallback["query_files"])
-        print(yaml.dump(diagnostic, indent=2))
-        return report_fallback(fallback, language, args.force_color) if fallback else 0
-
-    if explorer:
-        from explorer import explore
-
-        explore(args, code, lexer, colors, console)
+    if not use_pygments and not (colored or args.tokens or args.diagnostics or args.language or args.neovim):
+        sys.stdout.write(code)
         return 0
 
-    style = style_for_lexer(lexer, colors, make_style(colors))
-    if args.tokens:
-        for token, value in lex(code, lexer):
-            if value.strip():
-                print(f"{str(token):32} {value!r}")
+    filename = path if args.file != "-" or use_pygments else "-"
+    view = highlight_source(
+        code, args.language, filename=filename, colors=colors, grayscale=args.grayscale,
+        use_neovim=not use_pygments,
+    )
+    fallback = view.neovim if view.neovim and "reason" in view.neovim else None
+    if args.diagnostics:
+        diagnostic = {"backend": view.backend, "language": view.language}
+        if view.backend == "neovim":
+            diagnostic["query_files"] = view.neovim["query_files"]
+            if view.neovim.get("injected_query_files"):
+                diagnostic["injected_query_files"] = view.neovim["injected_query_files"]
+        elif view.lexer is not None:
+            diagnostic.update(
+                language=view.lexer.name,
+                lexer=f"{type(view.lexer).__module__}.{type(view.lexer).__qualname__}",
+                lexer_file=inspect.getfile(type(view.lexer)),
+                renderer="explorer" if explorer else args.renderer or "pygments",
+            )
+        if fallback:
+            diagnostic.update(fallback_reason=fallback["reason"], neovim_query_files=fallback["query_files"])
+        if view.lexer_error:
+            diagnostic["lexer_error"] = view.lexer_error
+        dump_report(diagnostic)
+    elif explorer:
+        from explorer import explore
+
+        explore(args, code, view.lexer, colors, console)
+    elif args.tokens:
+        if view.backend == "neovim":
+            for capture, color, value in view.spans():
+                if value.strip():
+                    print(f"@{capture:31} {color}  {value!r}")
+        elif view.lexer is not None:
+            from pygments import lex
+
+            for token, value in lex(code, view.lexer):
+                if value.strip():
+                    print(f"{str(token):32} {value!r}")
     elif not colored:
         sys.stdout.write(code)
     elif args.renderer == "rich":
-        console.print(
-            Syntax(
-                code,
-                lexer,
-                theme=PygmentsSyntaxTheme(style),
-                background_color="default",
-                line_numbers=args.line_numbers,
-                word_wrap=False,
-                padding=0,
-            )
-        )
+        console.print(view.rich(line_numbers=args.line_numbers, word_wrap=False))
     else:
-        sys.stdout.write(
-            pygments_highlight(
-                code,
-                lexer,
-                TerminalTrueColorFormatter(style=style, linenos=args.line_numbers),
-            )
-        )
-    return report_fallback(fallback, language, args.force_color) if fallback else 0
+        sys.stdout.write(view.ansi(line_numbers=args.line_numbers))
+    if fallback:
+        used = "plain text" if view.backend == "plain" else "Pygments"
+        return report_fallback(fallback, view.language, args.force_color, used=used, detail=view.lexer_error)
+    return 0
 
 
 def report_fallback(fallback, language, force_color, *, used="Pygments", detail=None) -> int:

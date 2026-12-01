@@ -1,7 +1,7 @@
-import json
 import re
 
 import pytest
+import yaml
 
 from tools.highlight.__main__ import main
 from wes.syntax.neovim_highlight import highlighted_spans
@@ -31,7 +31,7 @@ def test_highlight_diagnostics_use_neovim_by_default(language, tmp_path, monkeyp
 
     monkeypatch.setattr(neovim_highlight, "inspect_source", inspect_source)
     assert main(["--diagnostics", "-l", language]) == 0
-    assert json.loads(capsys.readouterr().out) == {
+    assert yaml.safe_load(capsys.readouterr().out) == {
         "backend": "neovim", "language": language, "query_files": [query],
     }
 
@@ -47,11 +47,65 @@ def test_fallback_renders_then_fails_with_a_colored_warning(tmp_path, monkeypatc
     assert "Neovim executable unavailable" in captured.err
 
     assert main(["--diagnostics", str(source)]) == 2
-    diagnostic = json.loads(capsys.readouterr().out)
+    diagnostic = yaml.safe_load(capsys.readouterr().out)
     assert diagnostic["backend"] == "pygments"
     assert diagnostic["fallback_reason"] == "Neovim executable unavailable"
 
     assert main(["--pygments", "--diagnostics", str(source)]) == 0
     explicit = capsys.readouterr()
-    assert json.loads(explicit.out)["lexer_file"].endswith("pygments/lexers/python.py")
+    assert yaml.safe_load(explicit.out)["lexer_file"].endswith("pygments/lexers/python.py")
     assert explicit.err == ""
+
+
+def test_list_languages_highlights_yaml_only_when_colored(monkeypatch, capsys):
+    from wes.syntax import neovim_highlight
+
+    languages = {"python": {"query_files": ["/queries/python/highlights.scm"]}}
+    monkeypatch.setattr(neovim_highlight, "inventory", lambda: {"languages": languages})
+    requested = []
+
+    def inspect_source(source, language, colors, *, filename):
+        requested.append(language)
+        assert yaml.safe_load(source) == languages
+        return {"language": "yaml", "query_files": [], "spans": []}
+
+    monkeypatch.setattr(neovim_highlight, "inspect_source", inspect_source)
+    assert main(["--list-languages"]) == 0
+    plain = capsys.readouterr().out
+    assert yaml.safe_load(plain) == languages
+    assert requested == []
+
+    assert main(["--list-languages", "--force-color"]) == 0
+    colored = capsys.readouterr().out
+    assert requested == ["yaml"]
+    assert "\x1b[38;2;" in colored
+    assert re.sub(r"\x1b\[[0-9;]*m", "", colored) == plain
+
+
+def test_api_reuses_neovim_after_a_missing_parser(monkeypatch):
+    from wes.syntax import neovim_highlight
+    from wes.syntax.highlighting import highlight_source
+
+    processes = []
+    start = neovim_highlight.subprocess.Popen
+
+    def track_process(*args, **kwargs):
+        process = start(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    monkeypatch.setattr(neovim_highlight.subprocess, "Popen", track_process)
+    with neovim_highlight.NeovimSession() as session:
+        first = highlight_source("Path('hi')\n", "python", session=session)
+        if first.backend != "neovim":
+            pytest.skip(first.neovim["reason"])
+        unknown = highlight_source("plain", "no-such-parser", session=session)
+        source = "print('你好')\n"
+        last = highlight_source(source, "python", session=session)
+        assert unknown.backend == "plain"
+        assert last.backend == "neovim"
+        assert last.rich().plain == source
+        assert re.sub(r"\x1b\[[0-9;]*m", "", last.ansi()) == source
+        assert len(processes) == 1
+
+    assert processes[0].returncode == 0
