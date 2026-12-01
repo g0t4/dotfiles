@@ -200,17 +200,10 @@ def _apply_patch_wrapper():
     )
 
 
+# FYI the instructions for apply_patch are loaded from a file! Don't duplicate them here.
 @tool
 def apply_patch(patch: str) -> str:
-    """Edit files in the current repo, rooted at the shell cwd's git root.
 
-    The patch uses the ask-openai '*** Begin Patch' / '*** End Patch' diff format
-    (Add/Delete/Update File, hunks with +/-, optional Move to, *** End of File).
-    The tool runs in-process in the live shell and is scoped to the repo at the
-    current working directory (or cwd outside Git). Paths are checked against
-    that root before applying the patch.
-    Errors are returned as text so the model can correct its patch.
-    """
     if not patch or not patch.strip():
         return "apply_patch got empty patch; nothing to do."
 
