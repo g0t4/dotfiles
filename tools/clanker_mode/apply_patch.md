@@ -10,8 +10,6 @@ Change the type of `win`:
 +    win: SilenceWindow
 *** End Patch
 
-The unchanged lines around `win` locate the edit.
-
 Create a file:
 
 *** Begin Patch
@@ -24,7 +22,7 @@ Create a file:
 +greet()
 *** End Patch
 
-Add a file and edit two parts of another:
+Create a file and edit two parts of another:
 
 *** Begin Patch
 *** Add File: hello.txt
