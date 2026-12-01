@@ -328,8 +328,8 @@ reminder_abbr("find_smart_quotes", """
     rg '[“”‘’]'
 
 """.strip())
-reminder_abbr("replace_smart_quotes", $sed_cmd + """
+reminder_abbr("replace_smart_quotes", f"""
 
-    -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md
+    {$sed_cmd} -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md
 
 """.strip())
