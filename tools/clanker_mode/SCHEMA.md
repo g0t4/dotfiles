@@ -125,6 +125,9 @@ When supplied by the backend, `metadata.response` also preserves `metrics`
 (including vLLM timing and speculative decoding statistics), `timings`, and
 `sglext` verbatim. These diagnostics are not sent back as conversation content.
 
+See the [chat viewer in ask-openai.nvim](https://github.com/g0t4/ask-openai.nvim/tree/master/tools/chat_viewer)
+for more examples of the trace schema.
+
 ### Context and outbound input
 
 The system message is recorded on the first turn, then held unchanged. Follow-ups
