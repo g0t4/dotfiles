@@ -31,6 +31,8 @@ import colorsys
 import shutil
 import re
 
+from rich.console import Console
+
 
 # (name, default hex) pairs; add or remove entries to taste.
 COLORS = [
@@ -117,6 +119,12 @@ def emit(s=""):
     sys.stdout.flush()
 
 
+def emit_rich(message):
+    # skip truncating when past terminal column width b/c wrapping is no better or worse than truncation
+    # and with ansi escapes (and markup before that like [red]) it's a bit more involved to compute when to truncate
+    Console(highlight=False, soft_wrap=False).print(message)
+
+
 def read_key():
     """Blocking read of a single key press. Returns a name or a character."""
     ch = sys.stdin.read(1)
@@ -131,8 +139,7 @@ def draw(colors, active, step):
     cols = term_cols()
     title = trunc("Color Shifter  —  {} colors  (foreground color only)".format(len(colors)).strip(), cols - 1)
     emit(bold + " " + title + reset)
-    help_ = trunc(" ↑/↓ lightness ±{}%   ←/→ saturation ±{}%   Tab/t cycle   s 5/10   [ ] +/-1 step:{}   r reset   q quit".format(step, step, step), cols - 1)
-    emit(help_)
+    emit_rich(f" [red]↑/↓[/] lightness [red]s[/] ±{step}%   [red]←/→[/] saturation ±{step}%   [red]Tab/t[/] cycle   [red][ ][/] +/-1 step:{step}   [red]r[/] reset   [red]q[/] quit")
     emit()
 
     for index, color in enumerate(colors):
@@ -195,7 +202,7 @@ def main():
                     active = index
                     change = True
             elif key in ("s", "S"):
-                step = 5 if step == 10 else 10
+                step = {1: 2, 2: 5, 5: 10, 10: 1}.get(step, 1)
                 change = True
             elif key == "[":
                 step = max(1, step - 1)
