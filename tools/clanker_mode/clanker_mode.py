@@ -155,17 +155,26 @@ def make_shell_tool(xsh):
 
 def make_rollback_tool(session):
     @tool
-    def rollback_turn() -> str:
-        """Remove the latest prior completed turn from future conversation context.
+    def rollback_turn(note: str = "") -> str:
+        """Remove the previous completed turn from future conversation context.
 
-        This is context management only. The append-only trace is retained, and
-        shell, filesystem, process, network, and other tool side effects are not
-        undone. The current turn containing this tool call always remains.
+        Use it when the previous turn was a dead end, dumped far more output than intended
+        (e.g. `ls -R` recursing into a .venv), or filled context with output that's no
+        longer needed. Also use it when I ask.
+
+        Args:
+            note: Optional. Replaces the removed turn in context. Say what was tried
+                and why it failed, so you don't repeat it. Leave empty to remove
+                the turn without a trace.
+
+        This is context management only. Shell, filesystem, process, network, and
+        other side effects are not undone.
         """
-        turn_id = session.rollback_previous_turn()
+        turn_id = session.rollback_previous_turn(note=note or None)
         return (
-            f"Rolled back conversation turn {turn_id} from future model context. "
-            "The trace and all external side effects remain unchanged."
+            f"Rolled back turn {turn_id}. "
+            + ("Left note in its place. " if note else "")
+            + "External side effects remain."
         )
 
     return rollback_turn
