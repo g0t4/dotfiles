@@ -2,7 +2,8 @@ local messages = require("devtools.messages")
 local inspect = require("devtools.inspect")
 
 -- *** treesitter <leader>ts prefix, do I like this?
-vim.cmd("nnoremap <leader>tsi :Inspect<CR>") -- vim.show_pos() -- colorful captures
+require("non-plugins.syntax_inspector").setup()
+vim.cmd("nnoremap <leader>tsi :Inspect<CR>")
 vim.cmd("nnoremap <leader>tsii :Inspect!<CR>") -- vim.inspect_pos() -- detailed
 vim.keymap.set('n', '<leader>tst', ":InspectTree<CR>")
 
