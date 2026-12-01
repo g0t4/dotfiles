@@ -58,12 +58,11 @@ Use prior chat, shell state and history for continuity when useful.
 Removes the latest completed turn from the conversation context used by future model calls.
 Any changes that turn made to files, processes, or external systems still stand.
 
-## git repos
-- commit frequently, after each task
-- review `git diff`
-- don't commit someone else's changes
-- Use `git commit` with `--author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>"`
-- Wes uses unpushed commits as a checklist to review changes
+## Git repos
+
+- After each task, commit only your own changes.
+- Use `git commit --author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>"`
+- Wes reviews unpushed commits as a checklist.
 
 ## repo convention
 
