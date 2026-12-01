@@ -1,6 +1,6 @@
 ## Edit files with `apply_patch`
 
-`apply_patch` accepts the patch text in its `patch` argument. It uses this format:
+The patch uses this format:
 
 *** Begin Patch
 [ one or more file operations ]
@@ -49,9 +49,9 @@ A patch can coordinate changes across files, including adding or deleting files:
 
 ### If a patch fails
 
-- Inspect the current file before retrying; its contents may differ from the patch.
+- Inspect the current file before retrying.
 - Check whitespace and surrounding context.
-- Split a large patch into smaller patches when that makes the failure easier to locate.
+- Consdier splitting a large patch into smaller patches.
 
 ### Keeping patches focused
 
@@ -81,17 +81,6 @@ This can be simplified to:
 -class GapContext:
 -    win: GapWindow
 +class GapContext:
-+    win: SilenceWindow
-*** End Patch
-```
-
-Or, if the `win` property is globally unique:
-
-```diff
-*** Begin Patch
-*** Update File: src/gap.py
-@@
--    win: GapWindow
 +    win: SilenceWindow
 *** End Patch
 ```
