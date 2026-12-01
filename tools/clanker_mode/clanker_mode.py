@@ -203,6 +203,7 @@ def _apply_patch_wrapper():
 # FYI the instructions for apply_patch are loaded from a file! Don't duplicate them here.
 @tool
 def apply_patch(patch: str) -> str:
+    """ edit files """
 
     if not patch or not patch.strip():
         return "apply_patch got empty patch; nothing to do."
