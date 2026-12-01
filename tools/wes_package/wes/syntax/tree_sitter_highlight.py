@@ -11,7 +11,9 @@ import tree_sitter_python
 
 
 GRAMMARS = {"lua": tree_sitter_lua, "python": tree_sitter_python}
-PYTHON_QUERY_EXTENSION = Path(__file__).with_name("python_highlights.scm")
+queries = Path(__file__).parent / "queries"
+PYTHON_QUERY_EXTENSION = queries / "python_highlights.scm"
+LUA_QUERY_EXTENSION = queries / "lua_highlights.scm"
 CAPTURE_ROLES = {
     "comment": "comment",
     "boolean": "keyword",
@@ -51,6 +53,8 @@ def query_files(language: str) -> list[str]:
     files = [str(Path(GRAMMARS[language].__file__).parent / "queries" / "highlights.scm")]
     if language == "python":
         files.append(str(PYTHON_QUERY_EXTENSION))
+    elif language == "lua":
+        files.append(str(LUA_QUERY_EXTENSION))
     return files
 
 
@@ -64,6 +68,8 @@ def highlighted_spans(source: str, language: str) -> Iterator[tuple[str, str, st
     roles = CAPTURE_ROLES
     if language == "python":
         query_source += "\n" + PYTHON_QUERY_EXTENSION.read_text()
+    elif language == "lua":
+        query_source += "\n" + LUA_QUERY_EXTENSION.read_text()
     else:
         query_source += "\n(ERROR) @error"
         roles = {**roles, "constructor": "punctuation"}
