@@ -1,6 +1,7 @@
 import asyncio
 import iterm2
 import re
+import subprocess
 from dataclasses import dataclass
 from common import get_current_session, NOOP
 from logs import log
@@ -10,6 +11,21 @@ from typing import Callable, Awaitable
 
 async def forward_f9(session):
     await session.async_send_text("\x1b[20~")
+
+
+async def foreground_commands(tty):
+    if not tty:
+        return {}
+    result = await asyncio.to_thread(
+        subprocess.run, ["ps", "-ww", "-t", tty, "-o", "pgid=,tpgid=,args="],
+        capture_output=True, text=True,
+    )
+    commands = {}
+    for line in result.stdout.splitlines():
+        fields = line.split(maxsplit=2)
+        if len(fields) == 3 and fields[0] == fields[1]:
+            commands.setdefault(fields[0], []).append(fields[2])
+    return commands
 
 
 # inspired by my F8-F11 bindings in neovim
@@ -139,6 +155,21 @@ async def on_f10(connection: iterm2.Connection, then: Callable[[RunningInfo], Aw
 
     running = await RunningInfo.get_whats_running(session)
     log(f"on_f10 {running=}")
+
+    if not running.is_nvim():
+        tty = await session.async_get_variable("tty")
+        for group, commands in (await foreground_commands(tty)).items():
+            if "git tail --follow" not in commands:
+                continue
+            await session.async_send_text("q")
+            for _ in range(1, 30):
+                await asyncio.sleep(0.1)
+                foreground = await foreground_commands(tty)
+                if foreground and group not in foreground:
+                    await session.async_send_text("git tail --follow\n")
+                    await then(running)
+                    break
+            return
 
     if running.is_xonsh():
         # have to use wes_replace_pane for proper order else will lose window (possibly)
