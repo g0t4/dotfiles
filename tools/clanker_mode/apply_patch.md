@@ -49,7 +49,7 @@ HunkLine := (" " | "-" | "+") text NEWLINE
 
 ### Combining file operations
 
-A patch can coordinate changes across files:
+A patch can change multiple files:
 
 *** Begin Patch
 *** Add File: hello.txt
