@@ -5,7 +5,10 @@ themes:
     background: '#1f2229'
     text: '#cecece'
     comment: '#707a8f'
-    keyword: '#b394e3'
+    #
+    # keyword: '#b394e3'
+    keyword: '#bda2e7' # lighten the purple so as to avoid conflict with my function_call blue/purple below
+    #
     function: '#82b0df'
     # function_call: '#7181f4'
     function_call: '#97a3f7'
@@ -23,7 +26,10 @@ themes:
     background: '#1f2229'
     text: '#cecece'
     comment: '#707a8f'
-    keyword: '#b394e3'
+    #
+    # keyword: '#b394e3'
+    keyword: '#bda2e7' # lighten the purple so as to avoid conflict with my function_call blue/purple below
+    #
     function: '#82b0df'
     function_call: '#97a3f7'
     #
