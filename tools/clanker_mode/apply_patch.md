@@ -1,4 +1,4 @@
-## Editing file contents with `apply_patch`
+## Editing files with `apply_patch` tool
 
 Prefer `apply_patch` for changes to file contents. For a simple file deletion or
 rename, use shell commands such as `rm foo.json` or `mv foo.json bar.json`.
