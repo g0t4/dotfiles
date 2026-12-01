@@ -207,30 +207,9 @@ def apply_patch(patch: str) -> str:
     if not patch or not patch.strip():
         return "apply_patch got empty patch; nothing to do."
 
-    # Resolve the repo root for the current cwd. If not in a repo, run in cwd.
-    repo_root = os.getcwd()
-    proc = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        cwd=repo_root,
-        check=False,
-    )
-    if proc.returncode == 0 and proc.stdout.strip():
-        repo_root = proc.stdout.strip()
+    # TODO do we have a pathing issue with apply_patch or did codex add this for another reason?
 
-    root = Path(repo_root).resolve()
-    for line in patch.split("\n"):
-        header, separator, target = line.strip().partition(": ")
-        if (
-            separator
-            and header in {"*** Add File", "*** Delete File", "*** Update File", "*** Move to"}
-            and (
-                not Path(os.path.abspath(root / target)).is_relative_to(root)
-                or not (root / target).resolve().is_relative_to(root)
-            )
-        ):
-            return f"apply_patch: path outside patch root: {target}"
+    cwd = os.getcwd()
 
     python = str(Path.home() / "repos/github/g0t4/gpt-oss/.venv/bin/python3")
     wrapper = str(_apply_patch_wrapper())
@@ -238,8 +217,7 @@ def apply_patch(patch: str) -> str:
 
     if not os.path.exists(binary):
         return (
-            f"apply_patch binary not found at {binary}\n"
-            "Build it (cargo build --release) or drop a binary at that path."
+            f"apply_patch binary not found {binary}\n"
         )
 
     if os.path.exists(python) and os.path.exists(wrapper):
@@ -253,7 +231,7 @@ def apply_patch(patch: str) -> str:
         input=patch,
         text=True,
         capture_output=True,
-        cwd=repo_root,
+        cwd=cwd,
         check=False,
     )
     out = proc.stdout or ""
