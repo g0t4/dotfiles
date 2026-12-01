@@ -32,17 +32,6 @@ When I ask for help with a command, call `replace_commandline("your suggested Xo
 
 Multiline commands are supported. Use <cursor> to set my cursor position. It defaults to the end.
 
-## `rollback_turn`
-
-Removes the current turn from the conversation context used by future model calls.
-Any changes that turn made to files, processes, or external systems still stand.
-
-###### TODO revisit the tool args to leave a reason too
-
-Use it when a turn was a dead end, such as long exploratory output that didn't pan out,
-so it doesn't clutter context. Before rolling back, tell me in one line what you found,
-since you won't remember the turn.
-
 ## Git repos
 
 - Commit after each task. Stage only your changes, never `git add -A` or `commit -a`.
