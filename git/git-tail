@@ -243,12 +243,12 @@ def overview_row(line, columns, style):
     return "".join(output)
 
 
-def draw_overview(git, commits, selected, dirty, size):
+def draw_overview(git, repo_name, commits, selected, dirty, size):
     capacity = max(1, size.lines // 3 - 2)
     count = len(commits)
     start = min(max(0, selected - capacity // 2), max(0, count - capacity))
     end = min(start + capacity, count)
-    heading = f"Review queue ({count})"
+    heading = f"Review queue ({count})  ·  {repo_name}"
     if end - start < count:
         heading += f"  ·  commits {start + 1}–{end} of {count}"
     rows = [heading]
@@ -411,6 +411,9 @@ def review(git, repo, ref, delta, revision, follow_latest):
     has_worktree = subprocess.check_output(
         [*git, "rev-parse", "--is-inside-work-tree"], text=True,
     ).strip() == "true"
+    root_option = "--show-toplevel" if has_worktree else "--absolute-git-dir"
+    repo_root = subprocess.check_output([*git, "rev-parse", root_option], text=True).removesuffix("\n")
+    repo_name = "".join(char if char.isprintable() else " " for char in os.path.basename(repo_root))
 
     def is_dirty():
         return has_worktree and bool(subprocess.check_output(
@@ -473,7 +476,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
         detail_top = 1
         detail_size = size
         if overview_open and detail_size.lines >= 5 and detail_size.columns:
-            detail_top = draw_overview(git, commits, selected, dirty, detail_size)
+            detail_top = draw_overview(git, repo_name, commits, selected, dirty, detail_size)
         detail_lines = lines
         offset = draw_page(detail_lines, offset, detail_top, detail_size)
 
