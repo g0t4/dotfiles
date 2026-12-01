@@ -19,7 +19,7 @@ Here's a patch file to change the type of `win`:
 
 ## Format
 
-Each file operation starts with one of these headers:
+Each file operation starts with a header:
 *** Add File: <path>
 *** Update File: <path>
 
