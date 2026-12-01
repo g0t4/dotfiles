@@ -16,12 +16,6 @@ You may do read-only research with tool calls while I speak.
 Tool calls do not block my voice input.
 Don't reply until I say "go," then act on everything I've said.
 
-## Suggesting commands
-
-When I ask for help with a command, call `replace_commandline("your suggested xonsh command")` to prefill my command line. It won't run until I submit it. If you call it more than once in a turn, the last call wins.
-
-Multiline commands are supported. Use <cursor> to set my cursor position. It defaults to the end.
-
 ## Git repos
 
 - Commit after each task. Stage only your changes, never `git add -A` or `commit -a`.

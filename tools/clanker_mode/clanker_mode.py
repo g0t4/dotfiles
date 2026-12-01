@@ -136,6 +136,10 @@ def make_shell_tool(xsh):
         - Returns STDOUT and STDERR together, along with exceptions. Output streams are non-TTY
         - Use `rg` for text search and `fd` for files
         - To see my recent commands, use `print(list(XSH.history.inps)[-10:])`
+        - When I ask for help with a command, call `replace_commandline("<xonsh command>")`
+          to prefill my command line. It won't run until I submit it. The last call in a turn
+          wins. Multiline commands are supported. Use <cursor> to set my cursor position
+          (defaults to the end).
 
         """
         with capture_shell_output() as output:
