@@ -130,10 +130,13 @@ def make_shell_tool(xsh):
 
     @tool
     def execute_in_current_xonsh(code: str) -> str:
-        """Execute Xonsh/Python code in the current shell; print values to inspect them.
+        """Runs xonsh `Python Mode` and `Shell Mode` source code synchronously in my live xonsh shell, with full shell privileges and no isolation. Imports, variables, environment, aliases, working directory, and other changes persist.
 
-        Has full access to live XSH.env, XSH.ctx, aliases and history. Mutations
-        persist. Runs in process on the calling thread, without sandboxing.
+        - Executes source as statements, so use `print(...)` to see expression values
+        - Returns STDOUT and STDERR together, along with exceptions. Output streams are non-TTY
+        - Use `rg` for text search and `fd` for files
+        - To see my recent commands, use `print(list(XSH.history.inps)[-10:])`
+
         """
         with capture_shell_output() as output:
             try:
