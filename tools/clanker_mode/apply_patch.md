@@ -30,19 +30,7 @@ Within a hunk each line starts with:
 - for removed text, or
   space (" ") for context (unchanged lines to match)
 
-Include enough unchanged context to identify the change uniquely. Use an `@@`
-function or class anchor when nearby lines alone are ambiguous.
-
-### Patch grammar
-
-Patch := Begin { FileOp } End
-Begin := "*** Begin Patch" NEWLINE
-End := "*** End Patch" NEWLINE
-FileOp := AddFile | UpdateFile
-AddFile := "*** Add File: " path NEWLINE { "+" line NEWLINE }
-UpdateFile := "*** Update File: " path NEWLINE { Hunk }
-Hunk := "@@" [ header ] NEWLINE { HunkLine } [ "*** End of File" NEWLINE ]
-HunkLine := (" " | "-" | "+") text NEWLINE
+Include enough unchanged context (anchor lines) to identify the change uniquely.
 
 ### Combining file operations
 
