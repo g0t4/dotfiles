@@ -124,6 +124,10 @@ def capture_shell_output():
 
 
 def make_shell_tool(xsh):
+    # Expose replace_commandline in the shell's live namespace so the model
+    # can queue a command for the next editable prompt without importing it.
+    xsh.ctx["replace_commandline"] = replace_commandline
+
     @tool
     def execute_in_current_xonsh(code: str) -> str:
         """Execute Xonsh/Python code in the current shell; print values to inspect them.
