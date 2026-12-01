@@ -165,14 +165,15 @@ def make_rollback_tool(session):
         (e.g. `ls -R` recursing into a .venv), or filled context with output that's no
         longer needed. Also use it when I ask.
 
+        This is context management only. Shell, filesystem, process, network, and
+        other side effects are not undone.
+
         Args:
             note: Optional. Replaces the removed turn in context. Say what was tried
                 and why it failed, so you don't repeat it. Leave empty to remove
                 the turn without a trace.
-
-        This is context management only. Shell, filesystem, process, network, and
-        other side effects are not undone.
         """
+
         turn_id = session.rollback_previous_turn(note=note or None)
         return (
             f"Rolled back turn {turn_id}. "
