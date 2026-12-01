@@ -2,21 +2,33 @@
 
 Here's a patch file to change the type of `win`:
 
-```diff
 *** Begin Patch
-*** Update File: src/gap.py
+*** Update File: src/silence.py
 @@
  @dataclass
--class GapContext:
+ class DetectedSilence:
 -    win: GapWindow
 -    gap_rms: TimeSeries
 -    analysis: AudioAnalysisResult
-+class GapContext:
 +    win: SilenceWindow
 +    gap_rms: TimeSeries
 +    analysis: AudioAnalysisResult
 *** End Patch
-```
+
+In this case the ` @dataclass` and ` class GapContext:` are an anchor line for where to make the edit
+
+*** Begin Patch
+*** Add File: hello.txt
++Hello, world!
+*** Update File: src/app.py
+@@
+ import sys
++from pathlib import Path
+@@
+ def greet():
+-    print("Hello, world!")
++    print(Path("hello.txt").read_text().strip())
+*** End Patch
 
 ## Format
 
@@ -26,43 +38,19 @@ Each file operation starts with a header:
 
 Then one or more "hunks", each introduced by @@
 
-Within a hunk each line starts with:
-+ for inserted text,
-- for removed text, or
-  space (" ") for context (unchanged lines to match)
+Within a hunk each line must start with ("-" | "+" | " ")
+- MINUS means remove the line
+- PLUS means add the line
+- SPACE means unchanged (an anchor line)
 
-Include enough unchanged context (anchor lines) to identify the change uniquely.
+Include enough unchanged anchor lines to identify the change uniquely.
 
 ### Combining file operations
 
 A patch can change multiple files:
 
-*** Begin Patch
-*** Add File: hello.txt
-+Hello world
-*** Update File: src/app.py
-@@ def greet():
--print("Hi")
-+print("Hello, world!")
-*** End Patch
-
 ### If a patch fails
 
 - Inspect the current file before retrying.
-- Check whitespace and surrounding context.
+- Check whitespace.
 - Consdier splitting a large patch into smaller patches.
-
-### Keeping patches focused
-
-The first example can be simplified:
-
-```diff
-*** Begin Patch
-*** Update File: src/gap.py
-@@
--class GapContext:
--    win: GapWindow
-+class GapContext:
-+    win: SilenceWindow
-*** End Patch
-```
