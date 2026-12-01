@@ -126,7 +126,9 @@ When supplied by the backend, `metadata.response` also preserves `metrics`
 `sglext` verbatim. These diagnostics are not sent back as conversation content.
 
 See the [chat viewer in ask-openai.nvim](https://github.com/g0t4/ask-openai.nvim/tree/master/tools/chat_viewer)
-for more examples of the trace schema.
+for more examples of the trace schema. Its
+[`timings.py`](https://github.com/g0t4/ask-openai.nvim/blob/master/tools/chat_viewer/timings.py)
+parses backend-specific timing and usage metrics.
 
 ### Context and outbound input
 
