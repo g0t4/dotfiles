@@ -32,7 +32,7 @@ end
 local common = {
     text = {
         "variable", "variable.parameter", "variable.parameter.builtin", "variable.member", "variable.builtin",
-        "constant", "module", "property", "label", "function.call", "function.method.call",
+        "constant", "module", "property", "label",
     },
     comment = { "comment", "comment.documentation", "string.documentation" },
     keyword = {
@@ -40,6 +40,7 @@ local common = {
         "keyword.import", "keyword.operator", "keyword.repeat", "keyword.return", "keyword.type", "boolean",
     },
     ["function"] = { "function", "function.method" },
+    function_call = { "function.call", "function.method.call" },
     string = { "string", "string.regexp" },
     number = { "number", "number.float" },
     builtin = { "constant.builtin", "function.builtin", "module.builtin" },
@@ -54,12 +55,10 @@ local common = {
 local overrides = {
     lua = {
         text = { "odp.class" },
-        ["function"] = { "odp.function_assignment" },
         builtin = { "odp.plenary_function" },
         punctuation = { "constructor" },
     },
     python = {
-        function_call = { "function.call", "function.method.call" },
         text = { "odp.import_module", "odp.interpolation", "odp.keyword", "odp.variable.parameter" },
         ["function"] = { "odp.base_constructor" },
         type = { "type", "type.definition", "type.builtin", "constructor" },
@@ -89,6 +88,9 @@ function M.apply(colors)
             end
         end
     end
+    -- OneDark uses this capture for both function definitions and calls on the
+    -- right side of assignments. The base Lua query already distinguishes them.
+    api.nvim_set_hl(0, "@odp.function_assignment.lua", {})
 end
 
 function M.setup()
