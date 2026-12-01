@@ -17,9 +17,9 @@ function M.load_palette()
         python, "-c", [[
 import json
 import sys
-from wes.syntax import load_style
+from wes.syntax import load_palette
 
-print(json.dumps(load_style(sys.argv[1])[0]))
+print(json.dumps(load_palette(sys.argv[1])))
 ]],
         palette,
     }, { cwd = root, text = true }):wait()
@@ -59,6 +59,7 @@ local overrides = {
         punctuation = { "constructor" },
     },
     python = {
+        function_call = { "function.call", "function.method.call" },
         text = { "odp.import_module", "odp.interpolation", "odp.keyword", "odp.variable.parameter" },
         ["function"] = { "odp.base_constructor" },
         type = { "type", "type.definition", "type.builtin", "constructor" },
@@ -79,7 +80,11 @@ function M.apply(colors)
         for _, mapping in ipairs({ common, language_overrides }) do
             for role, captures in pairs(mapping) do
                 for _, capture in ipairs(captures) do
-                    api.nvim_set_hl(0, "@" .. capture .. "." .. language, { fg = colors[role] })
+                    local color = colors[role]
+                    if role == "function_call" then
+                        color = color or colors["function"]
+                    end
+                    api.nvim_set_hl(0, "@" .. capture .. "." .. language, { fg = color })
                 end
             end
         end

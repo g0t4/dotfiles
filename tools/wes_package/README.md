@@ -94,6 +94,28 @@ Wes role for each span. Calls and method calls use `function_call`, definitions
 use `function`, and built-in calls use `builtin`. Older custom palettes inherit
 the definition color for calls.
 
+Try the Neovim-backed Python preview separately:
+
+```sh
+highlight --neovim tools/wes_package/examples/sample.py
+highlight --neovim --diagnostics -l python
+highlight --diagnostics -l lua
+highlight --pygments --diagnostics -l python
+```
+
+`--neovim` uses the installed Neovim config's Python captures, highlight groups,
+and priority metadata. If Neovim or its Python parser or queries are unavailable,
+it falls back to the bundled Tree-sitter path. `--diagnostics` shows the selected
+backend, query files or lexer source, and the reason for any fallback. With
+`--neovim --tokens`, the second column shows the resolved foreground color.
+This preview uses syntax captures from a scratch buffer, without LSP tokens.
+
+Put Python query additions in the dotfiles Neovim query at
+`.config/nvim/queries/python/highlights.scm`. Its `; extends` directive adds
+rules to the installed base query. Reload Neovim to see query edits there.
+Each CLI preview opens a fresh Neovim process and reads the query files again.
+Lua and the standalone fallback can continue using their own query sets.
+
 ### Wes colors in Neovim
 
 With the dotfiles config and its Python `.venv`, OneDark automatically

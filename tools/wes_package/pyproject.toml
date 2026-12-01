@@ -32,4 +32,4 @@ py-modules = ["explorer"]
 include = ["tools*", "wes*"]
 
 [tool.setuptools.package-data]
-"wes.syntax" = ["palette.yaml", "python_highlights.scm"]
+"wes.syntax" = ["palette.yaml", "python_highlights.scm", "neovim_highlight.lua"]

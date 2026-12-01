@@ -112,8 +112,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="inspect lexer tokens or Tree-sitter captures instead of coloring",
     )
     parser.add_argument("--renderer", choices=("pygments", "rich"), help="use a Pygments-based renderer")
+    parser.add_argument("--diagnostics", action="store_true", help="show the selected backend and its query or lexer files")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--tree-sitter", action="store_true", help="use Tree-sitter (default for Python and Lua)")
+    backend.add_argument("--neovim", action="store_true", help="preview Python using the installed Neovim queries")
     backend.add_argument("--pygments", action="store_true", help="use the Pygments lexer")
     parser.add_argument("--pad-tables", action="store_true", help="align Markdown pipe tables in the output")
     parser.add_argument("--width", type=int, help="maximum padded table width in terminal columns")
@@ -154,6 +156,8 @@ def contrast(foreground: str, background: str) -> float:
 
 
 def run(args: argparse.Namespace) -> int:
+    import inspect
+    import json
     import os
     import sys
 
@@ -171,6 +175,9 @@ def run(args: argparse.Namespace) -> int:
         highlight=False,
     )
     if args.swatches:
+        if args.diagnostics:
+            print(json.dumps({"backend": "palette", "palette": str(palette)}, indent=2))
+            return 0
         console.print(
             f"Palette: {palette}\n"
             f"Background reference: {colors['background']} "
@@ -217,12 +224,39 @@ def run(args: argparse.Namespace) -> int:
     use_pygments = args.pygments or args.renderer is not None or explorer
     if args.tree_sitter and language is None:
         raise ValueError("--tree-sitter currently supports Python and Lua")
-    if args.tree_sitter and use_pygments:
-        raise ValueError("--tree-sitter supports terminal coloring and --tokens")
+    if args.neovim and language != "python":
+        raise ValueError("--neovim currently supports Python only")
+    if (args.tree_sitter or args.neovim) and use_pygments:
+        raise ValueError("--tree-sitter and --neovim support terminal coloring and --tokens")
 
-    code = sys.stdin.read() if args.file == "-" else path.read_text()
+    code = "" if args.diagnostics else (
+        sys.stdin.read() if args.file == "-" else path.read_text()
+    )
     if language is not None and not use_pygments:
-        from wes.syntax.tree_sitter_highlight import highlighted_spans, render
+        from wes.syntax.tree_sitter_highlight import highlighted_spans, query_files, render, render_spans
+
+        diagnostic = {"backend": "tree-sitter", "language": language, "query_files": query_files(language)}
+        if args.neovim and (colored or args.tokens or args.diagnostics):
+            from wes.syntax import neovim_highlight
+
+            result = neovim_highlight.inspect_source(code, language, colors)
+            if "spans" in result:
+                diagnostic.update(backend="neovim", query_files=result["query_files"])
+                if not args.diagnostics:
+                    spans = neovim_highlight.highlighted_spans(code, colors, result)
+                    if args.tokens:
+                        for capture, color, value in spans:
+                            if value.strip():
+                                print(f"@{capture:31} {color}  {value!r}")
+                    else:
+                        sys.stdout.write(render_spans(spans, line_numbers=args.line_numbers))
+                    return 0
+            else:
+                diagnostic.update(fallback_reason=result["reason"], neovim_query_files=result["query_files"])
+
+        if args.diagnostics:
+            print(json.dumps(diagnostic, indent=2))
+            return 0
 
         if args.tokens:
             for capture, role, value in highlighted_spans(code, language):
@@ -242,6 +276,15 @@ def run(args: argparse.Namespace) -> int:
     from wes.syntax import make_style, source_lexer, style_for_lexer
 
     lexer = source_lexer(args.language, filename=path)
+    if args.diagnostics:
+        print(json.dumps({
+            "backend": "pygments",
+            "language": lexer.name,
+            "lexer": f"{type(lexer).__module__}.{type(lexer).__qualname__}",
+            "lexer_file": inspect.getfile(type(lexer)),
+            "renderer": "explorer" if explorer else args.renderer or "pygments",
+        }, indent=2))
+        return 0
     if args.pad_tables and lexer.name == "Markdown":
         from wes.syntax.markdown_tables import pad_tables
 
