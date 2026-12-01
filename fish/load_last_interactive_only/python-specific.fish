@@ -217,24 +217,6 @@ function matplotlib_colors
     end | $_python3
 end
 
-if status is-interactive
-    # FYI I setup codex's codex-rs in my PATH to use its apply_patch standalone command
-
-    function apply_patch_multi
-        # use venv of gpt-oss repo
-        set -l repo $WES_REPOS/github/g0t4/ask-openai.nvim
-        set -l script $repo/lua/ask-openai/tools/inproc/apply_patch_multi.py
-        set -l py $repo/.venv/bin/python3
-
-        if not isatty stdin
-            $py $script $argv
-            return
-        end
-
-        echo "You must provide a patch file either via STDIN"
-        echo "   cat add-file.patch | apply_patch"
-    end
-end
 
 # * ptw
 abbr --set-cursor -- ptw_prints 'ptw --clear -- --capture=no --log-cli-level=INFO' # show prints and logs

@@ -72,7 +72,6 @@ def test_function_inventory_and_dynamic_ptw_expansion():
     from xonsh.built_ins import XSH
     registry()
     assert "uv_add" in XSH.aliases
-    assert "apply_patch_multi" in XSH.aliases
 
     matching = registry().applicable(context("ptw_one"))
     assert len(matching) == 1

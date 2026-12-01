@@ -25,7 +25,6 @@ def register_wes_python():
         'uv_reinstall_package',
         'detect_encoding',
         'matplotlib_colors',
-        'apply_patch_multi',
         '__ptw_one',
     )
     wrap_fish_functions(XSH.aliases, fish_funcs)
