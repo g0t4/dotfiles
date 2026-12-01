@@ -5,7 +5,8 @@ Here's a patch file to change the type of `win`:
 ```diff
 *** Begin Patch
 *** Update File: src/gap.py
-@@ @dataclass
+@@
+ @dataclass
 -class GapContext:
 -    win: GapWindow
 -    gap_rms: TimeSeries
@@ -23,7 +24,7 @@ Each file operation starts with a header:
 *** Add File: <path>
 *** Update File: <path>
 
-Then one or more "hunks", each introduced by @@ (optionally followed by a hunk header).
+Then one or more "hunks", each introduced by @@
 
 Within a hunk each line starts with:
 + for inserted text,
