@@ -74,22 +74,25 @@ function call or distinguish every type annotation from an ordinary name. Use
 `--tokens` to see exactly what it recognized before changing a color mapping.
 The optional Rich renderer consumes the same custom Pygments style.
 
-### Python Tree-sitter preview
+### Python and Lua highlighting
 
 ```sh
 highlight tools/wes_package/examples/sample.py
-highlight --tree-sitter tools/wes_package/examples/sample.py
-highlight --tree-sitter --tokens tools/wes_package/examples/sample.py
+highlight tools/wes_package/examples/sample.lua
+highlight --tokens tools/wes_package/examples/sample.lua
+highlight --pygments tools/wes_package/examples/sample.lua
 ```
 
-The preview uses the Python grammar's bundled queries plus
-`wes/syntax/python_highlights.scm`. The token view shows the winning capture
-and Wes role for each span. Python calls and method calls use `function_call`,
-definitions use `function`, and built-in calls use `builtin`. For example,
-`asyncio.to_thread(...)` colors `to_thread` as a call and leaves `asyncio`
-in the text color. Older custom palettes inherit the definition color for calls.
-This preview supports terminal output and capture inspection. Its queries are
-separate from Neovim's installed Python queries.
+Python and Lua use Tree-sitter for terminal output and capture inspection.
+`--pygments` selects the previous highlighter for comparison. Other languages,
+palette explorer views, and explicit `--renderer` choices use Pygments.
+
+The Tree-sitter path uses each grammar's bundled queries, with additional
+Python captures in `wes/syntax/python_highlights.scm`. These queries are separate
+from Neovim's installed queries. The token view shows the winning capture and
+Wes role for each span. Calls and method calls use `function_call`, definitions
+use `function`, and built-in calls use `builtin`. Older custom palettes inherit
+the definition color for calls.
 
 ### Wes colors in Neovim
 

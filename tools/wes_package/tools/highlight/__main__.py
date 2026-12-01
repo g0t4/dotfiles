@@ -11,6 +11,8 @@ from pathlib import Path
 
 WES_PACKAGE_DIR = Path(__file__).resolve().parents[2]
 LANGUAGE_COMPLETIONS = ("bash", "jinja", "lua", "markdown", "python", "xonsh", "yaml")
+TREE_SITTER_ALIASES = dict.fromkeys(("python", "py", "python3", "py3", "pyi"), "python") | {"lua": "lua"}
+TREE_SITTER_SUFFIXES = dict.fromkeys((".py", ".pyw", ".pyi"), "python") | dict.fromkeys((".lua", ".wlua"), "lua")
 
 
 def complete_languages(**kwargs: object) -> Iterable[str]:
@@ -109,8 +111,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="inspect lexer tokens or Tree-sitter captures instead of coloring",
     )
-    parser.add_argument("--renderer", choices=("pygments", "rich"), default="pygments")
-    parser.add_argument("--tree-sitter", action="store_true", help="try Tree-sitter highlighting for Python")
+    parser.add_argument("--renderer", choices=("pygments", "rich"), help="use a Pygments-based renderer")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--tree-sitter", action="store_true", help="use Tree-sitter (default for Python and Lua)")
+    backend.add_argument("--pygments", action="store_true", help="use the Pygments lexer")
     parser.add_argument("--pad-tables", action="store_true", help="align Markdown pipe tables in the output")
     parser.add_argument("--width", type=int, help="maximum padded table width in terminal columns")
     parser.add_argument("--line-numbers", action="store_true")
@@ -205,26 +209,29 @@ def run(args: argparse.Namespace) -> int:
         or args.output
         or args.export_dir
     )
-    if args.tree_sitter:
-        if args.language:
-            is_python = args.language.lower() in {"python", "py", "python3", "py3"}
-        else:
-            is_python = path.suffix.lower() in {".py", ".pyw", ".pyi"}
-        if not is_python:
-            raise ValueError("--tree-sitter currently supports Python only")
-        if explorer or args.renderer == "rich":
-            raise ValueError("--tree-sitter supports terminal coloring and --tokens")
+    language = (
+        TREE_SITTER_ALIASES.get(args.language.lower())
+        if args.language is not None
+        else TREE_SITTER_SUFFIXES.get(path.suffix.lower())
+    )
+    use_pygments = args.pygments or args.renderer is not None or explorer
+    if args.tree_sitter and language is None:
+        raise ValueError("--tree-sitter currently supports Python and Lua")
+    if args.tree_sitter and use_pygments:
+        raise ValueError("--tree-sitter supports terminal coloring and --tokens")
 
     code = sys.stdin.read() if args.file == "-" else path.read_text()
-    if args.tree_sitter:
-        from wes.syntax.python_tree_sitter import highlighted_spans, render
+    if language is not None and not use_pygments:
+        from wes.syntax.tree_sitter_highlight import highlighted_spans, render
 
         if args.tokens:
-            for capture, role, value in highlighted_spans(code):
+            for capture, role, value in highlighted_spans(code, language):
                 if value.strip():
                     print(f"@{capture:31} {role:14} {value!r}")
         else:
-            sys.stdout.write(render(code, colors, line_numbers=args.line_numbers) if colored else code)
+            sys.stdout.write(
+                render(code, language, colors, line_numbers=args.line_numbers) if colored else code
+            )
         return 0
 
     from pygments import highlight as pygments_highlight
