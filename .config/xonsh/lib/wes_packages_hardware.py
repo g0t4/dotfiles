@@ -82,7 +82,6 @@ def register_wes_packages_hardware():
     abbr('tsp', 'tree-sitter parse')
     abbr('tst', 'tree-sitter test')
     abbr('tsq', 'tree-sitter query')
-    abbr('tsh', 'tree-sitter highlight')
     abbr('tsplayground', 'tree-sitter playground')
     abbr('bm', 'bitmaths')
     abbr('mitm', 'mitmproxy')

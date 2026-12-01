@@ -128,7 +128,6 @@ def register_files_search_abbreviations():
     abbr('rgi', 'rg -i "%"', cursor_marker="%")
     abbr('rgh', 'rg --hidden "%"', cursor_marker="%")
     abbr('grep', 'rg_grep "%"', cursor_marker="%")
-    abbr('h', 'history show all | bat -l xonsh --color always | less -F')
     abbr('hgr', 'history show all | rg_grep "%"', cursor_marker="%")
     abbr('hm', 'history pull --show-commands')
     abbr('hd', 'history delete "%"', cursor_marker="%")

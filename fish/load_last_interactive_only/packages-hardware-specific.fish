@@ -230,7 +230,7 @@ if command -q npm
     abbr tsp "tree-sitter parse"
     abbr tst "tree-sitter test"
     abbr tsq "tree-sitter query"
-    abbr tsh "tree-sitter highlight"
+    reminder_abbr tsh "highlight" # use my highlight command which is based on ts queries, this is a reminder now!
     abbr tsplayground "tree-sitter playground"
 
 end

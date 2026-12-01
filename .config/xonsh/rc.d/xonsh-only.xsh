@@ -336,3 +336,8 @@ reminder_abbr("replace_smart_quotes", f"""
     {$sed_cmd} -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md
 
 """.strip())
+
+# * python tools
+abbr("cs", "color_shifter")
+abbr("cc", "colorcode")
+abbr("h", "highlight")

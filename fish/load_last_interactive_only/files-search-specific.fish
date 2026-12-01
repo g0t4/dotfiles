@@ -291,7 +291,6 @@ abbr --set-cursor rgh 'rg --hidden "%"'
 abbr --set-cursor -- grep 'rg_grep "%"'
 
 # * history command
-abbr h "history | bat -l fish --color always | less -F"
 abbr --set-cursor -- hgr 'history | rg_grep "%"'
 abbr -- hm 'history merge'
 abbr --set-cursor -- hd 'history delete --contains "%"'
