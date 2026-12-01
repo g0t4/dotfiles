@@ -9,26 +9,6 @@ import sys
 from pathlib import Path
 
 
-SOURCE_LANGUAGES = {
-    ".py": "python", ".pyi": "python", ".pyw": "python",
-    ".lua": "lua", ".wlua": "lua",
-    ".md": "markdown", ".markdown": "markdown", ".xsh": "xonsh",
-    ".sh": "bash", ".bash": "bash",
-    ".yaml": "yaml", ".yml": "yaml", ".jinja": "jinja",
-    ".toml": "toml",
-}
-SHELL_FILENAMES = {".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile"}
-
-
-def source_language(path):
-    name = path.name.lower()
-    if name.endswith("xonshrc"):
-        return "xonsh"
-    if name in SHELL_FILENAMES:
-        return "bash"
-    return SOURCE_LANGUAGES.get(path.suffix.lower())
-
-
 class InteractiveCat:
     """Keep cat semantics while making simple interactive operands richer."""
 
@@ -91,10 +71,9 @@ class InteractiveCat:
         if self._is_terminal_output(stdout, spec):
             if self._is_image(path):
                 return self._show_image(path, stdin=stdin, stdout=stdout, stderr=stderr)
-            language = source_language(path)
-            if language and "NO_COLOR" not in self._env and (executable := self._command("highlight")):
+            if "NO_COLOR" not in self._env and (executable := self._command("highlight")):
                 return self._execute(
-                    [executable, "--force-color", "--language", language, "--", str(path)],
+                    [executable, "--force-color", "--", str(path)],
                     stdin=stdin, stdout=stdout, stderr=stderr,
                 ).returncode
         return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)

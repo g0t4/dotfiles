@@ -69,35 +69,38 @@ function call or distinguish every type annotation from an ordinary name. Use
 `--tokens` to see exactly what it recognized before changing a color mapping.
 The optional Rich renderer consumes the same custom Pygments style.
 
-### Python and Lua highlighting
+### Tree-sitter highlighting
 
 ```sh
 highlight tools/wes_package/examples/sample.py
 highlight tools/wes_package/examples/sample.lua
+highlight --list-languages
 highlight --diagnostics -l lua
 highlight --pygments tools/wes_package/examples/sample.lua
 ```
 
-Python and Lua use headless Neovim for terminal coloring and capture inspection.
-The CLI loads the same runtime highlight queries and Wes palette mappings as
-the editor. Put custom rules in the dotfiles Neovim files
-`.config/nvim/queries/python/highlights.scm` and
-`.config/nvim/queries/lua/highlights.scm`. Both files extend the installed queries.
-Use `--diagnostics` to list the exact query files or lexer source, and `--tokens`
-to see the winning capture and foreground on each span. The CLI renders syntax
-captures from a scratch buffer without LSP tokens.
+Terminal coloring and capture inspection use headless Neovim. It detects the
+filetype and uses the same runtime highlight queries and Wes capture mappings
+as the editor, including injected languages such as Markdown code fences.
+Put custom rules in `.config/nvim/queries/<language>/highlights.scm` and start
+with `; extends` to add them to the installed queries.
+Use `--list-languages` to list installed parsers, their query files, and any
+load errors. `--diagnostics FILE` shows the exact queries used for that file,
+including injections. `--tokens` shows the winning capture and foreground on
+each span. Rendering uses syntax captures from a scratch buffer without LSP tokens.
 
-If Neovim cannot load the parser or queries, `highlight` renders through Pygments,
-reports the failure on stderr in bright red when color is enabled, and exits
-with status 2. `--pygments` selects that backend explicitly. Other languages,
-palette explorer views, and explicit `--renderer` choices use Pygments.
+If Neovim cannot detect the language or load its parser and queries, `highlight`
+prints Pygments colors when a lexer is available, or plain text otherwise. It
+reports the failure on stderr and exits with status 2. `--pygments` selects
+Pygments explicitly. Palette explorer views and explicit `--renderer` choices
+also use Pygments.
 
 ### Wes colors in Neovim
 
 With the dotfiles config and its Python `.venv`, OneDark automatically
-uses the Wes palette for Lua and Python Tree-sitter captures, including
-Lua and Python code in Markdown fences. The editor UI and other languages
-use OneDark. The colors follow the YAML's `default_theme`. Run
+uses the Wes palette for standard Tree-sitter captures across installed
+languages. The editor UI uses OneDark. The colors follow the YAML's
+`default_theme`. Run
 `:colorscheme onedark` to reload them after editing the palette.
 Neovim finds the palette and Python environment through `$WES_DOTFILES`.
 When the variable is unset, it locates the repo through the config file.
@@ -143,10 +146,9 @@ the same sample, then verify it on a real file.
 
 ## Daily use in Xonsh
 
-Interactive `cat` runs `highlight` for Python, Lua, Markdown, Xonsh,
-Bash, YAML, Jinja, and TOML files. Other files use plain `cat`, as do pipelines
-and redirects. Image previews and directory listings are available at the
-interactive prompt.
+Interactive `cat` runs `highlight` for regular files and uses plain `cat` for
+pipes and redirects. Use `command cat` for raw output at the prompt. Image
+previews and directory listings are also available.
 
 ```xonsh
 cat tools/wes_package/examples/sample.py

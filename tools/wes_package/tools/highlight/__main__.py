@@ -11,8 +11,6 @@ from pathlib import Path
 
 WES_PACKAGE_DIR = Path(__file__).resolve().parents[2]
 LANGUAGE_COMPLETIONS = ("bash", "jinja", "lua", "markdown", "python", "xonsh", "yaml")
-TREE_SITTER_ALIASES = dict.fromkeys(("python", "py", "python3", "py3", "pyi"), "python") | {"lua": "lua"}
-TREE_SITTER_SUFFIXES = dict.fromkeys((".py", ".pyw", ".pyi"), "python") | dict.fromkeys((".lua", ".wlua"), "lua")
 
 
 def complete_languages(**kwargs: object) -> Iterable[str]:
@@ -113,8 +111,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--renderer", choices=("pygments", "rich"), help="use a Pygments-based renderer")
     parser.add_argument("--diagnostics", action="store_true", help="show the backend and its query or lexer files")
+    parser.add_argument("--list-languages", action="store_true", help="list Neovim parsers and highlight query files")
     backend = parser.add_mutually_exclusive_group()
-    backend.add_argument("--neovim", "--tree-sitter", action="store_true", help="use Neovim's queries (default for Python and Lua)")
+    backend.add_argument("--neovim", "--tree-sitter", action="store_true", help="use Neovim's queries (default)")
     backend.add_argument("--pygments", action="store_true", help="use the Pygments lexer")
     parser.add_argument("--pad-tables", action="store_true", help="align Markdown pipe tables in the output")
     parser.add_argument("--width", type=int, help="maximum padded table width in terminal columns")
@@ -162,7 +161,16 @@ def run(args: argparse.Namespace) -> int:
 
     from rich.console import Console
 
-    from wes.syntax import DEFAULT_PALETTE, load_palette
+    from wes.syntax import DEFAULT_PALETTE, load_palette, source_lexer
+
+    if args.list_languages:
+        from wes.syntax.neovim_highlight import inventory
+
+        result = inventory()
+        if "reason" in result:
+            raise ValueError(result["reason"])
+        print(json.dumps(result["languages"], indent=2))
+        return 0
 
     palette = args.palette or DEFAULT_PALETTE
     colors = load_palette(palette, theme=args.theme, grayscale=args.grayscale)
@@ -215,41 +223,54 @@ def run(args: argparse.Namespace) -> int:
         or args.output
         or args.export_dir
     )
-    language = (
-        TREE_SITTER_ALIASES.get(args.language.lower())
-        if args.language is not None
-        else TREE_SITTER_SUFFIXES.get(path.suffix.lower())
-    )
     use_pygments = args.pygments or args.renderer is not None or explorer
-    if args.neovim and language is None:
-        raise ValueError("--neovim currently supports Python and Lua")
     if args.neovim and use_pygments:
         raise ValueError("--neovim supports terminal coloring and --tokens")
 
-    code = "" if args.diagnostics else (sys.stdin.read() if args.file == "-" else path.read_text())
+    if args.diagnostics and (not args.file or args.file == "-"):
+        code = ""
+    else:
+        code = sys.stdin.read() if args.file == "-" else path.read_text()
+
+    lexer = source_lexer(args.language, filename=path) if args.pad_tables else None
+    if lexer and lexer.name == "Markdown":
+        from wes.syntax.markdown_tables import pad_tables
+
+        max_width = args.width
+        if max_width is None and sys.stdout.isatty():
+            max_width = console.width
+        code = pad_tables(code, max_width=max_width)
+
     fallback = None
-    if language is not None and not use_pygments:
+    language = args.language or (str(path) if args.file != "-" else "stdin")
+    if not use_pygments:
         from wes.syntax.neovim_highlight import highlighted_spans, inspect_source, render_spans
 
-        if not (colored or args.tokens or args.diagnostics):
+        if not (colored or args.tokens or args.diagnostics or args.language or args.neovim):
             sys.stdout.write(code)
             return 0
-        result = inspect_source(code, language, colors)
+        result = inspect_source(code, args.language, colors, filename=Path("-") if args.file == "-" else path)
+        language = result.get("language", language)
         if "reason" in result:
             fallback = result
         else:
             if args.diagnostics:
-                print(json.dumps({
+                diagnostic = {
                     "backend": "neovim", "language": language, "query_files": result["query_files"],
-                }, indent=2))
+                }
+                if result.get("injected_query_files"):
+                    diagnostic["injected_query_files"] = result["injected_query_files"]
+                print(json.dumps(diagnostic, indent=2))
             else:
-                spans = highlighted_spans(code, colors, result)
+                spans = highlighted_spans(code, colors, result, grayscale=args.grayscale)
                 if args.tokens:
                     for capture, color, value in spans:
                         if value.strip():
                             print(f"@{capture:31} {color}  {value!r}")
-                else:
+                elif colored:
                     sys.stdout.write(render_spans(spans, line_numbers=args.line_numbers))
+                else:
+                    sys.stdout.write(code)
             return 0
 
     from pygments import highlight as pygments_highlight
@@ -257,9 +278,21 @@ def run(args: argparse.Namespace) -> int:
     from pygments.formatters import TerminalTrueColorFormatter
     from rich.syntax import PygmentsSyntaxTheme, Syntax
 
-    from wes.syntax import make_style, source_lexer, style_for_lexer
+    from wes.syntax import make_style, style_for_lexer
 
-    lexer = source_lexer(args.language, filename=path)
+    try:
+        lexer = lexer or source_lexer(args.language, filename=path)
+    except ValueError as error:
+        if not fallback:
+            raise
+        if args.diagnostics:
+            print(json.dumps({
+                "backend": "plain", "language": language, "fallback_reason": fallback["reason"],
+                "neovim_query_files": fallback["query_files"], "lexer_error": str(error),
+            }, indent=2))
+        elif not args.tokens:
+            sys.stdout.write(code)
+        return report_fallback(fallback, language, args.force_color, used="plain text", detail=str(error))
     if args.diagnostics:
         diagnostic = {
             "backend": "pygments",
@@ -273,13 +306,6 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps(diagnostic, indent=2))
         return report_fallback(fallback, language, args.force_color) if fallback else 0
 
-    if args.pad_tables and lexer.name == "Markdown":
-        from wes.syntax.markdown_tables import pad_tables
-
-        max_width = args.width
-        if max_width is None and sys.stdout.isatty():
-            max_width = console.width
-        code = pad_tables(code, max_width=max_width)
     if explorer:
         from explorer import explore
 
@@ -316,15 +342,17 @@ def run(args: argparse.Namespace) -> int:
     return report_fallback(fallback, language, args.force_color) if fallback else 0
 
 
-def report_fallback(fallback, language, force_color) -> int:
+def report_fallback(fallback, language, force_color, *, used="Pygments", detail=None) -> int:
     import os
     import sys
 
     sys.stdout.flush()
     message = (
         f"🍑🍆 highlight: Neovim could not highlight {language}: {fallback['reason']}\n"
-        "Used Pygments instead. Fix the Neovim setup or pass --pygments to select it explicitly."
+        f"Used {used} instead."
     )
+    if detail:
+        message += f" {detail}"
     if force_color or (sys.stderr.isatty() and "NO_COLOR" not in os.environ):
         message = f"\x1b[1;91m{message}\x1b[0m"
     print(message, file=sys.stderr)

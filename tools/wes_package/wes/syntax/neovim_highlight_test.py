@@ -19,15 +19,15 @@ def test_neovim_capture_priority_and_order():
     ]
 
 
-@pytest.mark.parametrize("language", ["python", "lua"])
+@pytest.mark.parametrize("language", ["python", "go", "json"])
 def test_highlight_diagnostics_use_neovim_by_default(language, tmp_path, monkeypatch, capsys):
     from wes.syntax import neovim_highlight
 
     query = str(tmp_path / "queries" / language / "highlights.scm")
 
-    def inspect_source(source, selected_language, colors):
+    def inspect_source(source, selected_language, colors, *, filename):
         assert selected_language == language
-        return {"query_files": [query], "spans": []}
+        return {"language": language, "query_files": [query], "spans": []}
 
     monkeypatch.setattr(neovim_highlight, "inspect_source", inspect_source)
     assert main(["--diagnostics", "-l", language]) == 0

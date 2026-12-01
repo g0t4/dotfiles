@@ -7,13 +7,24 @@ import os
 from pathlib import Path
 import subprocess
 
-def inspect_source(source: str, language: str, colors: dict[str, str]) -> dict:
+def inspect_source(source: str, language: str | None, colors: dict[str, str], *, filename: Path) -> dict:
+    request = {"source": source, "colors": colors, "filename": str(filename)}
+    if language is not None:
+        request["language"] = language.lower()
+    return run_bridge(request)
+
+
+def inventory() -> dict:
+    return run_bridge({"inventory": True})
+
+
+def run_bridge(request: dict) -> dict:
     script = Path(__file__).with_suffix(".lua")
     try:
         result = subprocess.run(
             ["nvim", "--headless", "-i", "NONE", "-n",
              "-c", "lua dofile(vim.env.WES_HIGHLIGHT_SCRIPT)", "-c", "qa!"],
-            input=json.dumps({"source": source, "language": language, "colors": colors}),
+            input=json.dumps(request),
             env={**os.environ, "WES_HIGHLIGHT_SCRIPT": str(script)},
             capture_output=True, text=True, timeout=10,
         )
@@ -30,7 +41,10 @@ def inspect_source(source: str, language: str, colors: dict[str, str]) -> dict:
     return {"reason": reason, "query_files": []}
 
 
-def highlighted_spans(source: str, colors: dict[str, str], result: dict):
+def highlighted_spans(source: str, colors: dict[str, str], result: dict, *, grayscale: bool = False):
+    from . import grayscale_color
+
+    to_gray = cache(grayscale_color)
     raw = source.encode()
     starts = {}
     boundaries = {0, len(raw)}
@@ -46,6 +60,8 @@ def highlighted_spans(source: str, colors: dict[str, str], result: dict):
         while active and active[0][2] <= start:
             heappop(active)
         capture, color = active[0][3:] if active else ("text", colors["text"])
+        if grayscale:
+            color = to_gray(color)
         yield capture, color, raw[start:end].decode("utf-8")
 
 

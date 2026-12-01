@@ -32,23 +32,29 @@ end
 local common = {
     text = {
         "variable", "variable.parameter", "variable.parameter.builtin", "variable.member", "variable.builtin",
-        "constant", "module", "property", "label",
+        "constant", "module", "property", "label", "markup", "markup.list.unchecked",
     },
-    comment = { "comment", "comment.documentation", "string.documentation" },
+    comment = { "comment", "comment.documentation", "string.documentation", "markup.link.url", "markup.quote" },
     keyword = {
         "keyword", "keyword.conditional", "keyword.coroutine", "keyword.exception", "keyword.function",
-        "keyword.import", "keyword.operator", "keyword.repeat", "keyword.return", "keyword.type", "boolean",
+        "keyword.import", "keyword.operator", "keyword.repeat", "keyword.return", "keyword.type",
+        "keyword.directive.define", "boolean", "markup.heading", "markup.heading.1", "markup.heading.2",
+        "markup.heading.3", "markup.heading.4", "markup.heading.5", "markup.heading.6",
     },
-    ["function"] = { "function", "function.method" },
+    ["function"] = { "function", "function.method", "markup.link", "markup.link.label", "diff.delta" },
     function_call = { "function.call", "function.method.call" },
-    string = { "string", "string.regexp" },
+    type = { "type", "type.definition", "type.builtin", "constructor", "markup.strong", "tag" },
+    string = { "string", "string.regexp", "string.special", "string.special.path", "string.special.url", "diff.plus" },
     number = { "number", "number.float" },
-    builtin = { "constant.builtin", "function.builtin", "module.builtin" },
-    decorator = { "attribute", "attribute.builtin", "keyword.directive" },
+    builtin = {
+        "constant.builtin", "function.builtin", "module.builtin",
+        "markup.italic", "markup.list.checked", "markup.raw", "markup.raw.block",
+    },
+    decorator = { "attribute", "attribute.builtin", "constant.macro", "function.macro", "keyword.directive", "tag.attribute" },
     operator = { "operator" },
-    punctuation = { "punctuation.bracket", "punctuation.delimiter" },
-    escape = { "string.escape" },
-    error = { "error" },
+    punctuation = { "punctuation.bracket", "punctuation.delimiter", "markup.list", "tag.delimiter" },
+    escape = { "string.escape", "string.special.symbol" },
+    error = { "error", "diff.minus" },
 }
 
 -- Include the extra captures OneDark Pro adds to the installed queries.
@@ -61,7 +67,6 @@ local overrides = {
     python = {
         text = { "odp.import_module", "odp.interpolation", "odp.keyword", "odp.variable.parameter" },
         ["function"] = { "odp.base_constructor" },
-        type = { "type", "type.definition", "type.builtin", "constructor" },
         builtin = { "odp.constructor", "odp.function.builtin" },
         decorator = { "odp.decorator", "odp.decorator.function" },
         keyword = { "odp.keyword.class" },
@@ -74,8 +79,19 @@ local overrides = {
     },
 }
 
-function M.apply(colors)
-    for language, language_overrides in pairs(overrides) do
+function M.apply(colors, languages)
+    if not languages then
+        local installed = {}
+        for _, path in ipairs(api.nvim_get_runtime_file("parser/*", true)) do
+            local language = vim.fs.basename(path):match("^([%w_]+)%.")
+            if language then
+                installed[language] = true
+            end
+        end
+        languages = vim.tbl_keys(installed)
+    end
+    for _, language in ipairs(languages) do
+        local language_overrides = overrides[language] or {}
         for _, mapping in ipairs({ common, language_overrides }) do
             for role, captures in pairs(mapping) do
                 for _, capture in ipairs(captures) do

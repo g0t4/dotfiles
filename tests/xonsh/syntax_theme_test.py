@@ -53,13 +53,13 @@ def test_yaml_uses_palette_with_no_tools_on_path(tmp_path):
     for name in ('compose.yaml', 'compose.yml'):
         path = tmp_path / name
         path.write_text(source)
-        result = run_highlight('--force-color', str(path), env=env)
+        result = run_highlight('--pygments', '--force-color', str(path), env=env)
         assert result.returncode == 0, result.stderr
         assert '\x1b[38;2;' in result.stdout
         assert re.sub(r'\x1b\[[0-9;]*m', '', result.stdout) == source
 
     for language in ('yaml', 'yml'):
-        result = run_highlight('-l', language, '--force-color', '-', input=source, env=env)
+        result = run_highlight('--pygments', '-l', language, '--force-color', '-', input=source, env=env)
         assert result.returncode == 0, result.stderr
         assert '\x1b[38;2;' in result.stdout
         assert re.sub(r'\x1b\[[0-9;]*m', '', result.stdout) == source
@@ -84,7 +84,7 @@ def test_bash_commands_are_distinct_from_arguments_and_quoted_text():
     assert (Text, 'status') in tokens
     assert (Text, '--short') in tokens
 
-    result = run_highlight('-l', 'sh', '--force-color', '-', input=source)
+    result = run_highlight('--pygments', '-l', 'sh', '--force-color', '-', input=source)
     assert result.returncode == 0, result.stderr
     assert '38;2;130;176;223mgit' in result.stdout  # external command blue
     assert '38;2;206;206;206mstatus' in result.stdout  # argument neutral
@@ -123,7 +123,7 @@ def test_xonsh_native_lexer_and_relative_paths(tmp_path):
     assert '\x1b[38;2;' in result.stdout
     assert not marker.exists()
     for language in ('xsh', 'xonsh'):
-        result = run_highlight('-l', language, '--force-color', '-', input='value = $(cat foo.py)\n')
+        result = run_highlight('--pygments', '-l', language, '--force-color', '-', input='value = $(cat foo.py)\n')
         assert result.returncode == 0, result.stderr
         assert '38;2;142;203;187mcat' in result.stdout
 

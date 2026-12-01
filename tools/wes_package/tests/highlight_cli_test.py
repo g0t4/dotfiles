@@ -92,8 +92,8 @@ def test_markdown_fences_use_shared_lexers(tmp_path) -> None:
     path.write_text(source)
 
     for result in (
-        run_highlight(str(path), "--force-color"),
-        run_highlight("-", "-l", "md", "--force-color", input=source),
+        run_highlight(str(path), "--pygments", "--force-color"),
+        run_highlight("-", "-l", "md", "--pygments", "--force-color", input=source),
     ):
         assert result.returncode == 0, result.stderr
         assert "38;2;130;176;223mgit" in result.stdout

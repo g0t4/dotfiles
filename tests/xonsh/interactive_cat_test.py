@@ -74,9 +74,9 @@ def test_interactive_operands_dispatch_files_directories_and_images(
 
     assert cat([str(source), str(text), str(directory), str(image)], stdin=Tty(), stdout=Tty()) == 0
     commands = [Path(argv[0]).name for argv, _ in calls]
-    assert commands == ["file", "highlight", "file", "cat", "eza", "file", "imgcat"]
-    assert calls[1][0][1:] == ["--force-color", "--language", "lua", "--", str(source)]
-    assert calls[3][0][1:] == ["--", str(text)]
+    assert commands == ["file", "highlight", "file", "highlight", "eza", "file", "imgcat"]
+    assert calls[1][0][1:] == ["--force-color", "--", str(source)]
+    assert calls[3][0][1:] == ["--force-color", "--", str(text)]
 
 
 def test_source_files_use_plain_cat_when_output_is_piped(tmp_path, monkeypatch):
