@@ -46,9 +46,9 @@ def serialize_message(message):
             )
         metadata.update(
             response=deepcopy(message.response_metadata),
-            # TODO I'd like to take openai compatible (prompt_/completion_) usage over langchain (input_/output_)
         )
-        # metadata["response"]["usage"] = deepcopy(message.usage_metadata)
+        # FYI langchain usage is at message.usage_metadata, lets just copy it too even though it repeats openai usage format
+        metadata["response"]["langchain_usage"] = deepcopy(message.usage_metadata)
         metadata["response"]["finished_at"] = finished_at
         if message.invalid_tool_calls:
             metadata["invalid_tool_calls"] = deepcopy(message.invalid_tool_calls)

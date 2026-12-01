@@ -92,12 +92,12 @@ def test_parallel_calls_retain_raw_arguments_and_trailing_usage():
             response_metadata={"finish_reason": "tool_calls"},
         )
     )
-    usage = {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
+    langchain_usage = {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}
     openai_usage = {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
     chunks.append(
         AIMessageChunk(
             content="",
-            usage_metadata=usage,
+            usage_metadata=langchain_usage,
             response_metadata={"raw_chunks": [{"metrics": {"time": 0.2}, "usage": openai_usage}]},
         )
     )
@@ -120,6 +120,7 @@ def test_parallel_calls_retain_raw_arguments_and_trailing_usage():
     assert metadata["response"] == {
         "finish_reason": "tool_calls",
         "metrics": {"time": 0.2},
-        "usage": openai_usage
+        "usage": openai_usage,
+        "langchain_usage": langchain_usage,
     }
     assert metadata["provider_message_id"] == "response"
