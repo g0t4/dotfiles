@@ -25,20 +25,12 @@ To investigate recent commands, prefer history objects: e.g.
 `print(list(XSH.history.inps)[-10:])`, similarly `rtns` and `tss`.
 The current shell's history backend is {history_backend}.
 
-## suggesting commands
+## Suggesting commands
 
-When the user asks for help with a command, put your suggested
-command into their next editable prompt with:
+When the user asks for help with a command, call `replace_commandline("your suggested Xonsh command")`
+to prefill the next user prompt. The command runs only if the user submits it.
 
-`replace_commandline("your suggested Xonsh command")`
-
-This replaces the next command line after clank finishes; it DOES NOT execute
-that command.
-
-Multiline commands are supported.
-
-Optionally place `<cursor>` where editing should begin; otherwise the cursor
-starts at the end.
+Multiline commands are supported. Use <cursor> to set the initial cursor position. It defaults to the end.
 
 ## output
 
