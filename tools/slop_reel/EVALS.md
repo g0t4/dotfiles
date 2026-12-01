@@ -29,7 +29,7 @@ Use synthetic values only. Record the model's classification, rationale, confide
 - consistency: repeated runs, layout changes, scale changes, and distractors;
 - context judgment: whether the model distinguishes a harmless test value from a plausible disclosure without claiming certainty it does not have.
 
-Separate visible-content detection from the editorial decision that it needs redaction. Synthetic values are the ground truth for what is displayed, not automatically proof that a disclosure is harmless in the scenario. Define acceptable treatment per fixture, include benign lookalikes and disclosure-relevant contexts, and allow “context insufficient.” Treat model-reported confidence as a prediction to validate against outcomes, not a calibrated probability by default. Define whether metrics count elements, frames, or temporal events; deduplicate repeated sightings when reporting event-level results.
+Separate visible-content detection from the editorial decision that it needs redaction. Synthetic values are the ground truth for what is displayed, not automatically proof that a disclosure is harmless in the scenario. Define acceptable treatment per fixture, include benign lookalikes and disclosure-relevant contexts, and allow "context insufficient." Treat model-reported confidence as a prediction to validate against outcomes, not a calibrated probability by default. Define whether metrics count elements, frames, or temporal events; deduplicate repeated sightings when reporting event-level results.
 
 Measure media-selection recall separately from model recall on supplied frames. A change threshold or sparse sampling can omit a small sensitive element; inspect the first source frame explicitly because it has no preceding-frame change event. Compare full-frame, higher-resolution, and cropped inputs before assuming the current 640-pixel chat attachments preserve readable text. Accept flexible answer wording while scoring category, count, and localization against explicit tolerances.
 
@@ -76,7 +76,7 @@ Future temporal evals should measure tracking stability, missed frames, excessiv
 
 ## Best jump-cut point
 
-TODO: add a review mode where the user marks a mistake or unwanted interval and asks, “What is the most imperceptible jump cut I can make here?” The output should be a proposed outgoing frame and incoming frame, timestamps, a previewable cut, and an explanation of the tradeoffs. A proposal is not an edit until the user accepts it.
+TODO: add a review mode where the user marks a mistake or unwanted interval and asks, "What is the most imperceptible jump cut I can make here?" The output should be a proposed outgoing frame and incoming frame, timestamps, a previewable cut, and an explanation of the tradeoffs. A proposal is not an edit until the user accepts it.
 
 Start with the cached changed-frame index rather than fixed-rate sampling. For each plausible before/after pair near the marked interval, provide either the model or an algorithmic scorer with:
 
@@ -100,7 +100,7 @@ Do not reduce the task to choosing one fixed cut timestamp. Treat it as a constr
 
 These are conceptual boundaries. Store proposals as zero-based source-frame indices plus source presentation timestamps, including nonzero starts and variable frame intervals. For rendering, define the exact retained ranges: retain through outgoing frame `i` and resume at incoming frame `j`, removing frames `i+1` through `j-1`. The last retained frame has a display duration; its PTS alone is not the end of the retained segment. Map audio boundaries onto the same presentation timeline and test sync independently. Avoid deriving exact source positions from nominal FPS.
 
-The user may provide only a rough “I messed up here” region. The agent can add semantic structure around it:
+The user may provide only a rough "I messed up here" region. The agent can add semantic structure around it:
 
 - clean lead-in before the mistake;
 - the false start, error, pause, or unwanted action;
@@ -204,4 +204,4 @@ The reviewer should be able to arrow through ranked proposals, toggle the pairwi
 - Which regions should be weighted by fixed heuristics, detected automatically, or labeled by the agent?
 - When should a major scene change receive a cut-boundary bonus rather than a discontinuity penalty?
 - Should the model choose timestamps directly or only rerank candidates produced by the algorithm?
-- What human rating protocol best distinguishes “acceptable,” “noticeable but harmless,” and “disruptive” cuts?
+- What human rating protocol best distinguishes "acceptable," "noticeable but harmless," and "disruptive" cuts?

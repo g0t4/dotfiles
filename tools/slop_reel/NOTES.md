@@ -2,7 +2,7 @@
 
 The goal is a collaborative review tool: watch a recording, inspect exact frames
 around a suspected problem, and ask an assistant about supplied media. Eventually
-ask “find the black frame” or “which word did I stumble on?” without repeatedly
+ask "find the black frame" or "which word did I stumble on?" without repeatedly
 replaying the same passage. Playback/frame zoom is useful independently of AI.
 
 ## POC boundary
@@ -64,7 +64,7 @@ wording; score observations, counts and localization with explicit tolerances.
 
 ### Video only
 
-- One black frame: open-ended “any problems?” plus targeted detection; report source
+- One black frame: open-ended "any problems?" plus targeted detection; report source
   frame/time localization error and false positives. Ensure the frame was supplied.
 - Multiple black frames: counts, missed detections, positions, false positives.
 - Subtle unrelated frame: a full slide icon flashes before its entrance animation.
@@ -80,7 +80,7 @@ wording; score observations, counts and localization with explicit tolerances.
 
 ### Audio plus video
 
-- “When the speaker says WORD, what is their facial expression?”
+- "When the speaker says WORD, what is their facial expression?"
 - Joint summaries of on-screen events and narration.
 - Deliberately shifted soundtracks, repeated words and visually similar scenes to
   distinguish synchronized grounding from plausible independent descriptions.

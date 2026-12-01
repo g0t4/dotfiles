@@ -23,7 +23,7 @@ Each file operation starts with one of these headers:
 *** Add File: <path>
 *** Update File: <path>
 
-Then one or more “hunks”, each introduced by @@ (optionally followed by a hunk header).
+Then one or more "hunks", each introduced by @@ (optionally followed by a hunk header).
 
 Within a hunk each line starts with:
 + for inserted text,

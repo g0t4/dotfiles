@@ -71,7 +71,7 @@ the same input starts the next turn. Keyboard controls apply in the pair REPL.
 | Shift-F7 | Mute or re-arm private voice. Retry if the microphone was unavailable. |
 | Escape | Discard the current transcription. Between utterances, interrupt the active model or tool. |
 | Ctrl+C | Interrupt work even while dictating. External side effects can persist. |
-| Enter | Send typed input, or say “ready” at an empty idle prompt. |
+| Enter | Send typed input, or say "ready" at an empty idle prompt. |
 | F9 or Ctrl+D | Leave pair mode and release its voice connection. |
 
 Clanker can read the active tab's visible windows, cursor and numbered lines,
@@ -79,7 +79,7 @@ refresh visible files, send an editor notification, or speak a short cue using
 voiced's TTS client, falling back to macOS speech when the server is offline.
 Private capture mutes during playback. Moving the view
 with the focus tool ends the turn and waits for your next input. Save any
-manual edits before saying “ready”. Reload skips buffers with unsaved changes.
+manual edits before saying "ready". Reload skips buffers with unsaved changes.
 The pair prompt asks for one checked commit per small edit and a clarification
 whenever a spoken fragment is ambiguous.
 
@@ -289,8 +289,8 @@ giving its value in the user message. It identified 0.2 and 0.9; at 0.42 it hit
 the 1024-token output cap before returning an answer. A shorter follow-up asking
 only for the number returned 0.42, and the named low setting returned 0.2.
 In a separate probe the
-prompt was “How many unordered multisets of coins of values 1, 3, and 4 total
-exactly 17? Use unlimited coins. Return just the integer.” At temperature zero
+prompt was "How many unordered multisets of coins of values 1, 3, and 4 total
+exactly 17? Use unlimited coins. Return just the integer." At temperature zero
 and the same cap, each setting returned 18. The table records one call per
 setting on 2026-11-24.
 
@@ -436,18 +436,18 @@ aliases, and execution while gradually receding from the everyday interface.
 ### Work on a command together
 
 Keep one editable command draft alongside the conversation. Either of us can
-change it. I can paste a half-written pipeline, ask “what would this touch?”,
+change it. I can paste a half-written pipeline, ask "what would this touch?",
 edit a filename myself, then ask Clanker to change just the filter. Clanker
 should see the draft as it stands when I ask. If I keep typing while it thinks,
 its proposed edit should preserve my newer work or let me reconcile the edits.
 
-For example, I paste `sort names.txt > names.txt` and say “sort this in place.”
+For example, I paste `sort names.txt > names.txt` and say "sort this in place."
 Clanker can point out that the shell opens the output file before `sort` reads
 it and propose `sort -o names.txt names.txt` in the draft. I can inspect the
 change, edit it again, or run it. Sending a chat message and executing the draft
 need distinct gestures so we can keep talking with a runnable command on screen.
 
-The conversation should also span execution. Once I run the draft, “fix that”
+The conversation should also span execution. Once I run the draft, "fix that"
 should refer to the exact command I ran, its exit status, and its relevant
 output. Clanker can explain the failure and put a repair back in the draft.
 That gives the model a role both before execution, when it can catch a mistake,
@@ -462,13 +462,13 @@ good enough to make Clanker the terminal's default entry point.
 
 Each shell session has a primary model. Main Clanker oversees the investigation
 and can delegate a specific question to a child. The user can pair with either
-one. Address a child by its task (“ask whoever reproduced the flake to try a warm
-cache”). A child reports a finding, the evidence, and a way back into its live
-shell. “Take me there” focuses the session that still has the failing seed and
+one. Address a child by its task ("ask whoever reproduced the flake to try a warm
+cache"). A child reports a finding, the evidence, and a way back into its live
+shell. "Take me there" focuses the session that still has the failing seed and
 scratch files. Joining a branch and accepting its edits are separate operations.
 
-The first proposed demo is “reproduce this in another tab while we keep
-talking.” Give the child a task ID, a snapshot of the conversation through the
+The first proposed demo is "reproduce this in another tab while we keep
+talking." Give the child a task ID, a snapshot of the conversation through the
 request, a model profile, and an execution destination. Record the parent task
 and originating iTerm2 session ID. Create a background tab without moving the
 keyboard, and associate the returned session ID with the child. Task ownership

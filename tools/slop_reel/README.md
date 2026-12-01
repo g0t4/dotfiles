@@ -81,7 +81,7 @@ original course files are never modified.
 
 The submitted playhead is frozen for extraction; playback may continue during chat.
 Previews show the attached frame indices and source presentation timestamps.
-Chat uses wes_package’s shared Markdown source theme: purple headings, amber
+Chat uses wes_package's shared Markdown source theme: purple headings, amber
 emphasis, teal inline code, blue links, and language-colored fenced code. Markdown
 markers remain visible and copyable, with no bold/italic font changes. The chat
 and input share its dark palette; edits to wes_package colors are picked up on
@@ -227,7 +227,7 @@ is explicit per connection; foreground-app detection is not required.
 
 ## Agent-controlled video inspection
 
-Ask naturally, e.g. **“Are there any black frames in this video?”** No slash command
+Ask naturally, e.g. **"Are there any black frames in this video?"** No slash command
 or manual attachment is required. The agent has a read-only `inspect_video` tool:
 
 - `info`: source frame count, timestamp bounds, and the playhead captured at Send.

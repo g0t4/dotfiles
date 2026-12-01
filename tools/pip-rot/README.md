@@ -32,7 +32,7 @@ Each invocation opens a separate window. Tabs and layouts are currently in memor
 | ⌘↑ / Option↑ | Move the tab root up a directory |
 | Shift+P | Select the parent node within the tree (stops at the tab root) |
 | < / > | Previous / next sibling, skipping expanded descendants (no wrapping) |
-| ⌘[ / ⌘] | Back / forward in this tab’s directory history |
+| ⌘[ / ⌘] | Back / forward in this tab's directory history |
 | ControlTab / ControlShiftTab | Next / previous tab |
 | ControlPageDown / ControlPageUp | Next / previous tab |
 | ⌘Shift. | Toggle hidden files across tabs |
@@ -147,7 +147,7 @@ QT_QPA_PLATFORM=offscreen uv run --project tools/pip-rot python tools/pip-rot/ac
 lua tools/pip-rot/action_context_test.lua
 ```
 
-Move to Trash uses Homebrew’s `trash -F` (`brew install trash`), asking Finder to preserve
+Move to Trash uses Homebrew's `trash -F` (`brew install trash`), asking Finder to preserve
 its **Put Back** metadata. It runs asynchronously and reports failures. The
 Hammerspoon picker uses the same command instead of moving files with `mv`.
 There is no permanent-delete, empty-trash, or Pip Rot ⌘Z action. Restore through
