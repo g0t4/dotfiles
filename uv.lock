@@ -468,7 +468,7 @@ requires-dist = [
     { name = "ipykernel", specifier = ">=6.29.5" },
     { name = "ipython", specifier = ">=9.0.2" },
     { name = "isort", specifier = ">=6.0.1" },
-    { name = "iterm2", specifier = ">=2.9" },
+    { name = "iterm2", specifier = ">=2.30" },
     { name = "jupynium", specifier = ">=0.2.6" },
     { name = "keyring", specifier = ">=25.6.0" },
     { name = "keyrings-cryptfile", specifier = ">=1.3.9" },
@@ -800,15 +800,15 @@ wheels = [
 
 [[package]]
 name = "iterm2"
-version = "2.9"
+version = "2.30"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "protobuf" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/fc/869958548f8465dd287c747e427e316d3bd1c26db85c9b0008b1864d9629/iterm2-2.9.tar.gz", hash = "sha256:168475ed496806d160de946eaeab870b319ac927a150f855b664263648564f3e", size = 140860, upload-time = "2024-11-28T23:43:44.918Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/a8/e88133c8b7418bd0905859a2f9dd0f5388c5a394434790e46e54cf15678c/iterm2-2.30.tar.gz", hash = "sha256:eaa814b64f11d58984dfa02e790016983e7c4eb4f41cceae174ba361708200ec", size = 208812, upload-time = "2026-10-12T23:14:18.696Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/03/4d3075c19184ec37b804e2dbaca308e511350996b54c0c5139a76b22d4dd/iterm2-2.9-py3-none-any.whl", hash = "sha256:bc63c2dc3e09626befc81987792081e9108f6f298cda15acbb8b78fc00617229", size = 154653, upload-time = "2024-11-28T23:43:43.7Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/11/10599ebced97c478314eef67f4fb2445adbb2a47f7a306a5cfa9083ada90/iterm2-2.30-py3-none-any.whl", hash = "sha256:6888f3ab09124f8915e35ef60359688c00c2ee41bec742133f6d6dcd0c9c50ce", size = 209849, upload-time = "2026-10-12T23:14:17.407Z" },
 ]
 
 [[package]]
