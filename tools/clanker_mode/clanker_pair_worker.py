@@ -168,7 +168,7 @@ def worker(fd, address, width):
     from xonsh.main import setup
 
     setup(shell_type="none", env=dict(os.environ), ctx={})
-    # Keep external pipelines in this worker’s interruptible process group.
+    # Keep external pipelines in this worker's interruptible process group.
     XSH.env["XONSH_INTERACTIVE"] = False
     sock = socket.socket(fileno=fd)
     # Buffered line reads avoid one syscall per byte for long steering messages.

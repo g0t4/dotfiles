@@ -74,9 +74,9 @@ the same input starts the next turn. Keyboard controls apply in the pair REPL.
 | Enter | Send typed input, or say “ready” at an empty idle prompt. |
 | F9 or Ctrl+D | Leave pair mode and release its voice connection. |
 
-Clanker can read the active tab’s visible windows, cursor and numbered lines,
+Clanker can read the active tab's visible windows, cursor and numbered lines,
 refresh visible files, send an editor notification, or speak a short cue using
-voiced’s TTS client, falling back to macOS speech when the server is offline.
+voiced's TTS client, falling back to macOS speech when the server is offline.
 Private capture mutes during playback. Moving the view
 with the focus tool ends the turn and waits for your next input. Save any
 manual edits before saying “ready”. Reload skips buffers with unsaved changes.
