@@ -17,6 +17,7 @@ Here's a patch file to change the type of `win`:
 *** End Patch
 ```
 
+## Format
 
 Each file operation starts with one of these headers:
 *** Add File: <path>
