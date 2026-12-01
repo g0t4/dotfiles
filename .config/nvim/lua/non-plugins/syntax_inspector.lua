@@ -8,14 +8,19 @@ local function range_key(node)
     return ("%d:%d:%d:%d:%s"):format(row, col, end_row, end_col, kind)
 end
 
-local function capture_index(buf, language)
+local function capture_index(buf, language, preview)
     local parser = assert(vim.treesitter.get_parser(buf, language))
     local index = {}
     local seen = {}
     parser:parse(true)
     parser:for_each_tree(function(tree, language_tree)
         local lang = language_tree:lang()
-        local query = vim.treesitter.query.get(lang, "highlights")
+        local query
+        if preview then
+            query = lang == preview.lang and preview.query or nil
+        else
+            query = vim.treesitter.query.get(lang, "highlights")
+        end
         if not query then
             return
         end
@@ -30,7 +35,13 @@ local function capture_index(buf, language)
                 if not seen[identity] then
                     seen[identity] = true
                     index[key] = index[key] or {}
-                    table.insert(index[key], { name = "@" .. name, group = group, priority = priority, lang = lang })
+                    table.insert(index[key], {
+                        name = "@" .. name,
+                        group = preview and "DiagnosticVirtualTextHint" or group,
+                        priority = priority,
+                        lang = lang,
+                        preview = preview ~= nil,
+                    })
                 end
             end
         end
@@ -38,7 +49,7 @@ local function capture_index(buf, language)
     return index
 end
 
-local function matches_for_line(line, index)
+local function matches_for_line(line, index, preview_index)
     local label, row, col, end_row, end_col, lang =
         line:match("^(.-) ; %[(%d+), (%d+)%] %- %[(%d+), (%d+)%]%s*(%S*)$")
     if not label then
@@ -52,7 +63,11 @@ local function matches_for_line(line, index)
     if not kind then
         return
     end
-    local matches = index[table.concat({ row, col, end_row, end_col, kind }, ":")]
+    local key = table.concat({ row, col, end_row, end_col, kind }, ":")
+    local matches = index[key]
+    if preview_index[key] then
+        matches = vim.list_extend(vim.list_extend({}, matches or {}), preview_index[key])
+    end
     if matches and lang ~= "" then
         matches = vim.tbl_filter(function(match)
             return match.lang == lang
@@ -68,6 +83,8 @@ local function attach(source_buf, tree_win, language)
     local rows = {}
     local selected
     local pending = false
+    local installed_index, installed_tick
+    local preview_buf
 
     local function draw(row, details)
         local annotation = rows[row]
@@ -80,16 +97,22 @@ local function attach(source_buf, tree_win, language)
             or math.huge
         local used = annotation.width
         for _, match in ipairs(annotation.matches) do
+            local preview_label = match.preview and "preview " or ""
+            local prefix = "  " .. preview_label
             local label = { match.name, match.group }
-            local priority = (" [%d]"):format(match.priority)
-            local length = 2 + #match.name + (details and #priority or 0)
+            local priority = details and not match.preview and (" [%d]"):format(match.priority) or ""
+            local length = #prefix + #match.name + #priority
             if details and (#overflow > 0 or used + length > width) then
                 local indent = math.max(0, math.min(annotation.width + 2, math.floor(width / 3), width - length))
-                overflow[#overflow + 1] = { { string.rep(" ", indent) }, label, { priority, "Comment" } }
+                overflow[#overflow + 1] = {
+                    { string.rep(" ", indent) .. preview_label, "Comment" },
+                    label,
+                    { priority, "Comment" },
+                }
             else
-                chunks[#chunks + 1] = { "  " }
+                chunks[#chunks + 1] = { prefix, "Comment" }
                 chunks[#chunks + 1] = label
-                if details then
+                if priority ~= "" then
                     chunks[#chunks + 1] = { priority, "Comment" }
                 end
                 used = used + length
@@ -122,27 +145,84 @@ local function attach(source_buf, tree_win, language)
         if not api.nvim_win_is_valid(tree_win) or not api.nvim_buf_is_loaded(source_buf) then
             return
         end
-        local index = capture_index(source_buf, language)
+        local source_tick = api.nvim_buf_get_changedtick(source_buf)
+        if source_tick ~= installed_tick then
+            installed_index = capture_index(source_buf, language)
+            installed_tick = source_tick
+        end
+        local preview_index = {}
+        if preview_buf and api.nvim_buf_is_loaded(preview_buf) then
+            local lang = vim.fs.basename(vim.fs.dirname(api.nvim_buf_get_name(preview_buf)))
+            local text = table.concat(api.nvim_buf_get_lines(preview_buf, 0, -1, false), "\n")
+            local ok, query = pcall(vim.treesitter.query.parse, lang, text)
+            if ok then
+                preview_index = capture_index(source_buf, language, { lang = lang, query = query })
+            end
+        end
         rows = {}
         selected = api.nvim_win_get_cursor(tree_win)[1]
         api.nvim_buf_clear_namespace(tree_buf, namespace, 0, -1)
         for row, line in ipairs(api.nvim_buf_get_lines(tree_buf, 0, -1, false)) do
-            rows[row] = matches_for_line(line, index)
+            rows[row] = matches_for_line(line, installed_index, preview_index)
             draw(row, row == selected)
         end
     end
 
+    local function schedule_refresh()
+        if not pending then
+            pending = true
+            vim.schedule(function()
+                pending = false
+                refresh()
+            end)
+        end
+    end
+
+    local function watch_preview()
+        local query_win = vim.b[source_buf].dev_edit
+        local buf = query_win and api.nvim_win_is_valid(query_win) and api.nvim_win_get_buf(query_win)
+        if not buf or buf == preview_buf then
+            return
+        end
+        if vim.fs.basename(api.nvim_buf_get_name(buf)) ~= "query_editor.scm" then
+            return
+        end
+        preview_buf = buf
+        api.nvim_buf_attach(buf, false, {
+            on_lines = function()
+                if not api.nvim_win_is_valid(tree_win) then
+                    return true
+                end
+                schedule_refresh()
+            end,
+            on_detach = function()
+                if preview_buf == buf then
+                    preview_buf = nil
+                    schedule_refresh()
+                end
+            end,
+        })
+        schedule_refresh()
+    end
+
     api.nvim_buf_attach(tree_buf, false, {
-        on_lines = function()
-            if not pending then
-                pending = true
-                vim.schedule(function()
-                    pending = false
-                    refresh()
-                end)
-            end
-        end,
+        on_lines = schedule_refresh,
     })
+    for _, mapping in ipairs(api.nvim_buf_get_keymap(tree_buf, "n")) do
+        if mapping.lhs == "o" and mapping.callback then
+            vim.keymap.set("n", "o", function()
+                mapping.callback()
+                watch_preview()
+            end, { buffer = tree_buf, nowait = true, desc = mapping.desc })
+            break
+        end
+    end
+    vim.keymap.set("n", "r", function()
+        installed_tick = nil
+        watch_preview()
+        schedule_refresh()
+    end, { buffer = tree_buf, desc = "Refresh highlight and preview captures" })
+    watch_preview()
     api.nvim_create_autocmd("CursorMoved", {
         buffer = tree_buf,
         callback = select_row,
