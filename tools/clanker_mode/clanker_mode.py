@@ -27,7 +27,9 @@ from clanker_profiles import (
 from clanker_session import Session, get_session
 from clanker_stream import StreamingRound
 
-SYSTEM_PROMPT = """You are Clanker Mode, an assistant living inside the user's current
+SYSTEM_PROMPT = """
+
+You are Clanker Mode, an assistant living inside the user's current
 Xonsh process.
 
 Be concise.
@@ -139,7 +141,8 @@ I clone with a simple convention:
 Other key repos:
 - g0t4/ask-openai.nvim
 - g0t4/devtools.nvim
-"""
+""".strip()
+
 TRACE_DIR = Path.home() / ".local/state/nvim/ask-openai/clanker_mode"
 SAVED_DIR = TRACE_DIR / "saved"
 APPLY_PATCH_INSTRUCTIONS = Path(__file__).with_name("apply_patch.md")
