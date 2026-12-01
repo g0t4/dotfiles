@@ -37,22 +37,15 @@ Create a file and edit two parts of another:
 +    print(Path("hello.txt").read_text().strip())
 *** End Patch
 
-## Hunks
+### Hunks
 
-Each hunk starts with a line containing only @@
+Within an `Update File` each hunk starts with a line containing only @@
 
-Every line in a hunk starts with one character:
+Every line within a hunk starts with one character:
 - "-" removes the line
 - "+" adds the line
 - " " (space) keeps the line unchanged and locates the edit
 
-After that character, write the line exactly as it appears in the file, including
-indentation.
+After that character, write the line exactly as it appears in the file, including indentation.
 
 Include enough unchanged lines to identify each change uniquely.
-
-### If a patch fails
-
-- Read the current file before retrying.
-- Check whitespace and indentation.
-- Split a large patch into smaller ones.
