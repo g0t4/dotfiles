@@ -7,11 +7,12 @@ import sys
 
 
 WES_PACKAGE_DIR = REPO_ROOT / 'tools/wes_package'
+HIGHLIGHT = WES_PACKAGE_DIR / 'highlight.py'
 
 
 def test_markdown_preserves_source_and_highlights_embedded_code():
     path = WES_PACKAGE_DIR / 'examples/sample.md'
-    result = subprocess.run([sys.executable, str(WES_PACKAGE_DIR / 'bat.py'), '--color=always', str(path)], capture_output=True, text=True, check=True)
+    result = subprocess.run([sys.executable, str(HIGHLIGHT), '--force-color', str(path)], capture_output=True, text=True, check=True)
     assert re.sub(r'\x1b\[[0-9;]*m', '', result.stdout) == path.read_text()
     assert '38;2;179;148;227' in result.stdout  # purple headings and keywords
     assert '38;2;172;208;149' in result.stdout  # green fenced code strings
@@ -29,9 +30,11 @@ def test_grayscale_removes_chroma_without_changing_default():
         assert color[1:3] == color[3:5] == color[5:7]
         assert abs(module.contrast(original[role], original['background']) - module.contrast(color, gray['background'])) < 0.15
     assert original['keyword'] == '#b394e3'
-    for args in ([str(WES_PACKAGE_DIR / 'bat.py'), '--theme=wes-gray', str(WES_PACKAGE_DIR / 'examples/sample.md')], [str(WES_PACKAGE_DIR / 'highlight.py'), '--grayscale', '-l', 'python'], [str(WES_PACKAGE_DIR / 'highlight.py'), '--grayscale', '-l', 'md', '--renderer', 'rich']):
-        flag = '--color=always' if args[0].endswith('bat.py') else '--force-color'
-        result = subprocess.run([sys.executable, *args, flag], capture_output=True, text=True, check=True)
+    for args in (('-l', 'md'), ('-l', 'python', '--pygments'), ('-l', 'md', '--renderer', 'rich')):
+        result = subprocess.run(
+            [sys.executable, str(HIGHLIGHT), '--grayscale', '--force-color', *args],
+            capture_output=True, text=True, check=True,
+        )
         channels = re.findall(r'38;2;(\d+);(\d+);(\d+)', result.stdout)
         assert channels
         assert all(r == g == b for r, g, b in channels)

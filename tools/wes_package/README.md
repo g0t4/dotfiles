@@ -25,8 +25,7 @@ cd tools/wes_package
 uv tool install --editable .
 ```
 
-`highlight` is the explicit renderer: it never delegates unsupported languages
-or options to stock `bat`. Run it from any directory:
+`highlight` is the explicit renderer. Run it from any directory:
 
 ```sh
 highlight
@@ -37,10 +36,6 @@ highlight --language lua
 cat path/to/source.py | highlight - -l python
 highlight --force-color | less -R
 ```
-
-Python, Lua, Markdown, Xonsh, Bash/sh, and YAML are also handled directly by
-the daily `bat.py` interceptor. Other `bat` languages or options still delegate
-to stock `bat` without consuming stdin.
 
 Edit `wes/syntax/palette.yaml`, then rerun the same specimen. Put named palettes
 under `themes` and set the top-level `default_theme` to the name you want to use.
@@ -148,35 +143,20 @@ the same sample, then verify it on a real file.
 
 ## Daily use in Xonsh
 
-Interactive Xonsh loads `rc.d/syntax-theme.py` to make `bat` and interactive
-`cat` use this palette for Python (`.py`, `.pyi`), Lua (`.lua`), Xonsh (`.xsh`),
-Bash (`.bash`, `.sh` and common shell startup files), and Markdown. Enable it in
-an existing REPL from the dotfiles root:
+Interactive `cat` runs `highlight` for Python, Lua, Markdown, Xonsh,
+Bash, YAML, Jinja, and TOML files. Other files use plain `cat`, as do pipelines
+and redirects. Image previews and directory listings are available at the
+interactive prompt.
 
 ```xonsh
-source .config/xonsh/rc.d/syntax-theme.py
-bat tools/wes_package/examples/sample.py
-bat tools/wes_package/examples/sample.lua
-bat bash/.bashrc
-bat -pl sh - < bash/.bashrc
 cat tools/wes_package/examples/sample.py
-echo 'print("hello\\n")' | bat -pl py
-bat-stock tools/wes_package/examples/sample.py
+cat tools/wes_package/examples/sample.lua
+cat bash/.bashrc
+echo 'print("hello\\n")' | highlight - -l py
 ```
 
-The wrapper supports filenames, multiple files, stdin with `-l py`/`-l lua`/`-l bash`/`-l sh`,
-`-p`/`-pp`/`--plain`, `-pl`, `-n`/`--number`, `--style=plain`/`numbers`,
-`--color=auto`/`always`/`never`, and `--paging=never`. It uses plain output with
-no pager by default, matching this repo's bat config. Other languages and options
-(including headers, themes, ranges, and paging) delegate to stock bat with the
-original arguments and stdin. `bat-stock` bypasses the wrapper explicitly.
-Piped/redirected output remains plain unless color is forced. The wrapper is
-interactive-only; noninteractive Xonsh commands retain stock bat/cat.
-
-Existing command transforms that append `| bat -l yaml` now use this palette;
-JSON and other unsupported languages still delegate to stock bat. Python source
-previews in abbreviation help and Fish-wrapper help use this same palette through
-Rich. Palette edits apply to the next invocation, without reloading Xonsh.
+Python source previews in abbreviation help and Fish-wrapper help use this
+same palette through Rich. Palette edits apply to the next invocation.
 
 Bash and `sh` views color external command words (for example `git` and `jq`)
 blue at command positions, while flags and other plain arguments remain neutral.
@@ -205,22 +185,12 @@ highlight --grayscale
 highlight --grayscale --swatches
 ```
 
-In interactive Xonsh:
-
-```xonsh
-bat tools/wes_package/examples/sample.md
-bat --theme=wes-gray tools/wes_package/examples/sample.md
-bat --theme=wes-gray tools/wes_package/examples/sample.py
-```
-
-`wes-gray` is derived from the current palette on every invocation. It removes
+`--grayscale` is derived from the current palette on every invocation. It removes
 chroma while preserving linear sRGB relative luminance (within 8-bit rounding),
 which keeps the brightness hierarchy and approximate contrast rather than using
 a simple RGB average or HSL lightness. The color theme remains the default.
 The terminal background is always preserved, even for grayscale; the grayscale
 swatch report uses a converted background reference for its contrast calculation.
-Custom `wes-gray`/`wes-dark` theme names apply to supported wrapper requests;
-other languages and advanced bat options still use stock bat and its own themes.
 
 ## Palette explorer
 
@@ -303,7 +273,6 @@ Sweep builders live in `explorer.py`'s `SWEEPS` registry and return labeled
 `Variant` objects. Terminal layout, image rendering, composition, and palette
 exports are shared, so new sweep techniques can use the same machinery. Exports
 contain numbered palette JSON files and a manifest with labels and blur radii.
-These explorer flags belong to `highlight`; the daily `bat` wrapper is unchanged.
 
 ## Xonsh
 
@@ -311,12 +280,11 @@ Xonsh source uses Xonsh's own Pygments plugin (`xonsh.pyghooks.XonshLexer`)
 with our palette and a small `SourceXonshLexer` subclass. It ends import states
 at ordinary newlines so following Python statements aren't mistaken for module
 names; explicit backslash continuations remain supported. `.xsh`, filenames ending in `xonshrc`, and `-l xsh`/`xonsh`
-route through it in the daily wrapper. It also works in the preview tool, sweeps,
+route through it in `highlight`. It also works in sweeps
 and Markdown fences labeled `xonsh` or `xsh`.
 
 ```xonsh
-bat .config/xonsh/rc.d/learn.xsh
-bat -pl xonsh .config/xonsh/rc.d/learn.xsh
+cat .config/xonsh/rc.d/learn.xsh
 ```
 
 ```sh
@@ -329,9 +297,6 @@ enter shell mode in the native lexer. Bare commands in whole-file highlighting
 have limitations and may be classified as Python names; recognition can also
 depend on the environment. Relative/absolute paths are included in the specimen
 to make these cases visible as we iterate. Highlighting does not execute source.
-Our normal Xonsh views no longer depend on the Sublime grammar. Stock bat remains
-available for unsupported options and through `bat-stock`; its grammar is retained
-for that fallback.
 
 ## Using the library in another Python tool
 

@@ -32,7 +32,7 @@ def harness(tmp_path, monkeypatch):
     calls = []
     tools = tmp_path / "bin"
     tools.mkdir(parents=True)
-    for name in ("cat", "bat", "eza", "file", "imgcat"):
+    for name in ("cat", "highlight", "eza", "file", "imgcat"):
         executable = tools / name
         executable.touch()
         executable.chmod(0o755)
@@ -50,6 +50,8 @@ def test_interactive_operands_dispatch_files_directories_and_images(
     tmp_path, monkeypatch
 ):
     cat, calls = harness(tmp_path, monkeypatch)
+    source = tmp_path / "sample.lua"
+    source.write_text("return 42")
     text = tmp_path / "notes.txt"
     text.write_text("hello")
     image = tmp_path / "frame.png"
@@ -70,38 +72,46 @@ def test_interactive_operands_dispatch_files_directories_and_images(
 
     cat._run = run
 
-    assert cat([str(text), str(directory), str(image)], stdin=Tty(), stdout=Tty()) == 0
+    assert cat([str(source), str(text), str(directory), str(image)], stdin=Tty(), stdout=Tty()) == 0
     commands = [Path(argv[0]).name for argv, _ in calls]
-    assert commands == ["file", "bat", "eza", "file", "imgcat"]
-    assert calls[1][0][1:] == ["--color=always", "--", str(text)]
+    assert commands == ["file", "highlight", "file", "cat", "eza", "file", "imgcat"]
+    assert calls[1][0][1:] == ["--force-color", "--language", "lua", "--", str(source)]
+    assert calls[3][0][1:] == ["--", str(text)]
 
 
-def test_bat_color_is_not_forced_when_output_is_piped(tmp_path, monkeypatch):
+def test_source_files_use_plain_cat_when_output_is_piped(tmp_path, monkeypatch):
     cat, calls = harness(tmp_path, monkeypatch)
-    text = tmp_path / "notes.txt"
+    text = tmp_path / "sample.py"
     text.write_text("hello")
 
     assert cat([str(text)], stdin=Tty(), stdout=io.StringIO()) == 0
-    assert calls[1][0][1:] == ["--", str(text)]
+    assert [Path(argv[0]).name for argv, _ in calls] == ["cat"]
+    assert calls[0][0][1:] == ["--", str(text)]
 
 
 def test_xonsh_capture_model_distinguishes_terminal_pipeline_and_redirect(
     tmp_path, monkeypatch
 ):
-    text = tmp_path / "notes.txt"
+    text = tmp_path / "sample.py"
     text.write_text("hello")
 
     terminal_cat, terminal_calls = harness(tmp_path / "terminal", monkeypatch)
     assert terminal_cat([str(text)], stdin=Tty(), spec=Spec()) == 0
-    assert terminal_calls[1][0][1] == "--color=always"
+    assert Path(terminal_calls[1][0][0]).name == "highlight"
+    assert terminal_calls[1][0][1] == "--force-color"
 
     pipeline_cat, pipeline_calls = harness(tmp_path / "pipeline", monkeypatch)
     assert pipeline_cat([str(text)], stdin=Tty(), spec=Spec(last=False)) == 0
-    assert "--color=always" not in pipeline_calls[1][0]
+    assert [Path(argv[0]).name for argv, _ in pipeline_calls] == ["cat"]
 
     redirect_cat, redirect_calls = harness(tmp_path / "redirect", monkeypatch)
     assert redirect_cat([str(text)], stdin=Tty(), spec=Spec(captured_stdout=None)) == 0
-    assert "--color=always" not in redirect_calls[1][0]
+    assert [Path(argv[0]).name for argv, _ in redirect_calls] == ["cat"]
+
+    muted_cat, muted_calls = harness(tmp_path / "muted", monkeypatch)
+    muted_cat._env["NO_COLOR"] = "1"
+    assert muted_cat([str(text)], stdin=Tty(), spec=Spec()) == 0
+    assert [Path(argv[0]).name for argv, _ in muted_calls] == ["file", "cat"]
 
 
 def test_no_arguments_lists_current_directory(tmp_path, monkeypatch):
@@ -131,6 +141,9 @@ def test_cat_override_is_installed_only_for_interactive_xonsh():
     files_rc = REPO_ROOT / ".config/xonsh/rc.d/files-specific.xsh"
     env = os.environ.copy()
     env["XONSH_CONFIG_DIR"] = str(REPO_ROOT / ".config/xonsh")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (
+        str(REPO_ROOT / ".config/xonsh/lib"), env.get("PYTHONPATH"),
+    )))
 
     command = f"source {abbreviations}; source {files_rc}; print('cat' in aliases and callable(aliases['cat']))"
     noninteractive = subprocess.run(

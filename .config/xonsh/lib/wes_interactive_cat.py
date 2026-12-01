@@ -9,14 +9,33 @@ import sys
 from pathlib import Path
 
 
+SOURCE_LANGUAGES = {
+    ".py": "python", ".pyi": "python", ".pyw": "python",
+    ".lua": "lua", ".wlua": "lua",
+    ".md": "markdown", ".markdown": "markdown", ".xsh": "xonsh",
+    ".sh": "bash", ".bash": "bash",
+    ".yaml": "yaml", ".yml": "yaml", ".jinja": "jinja",
+    ".toml": "toml",
+}
+SHELL_FILENAMES = {".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile"}
+
+
+def source_language(path):
+    name = path.name.lower()
+    if name.endswith("xonshrc"):
+        return "xonsh"
+    if name in SHELL_FILENAMES:
+        return "bash"
+    return SOURCE_LANGUAGES.get(path.suffix.lower())
+
+
 class InteractiveCat:
     """Keep cat semantics while making simple interactive operands richer."""
 
-    def __init__(self, *, env, run=subprocess.run, which=shutil.which, bat=None):
+    def __init__(self, *, env, run=subprocess.run, which=shutil.which):
         self._env = env
         self._run = run
         self._which = which
-        self._bat = bat
 
     def _environment(self):
         return self._env.detype()
@@ -69,22 +88,16 @@ class InteractiveCat:
         return (stdout or sys.stdout).isatty()
 
     def _show_file(self, path, *, stdin=None, stdout=None, stderr=None, spec=None):
-        if self._bat is not None:
-            return self._bat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr, spec=spec)
-        executable = self._command("bat", "batcat")
-        if executable is None:
-            return self._stock_cat(
-                [str(path)], stdin=stdin, stdout=stdout, stderr=stderr
-            )
-        color_args = (
-            ["--color=always"] if self._is_terminal_output(stdout, spec) else []
-        )
-        return self._execute(
-            [executable, *color_args, "--", str(path)],
-            stdin=stdin,
-            stdout=stdout,
-            stderr=stderr,
-        ).returncode
+        if self._is_terminal_output(stdout, spec):
+            if self._is_image(path):
+                return self._show_image(path, stdin=stdin, stdout=stdout, stderr=stderr)
+            language = source_language(path)
+            if language and "NO_COLOR" not in self._env and (executable := self._command("highlight")):
+                return self._execute(
+                    [executable, "--force-color", "--language", language, "--", str(path)],
+                    stdin=stdin, stdout=stdout, stderr=stderr,
+                ).returncode
+        return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)
 
     def _is_image(self, path):
         file_command = self._command("file") or "/usr/bin/file"
@@ -119,16 +132,8 @@ class InteractiveCat:
         for raw_path in paths:
             path = Path(raw_path).expanduser()
             if path.is_file():
-                current = (
-                    self._show_image(path, stdin=stdin, stdout=stdout, stderr=stderr)
-                    if self._is_image(path)
-                    else self._show_file(
-                        path,
-                        stdin=stdin,
-                        stdout=stdout,
-                        stderr=stderr,
-                        spec=spec,
-                    )
+                current = self._show_file(
+                    path, stdin=stdin, stdout=stdout, stderr=stderr, spec=spec,
                 )
             elif path.is_dir():
                 current = self._list_directory(
