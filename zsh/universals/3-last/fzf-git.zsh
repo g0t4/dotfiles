@@ -130,10 +130,13 @@ if [[ -z $_fzf_git_cat ]]; then
   # Sometimes bat is installed as batcat
   export _fzf_git_cat="cat"
   _fzf_git_bat_options="--style='${BAT_STYLE:-full}' --color=always --pager=never"
-  if command -v batcat > /dev/null; then
-    _fzf_git_cat="batcat $_fzf_git_bat_options"
+  if command -v highlight > /dev/null; then
+    # prefer my highlighter!
+    _fzf_git_cat="highlight"
   elif command -v bat > /dev/null; then
     _fzf_git_cat="bat $_fzf_git_bat_options"
+  elif command -v batcat > /dev/null; then
+    _fzf_git_cat="batcat $_fzf_git_bat_options"
   fi
 fi
 

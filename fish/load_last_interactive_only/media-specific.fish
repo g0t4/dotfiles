@@ -4,8 +4,8 @@
 #   - just manually sync device names, mostly so I can make my streamdeck buttons to switch device
 #   - otherwise doesn't matter if they differ given everything is a UUID (blessing and curse)
 # - each profile is linked to device by UUID
-#   bat **/manifest.json | jq .Device.UUID | sort | uniq -c  # count # per device UUID
-#   bat **/manifest.json | jq .Name # show profile names
+#   highlight **/manifest.json | jq .Device.UUID | sort | uniq -c  # count # per device UUID
+#   highlight **/manifest.json | jq .Name # show profile names
 #
 
 function elgato_kill_other_account_streamdeck

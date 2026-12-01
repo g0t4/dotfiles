@@ -13,7 +13,7 @@ function log_error
 end
 
 function log_md
-    echo $argv | bat --language Markdown --paging never --plain
+    echo $argv | highlight --language Markdown
 end
 
 function log_blankline

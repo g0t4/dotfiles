@@ -162,7 +162,7 @@ if command -q kubectl
     abbr kdi 'kubectl diff' # diff current (status) vs desired state (spec)
     abbr kdif 'kubectl diff -f'
     # desc
-    # ! grc is busting tab completion with kubectl... try end w/ bat instead ... don't mass apply to all other commands, see how I feel about it here first... this is where I want my shell to apply this for me (I can re-enable that part of my ENTER binding!)
+    # ! grc is busting tab completion with kubectl... try end w/ highlight instead ... don't mass apply to all other commands, see how I feel about it here first... this is where I want my shell to apply this for me (I can re-enable that part of my ENTER binding!)
     abbr kd 'kubectl describe' # ~ docker inspect
     abbr kdf 'kubectl describe -f'
     # edit
@@ -458,7 +458,7 @@ if command -q helm
     abbr --set-cursor -- hic "helm show chart % | yq"
     #    crds        show the chart's CRDs
     #    readme      show the chart's README
-    abbr --set-cursor -- hir "helm show readme % | bat -l md"
+    abbr --set-cursor -- hir "helm show readme % | highlight -l md"
     #    values      show the chart's values
     abbr --set-cursor -- hiv "helm show values % | yq"
     #

@@ -29,17 +29,18 @@ abbr --position=anywhere -- pjq '| jq .'
 abbr --position=anywhere -- pjqr '| jq -r .'
 abbr --position=anywhere -- pjqj '| jq --join-output .' # shortened (-r w/o trailing newline)
 #
-# * syntax highlighting (can swap tool, using bat for now)
-abbr --position=anywhere -- pbat '| bat -pl'
-abbr --position=anywhere -- phelp '| bat -pl help'
-abbr --position=anywhere -- pini '| bat -pl ini'
-abbr --position=anywhere -- pmd '| bat -pl md'
-abbr --position=anywhere -- prb '| bat -pl rb'
-abbr --position=anywhere -- psh '| bat -pl sh'
-abbr --position=anywhere -- pxml '| bat -pl xml'
-abbr --position=anywhere -- pyml '| bat -pl yml'
-abbr --position=anywhere -- plua '| bat -pl lua'
-abbr --position=anywhere -- ppy '| bat -pl py'
+# * syntax highlighting (can swap tool, using highlight for now)
+abbr --position=anywhere -- pbat '| highlight -l'
+abbr --position=anywhere -- ph '| highlight -l'
+abbr --position=anywhere -- phelp '| highlight -l help'
+abbr --position=anywhere -- pini '| highlight -l ini'
+abbr --position=anywhere -- pmd '| highlight -l md'
+abbr --position=anywhere -- prb '| highlight -l rb'
+abbr --position=anywhere -- psh '| highlight -l sh'
+abbr --position=anywhere -- pxml '| highlight -l xml'
+abbr --position=anywhere -- pyml '| highlight -l yml'
+abbr --position=anywhere -- plua '| highlight -l lua'
+abbr --position=anywhere -- ppy '| highlight -l py'
 #
 # * sort pipes
 abbr --position=anywhere -- puniq '| sort | uniq -c'

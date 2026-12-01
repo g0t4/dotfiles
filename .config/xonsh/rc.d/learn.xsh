@@ -137,22 +137,22 @@ def wes_colorful_output(cmd: str, **kwargs):
 
     if first_token == "docker":
         if "docker compose config" in cmd:
-            if not "| bat -l yaml" in cmd:
-                return f"{cmd} | bat -l yaml"
+            if not "| highlight -l yaml" in cmd:
+                return f"{cmd} | highlight -l yaml"
 
     # PRN add commands from docker that I had setup with `grcify` that I removed in the fish configs too
     if first_token == "kubectl":
         if "-o yaml" in cmd:
-            if not "| bat -l yaml" in cmd:
-                return f"{cmd} | bat -l yaml"
+            if not "| highlight -l yaml" in cmd:
+                return f"{cmd} | highlight -l yaml"
         elif "-o json" in cmd:
-            if not "| bat -l json" in cmd:
-                return f"{cmd} | bat -l json"
+            if not "| highlight -l json" in cmd:
+                return f"{cmd} | highlight -l json"
         return  # nothing == no changes
 
     if cmd.startswith("hf datasets info"):
-        if not "| bat -l json" in cmd:
-            return f"{cmd} | bat -l json"
+        if not "| highlight -l json" in cmd:
+            return f"{cmd} | highlight -l json"
 
     if "/v1/models" in cmd:
         # this might upset me at some point, we shall see... endswith might work better

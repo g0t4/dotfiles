@@ -177,7 +177,7 @@ function _abbr_msg_num --argument-names to_expand
         echo -n ".tool_calls[0].function.arguments' -r | jq '.'"
         return
     else if test "$prefix" = msgpatch
-        echo -n ".tool_calls[0].function.arguments' -r | jq '.patch' -r | bat -l patch"
+        echo -n ".tool_calls[0].function.arguments' -r | jq '.patch' -r | highlight -l patch"
         return
     end
     echo "WHAT THE FUUU you smoking crack"

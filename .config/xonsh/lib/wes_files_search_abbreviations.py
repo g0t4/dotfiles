@@ -57,7 +57,7 @@ def register_files_search_abbreviations():
     abbr('mdimport_list_attrs', "mdimport -A | rg_grep -i '%'", cursor_marker="%")
     abbr('mdimport_list_importers', "mdimport -L | rg_grep -i '%'", cursor_marker="%")
     abbr('mdimport_dump_schema', "mdimport -X | rg_grep -i '%'", cursor_marker="%")
-    abbr('mdls_item_attrs', "mdls -plist - '%' | bat -l xml", cursor_marker="%")
+    abbr('mdls_item_attrs', "mdls -plist - '%' | highlight -l xml", cursor_marker="%")
     abbr('md_diagnose', 'sudo mddiagnose')
     abbr('mdo', "unsupported_abbreviation('md_open', 'changes directory from an interactive fzf picker')")
     abbr('mdcd', "unsupported_abbreviation('mdfind_cd_dir', 'changes directory from an interactive fzf picker')")

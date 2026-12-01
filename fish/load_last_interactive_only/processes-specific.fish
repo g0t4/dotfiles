@@ -1,13 +1,13 @@
 # *** searching ***
 #
-abbr els "env | bat --language dotenv -p"
+abbr els "env | highlight --language dotenv"
 abbr egr "env | rg_grep -i "
-abbr envb "env | bat -l env" # do this to fix color issues with LESS_TERMCAP_** env vars
+abbr envb "env | highlight -l env" # do this to fix color issues with LESS_TERMCAP_** env vars
 # alternative: strip CSI escape codes from LESS_TERMCAP_* env vars (and possibly others)
 # env | string replace --regex "\\x1b\[1(;\\d+)+m" ""
 #
 # shell variables names and values
-abbr vls "set | bat --language ini -p"
+abbr vls "set | highlight --language ini"
 abbr vgr "set | rg_grep -i "
 #
 # abbr's
@@ -56,12 +56,12 @@ function ps_dump_env_vars_when_process_started --argument-names pid
             # grep for lines with FOO=bar pattern... FYI could also constrain to uppercase only (IIAC on the NAME= side)
             #  FYI assumes no = signs in the first columns
             | rg_grep = \
-            | bat -l env
+            | highlight -l env
     else if $IS_LINUX
         # Linux: read environment from /proc/<pid>/environ
         cat /proc/$pid/environ | tr '\0' '\n' \
             | rg_grep = \
-            | bat -l env
+            | highlight -l env
     end
 end
 

@@ -30,10 +30,10 @@ def register_wes_processes():
     )
     wrap_fish_functions(XSH.aliases, fish_funcs)
 
-    abbr('els', 'env | bat --language dotenv -p')
+    abbr('els', 'env | highlight --language dotenv')
     abbr('egr', 'env | rg_grep -i ')
-    abbr('envb', 'env | bat -l env')
-    abbr('vls', 'set | bat --language ini -p')
+    abbr('envb', 'env | highlight -l env')
+    abbr('vls', 'set | highlight --language ini')
     abbr('vgr', 'set | rg_grep -i ')
     abbr('agr', "_abbr_list --any '%' --fish-functions", cursor_marker="%")
     abbr('agrs', "_abbr_list --prefix '%'", cursor_marker="%")

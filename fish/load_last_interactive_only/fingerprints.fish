@@ -11,7 +11,7 @@ function ssh_bitbucket_known_hosts
     begin
         echo "# $url"
         curl --fail-with-body -sSL "$url"
-    end | bat -l known_hosts
+    end | highlight -l known_hosts
 end
 
 function ssh_bitbucket_fingerprints

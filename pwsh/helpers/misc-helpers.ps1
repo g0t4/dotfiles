@@ -38,16 +38,16 @@ function z_pwsh_impl {
 
 
 # pipeline expanding aliases:
-ealias pbat '| bat -l' -Anywhere
+ealias pbat '| highlight -l' -Anywhere
 ealias pgr '| sls' -Anywhere
-ealias phelp '| bat -l help' -Anywhere
-ealias pini '| bat -pl ini' -Anywhere
+ealias phelp '| highlight -l help' -Anywhere
+ealias pini '| highlight -pl ini' -Anywhere
 ealias pjq '| jq .' -Anywhere # shortened
-ealias pmd '| bat -l md' # shortened
-ealias prb '| bat -pl rb' -Anywhere
-ealias psh '| bat -pl sh' -Anywhere
-ealias pxml '| bat -l xml' -Anywhere # shortened
-ealias pyml '| bat -l yml' -Anywhere # shortened
+ealias pmd '| highlight -l md' # shortened
+ealias prb '| highlight -pl rb' -Anywhere
+ealias psh '| highlight -pl sh' -Anywhere
+ealias pxml '| highlight -l xml' -Anywhere # shortened
+ealias pyml '| highlight -l yml' -Anywhere # shortened
 ealias hC '| hexyl -C' -Anywhere
 ealias pcp '| Set-Clipboard' -Anywhere # copy to clipboard
 # todo more in fish's misc for kubectl command
@@ -164,9 +164,9 @@ abbr olpush "ollama push"
 abbr olr "ollama run --verbose"
 abbr olrm "ollama rm"
 
-#$env:OLLAMA_HOST="http://0.0.0.0:11434"; $env:OLLAMA_DEBUG=2; ollama serve | bat -l log
-# PRN - use grc with ollama serve too and write my own coloring config (have claude do it)... do this if I dislike using bat for this
-$ollama_serve="ollama serve 2>&1 | bat -pp -l log" # -pp to disable pager and use plain style (no line numbers).. w/o disable pager, on mac my pager setup prohibits streaming somehow (anyways just use this always)
+#$env:OLLAMA_HOST="http://0.0.0.0:11434"; $env:OLLAMA_DEBUG=2; ollama serve | highlight -l log
+# PRN - use grc with ollama serve too and write my own coloring config (have claude do it)... do this if I dislike using highlight for this
+$ollama_serve="ollama serve 2>&1 | highlight -l log" # -pp to disable pager and use plain style (no line numbers).. w/o disable pager, on mac my pager setup prohibits streaming somehow (anyways just use this always)
 abbr ols "`$env:OLLAMA_NUM_PARALLEL=1; $ollama_serve"
 abbr olsd "`$env:OLLAMA_NUM_PARALLEL=1; `$env:OLLAMA_DEBUG=2; $ollama_serve"
 abbr olsh "`$env:OLLAMA_NUM_PARALLEL=1; `$env:OLLAMA_KEEP_ALIVE='30m'; `$env:OLLAMA_HOST='http://0.0.0.0:11434'; $ollama_serve"

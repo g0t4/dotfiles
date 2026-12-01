@@ -33,7 +33,7 @@ snippet check_string_length
 
 snippet check_array_length
 	if ((\${#${1:array}[@]} >= 1)); then
-	    ${0:declare -p ${1}} | bat -l bash
+	    ${0:declare -p ${1}} | highlight -l bash
 	fi
 
 snippet d_strip_prefix "Prefix strip: \${var#pattern}"
@@ -62,7 +62,7 @@ snippet d_string_length
 	\${#${1:STRING}}
 
 snippet echo_variable "BOTH arrays and scalars"
-	declare -p ${1:VAR} | bat -l bash
+	declare -p ${1:VAR} | highlight -l bash
 
 snippet echo_array_element
 	echo "${1}[${2}]: _\${${1:ARRAY}[${2:INDEX_OR_KEY}]}_"
@@ -96,10 +96,10 @@ snippet if_empty
 	fi
 
 snippet declarep "print attributes and value of VAR"
-	declare -p ${1:VAR} | bat -l bash
+	declare -p ${1:VAR} | highlight -l bash
 # alias declarep b/c I use this all the time
 snippet dp
-	declare -p ${1:VAR} | bat -l bash
+	declare -p ${1:VAR} | highlight -l bash
 
 snippet declareA "associative array"
 	declare -A ${1:ARRAY}

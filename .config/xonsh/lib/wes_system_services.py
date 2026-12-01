@@ -110,7 +110,7 @@ def register_wes_system_services():
     abbr('ctrr', 'sudo ctr run -t --rm')
     abbr('ctrrnd', 'sudo ctr run -d docker.io/library/nginx:latest web')
     abbr('ctrrn', 'sudo ctr run -t --rm --net-host docker.io/library/nginx:latest web')
-    abbr('containerdc', 'containerd config dump | bat -l toml')
-    abbr('containerdcdefault', 'containerd config default | bat -l toml')
+    abbr('containerdc', 'containerd config dump | highlight -l toml')
+    abbr('containerdcdefault', 'containerd config default | highlight -l toml')
 
 

@@ -208,7 +208,7 @@ def register_wes_kubernetes():
     abbr('hsv', 'helm search repo --versions ')
     abbr('hi', 'helm inspect')
     abbr('hic', 'helm show chart % | yq', cursor_marker="%")
-    abbr('hir', 'helm show readme % | bat -l md', cursor_marker="%")
+    abbr('hir', 'helm show readme % | highlight -l md', cursor_marker="%")
     abbr('hiv', 'helm show values % | yq', cursor_marker="%")
     abbr('hst', 'helm status')
     abbr('ht', 'helm template')

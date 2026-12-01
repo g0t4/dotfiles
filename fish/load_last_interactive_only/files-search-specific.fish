@@ -85,7 +85,7 @@ if command -q mdfind
     # * mdls (list file's attrs)
     # - `mdls foo.txt`
     # - output plist with `-plist -`
-    abbr --set-cursor mdls_item_attrs "mdls -plist - '%' | bat -l xml"
+    abbr --set-cursor mdls_item_attrs "mdls -plist - '%' | highlight -l xml"
 
     abbr --set-cursor md_diagnose 'sudo mddiagnose' # reminder (same command basically but shows it with my other md_ abbrs)
 

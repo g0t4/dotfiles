@@ -309,12 +309,6 @@ function batman
     BAT_THEME="Monokai Extended" command batman
 end
 
-abbr batll 'bat --list-languages'
-
-# abbr cat bat # PRN go back to this if I don't like batls
-abbr bath 'bat --style=header' # == header-filename (i.e. for multi files show names)
-abbr batf 'bat --style=full'
-
 if status --is-interactive
     # EXPERIMENTAL to see if I like it and if it causes issues (best approach for dotfile changes, esp material ones, is to use it and see what blows up and/or what is awesome)
     # ok wait, lets just use cat... I have to use command cat to get around (mostly) so why not just keep cat as the function name (or bat at least)

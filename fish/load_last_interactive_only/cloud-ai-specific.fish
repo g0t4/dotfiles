@@ -231,8 +231,8 @@ if command -q ollama
     abbr olh "ollama help"
     #
     abbr ollnaked "grc ollama list"
-    # until I get colors worked out so they're not positional (i.e. column X) then I'll default to bat coloring:
-    # abbr --set-cursor -- oll 'ollama list | awk \'{OFS="\t" } /%/ { print $3$4,$1,$2,$5" "$6" "$7" "$8" "$9 }\' | sort -h | bat -l tsv --color=always | column -t'
+    # until I get colors worked out so they're not positional (i.e. column X) then I'll default to highlight coloring:
+    # abbr --set-cursor -- oll 'ollama list | awk \'{OFS="\t" } /%/ { print $3$4,$1,$2,$5" "$6" "$7" "$8" "$9 }\' | sort -h | highlight -l tsv --color=always | column -t'
     # FYI CURSOR is between // in awk so I can filter too!!!
     abbr --set-cursor -- oll 'ollama list | awk \'{OFS="\t" } /%/ { print $3$4,$1,$2,$5" "$6" "$7" "$8" "$9 }\' | sort -h | column -t | grcat conf.ollama_list'
     #
@@ -248,8 +248,8 @@ if command -q ollama
     abbr olr "ollama run --verbose"
     abbr olrm "ollama rm"
 
-    # PRN - use grc with ollama serve too and write my own coloring config (have claude do it)... do this if I dislike using bat for this
-    set -l _ollama_serve "ollama serve 2>&1 | bat -pp -l log" # -pp to disable pager and use plain style (no line numbers).. w/o disable pager, on mac my pager setup prohibits streaming somehow (anyways just use this always)
+    # PRN - use grc with ollama serve too and write my own coloring config (have claude do it)... do this if I dislike using highlight for this
+    set -l _ollama_serve "ollama serve 2>&1 | highlight -l log" # -pp to disable pager and use plain style (no line numbers).. w/o disable pager, on mac my pager setup prohibits streaming somehow (anyways just use this always)
     # OLLAMA_NUM_PARALLEL is to ensure maximum context size for a single request n_ctx (not split up by --parallel, which defaults to 4 on smaller qwen models)
     # OLLAMA_CONTEXT_LENGTH=8192 - num_ctx/n_ctx defaults to 2048... leads to truncation, set this here for OpenAI APIS that don't allow it as a parameter on a request
     # OLLAMA_KEEP_ALIVE=30m
@@ -269,12 +269,12 @@ if command -q ollama
     function ols_qwen_debug
         # FYI need new "TRACE" level OLLAMA_DEBUG=2 (previously =1 worked) to see prompts: https://github.com/ollama/ollama/pull/10650
         set cmd "OLLAMA_DEBUG=2 $_ollama_qwen"
-        echo "$cmd\n" | bat -l fish
+        echo "$cmd\n" | highlight -l fish
         eval $cmd
     end
     function ols_qwen
         set cmd "$_ollama_qwen"
-        echo "$cmd\n" | bat -l fish
+        echo "$cmd\n" | highlight -l fish
         eval $cmd
         # 4 requests @ 8k tokens each
         # TODO RoPE scaling params and/or impact on num_ctx?
@@ -282,8 +282,8 @@ if command -q ollama
     end
 
     abbr olshow "grc ollama show"
-    abbr --set-cursor olshow_template "ollama show --template % | bat -l go" # go, jinja both seem ok
-    abbr --set-cursor olshow_modelfile "ollama show --modelfile % | bat -l Dockerfile"
+    abbr --set-cursor olshow_template "ollama show --template % | highlight -l go" # go, jinja both seem ok
+    abbr --set-cursor olshow_modelfile "ollama show --modelfile % | highlight -l Dockerfile"
 end
 
 # TODO point cd => cd2?
@@ -572,7 +572,7 @@ if command -q ctags
     abbr ctlx ctags --list-extras
     abbr ctags_stdout ctags -f -
     # helpers to review what was swept up (or not)
-    abbr ctags_list_not_files "cat tags  | sort | uniq | rg_grep --invert-match '\.(zsh|lua|py|rs|c|md|json|vim|plist|js|ps1)' | bat -l csv"
+    abbr ctags_list_not_files "cat tags  | sort | uniq | rg_grep --invert-match '\.(zsh|lua|py|rs|c|md|json|vim|plist|js|ps1)' | highlight -l csv"
 
 end
 

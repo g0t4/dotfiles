@@ -550,15 +550,15 @@ if command -q nvidia-smi
     # Basic commands
     abbr ns nvidia-smi
     abbr nsl "nvidia-smi -L" # List GPUs
-    abbr nst "nvidia-smi -q -d temperature | bat -l yml" # not yaml, but close enough
-    abbr nsu "nvidia-smi -q -d utilization | bat -l yml" # not yaml, but close enough
+    abbr nst "nvidia-smi -q -d temperature | highlight -l yml" # not yaml, but close enough
+    abbr nsu "nvidia-smi -q -d utilization | highlight -l yml" # not yaml, but close enough
     abbr nstw "\$WATCH_COMMAND nvidia-smi -q -d temperature"
     abbr nsuw "\$WATCH_COMMAND nvidia-smi -q -d utilization"
-    abbr nsm "nvidia-smi -q -d memory | bat -l yml" # Memory usage
+    abbr nsm "nvidia-smi -q -d memory | highlight -l yml" # Memory usage
     abbr nsmw "\$WATCH_COMMAND nvidia-smi -q -d memory"
-    abbr nsp "nvidia-smi -q -d power | bat -l yml" # Power usage
+    abbr nsp "nvidia-smi -q -d power | highlight -l yml" # Power usage
     abbr nspm "\$WATCH_COMMAND -n 1 nvidia-smi -q -d power,memory,utilization" # Power and memory monitoring
-    abbr nsf "nvidia-smi -q -d clock | bat -l yml" # Clock frequencies
+    abbr nsf "nvidia-smi -q -d clock | highlight -l yml" # Clock frequencies
 
     # Monitoring commands with loop
     abbr nsdmon "nvidia-smi dmon" # Device monitoring in scrolling format
