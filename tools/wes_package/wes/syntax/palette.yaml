@@ -7,7 +7,7 @@ themes:
     comment: '#707a8f'
     #
     # keyword: '#b394e3'
-    keyword: '#bda2e7' # lighten the purple so as to avoid conflict with my function_call blue/purple below
+    keyword: '#c6aeea' # lighten the purple so as to avoid conflict with my function_call blue/purple below
     #
     function: '#82b0df'
     # function_call: '#7181f4'
@@ -28,7 +28,7 @@ themes:
     comment: '#707a8f'
     #
     # keyword: '#b394e3'
-    keyword: '#bda2e7' # lighten the purple so as to avoid conflict with my function_call blue/purple below
+    keyword: '#c6aeea' # lighten the purple so as to avoid conflict with my function_call blue/purple below
     #
     function: '#82b0df'
     function_call: '#97a3f7'
