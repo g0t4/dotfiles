@@ -1,8 +1,4 @@
-## Editing files with `apply_patch` tool
-
-Prefer `apply_patch` for changes to file contents. For a simple file deletion or
-rename, use shell commands such as `rm foo.json` or `mv foo.json bar.json`.
-Choose the tool that fits the change.
+## Edit files with `apply_patch`
 
 `apply_patch` accepts the patch text in its `patch` argument. It uses this format:
 
@@ -12,12 +8,7 @@ Choose the tool that fits the change.
 
 Each file operation starts with one of these headers:
 *** Add File: <path>
-*** Delete File: <path>
 *** Update File: <path>
-
-An Update File header may be followed by Move to when changing contents and
-renaming the file together:
-*** Move to: <new_path>
 
 Then one or more “hunks”, each introduced by @@ (optionally followed by a hunk header).
 
@@ -37,11 +28,9 @@ function or class anchor when nearby lines alone are ambiguous.
 Patch := Begin { FileOp } End
 Begin := "*** Begin Patch" NEWLINE
 End := "*** End Patch" NEWLINE
-FileOp := AddFile | DeleteFile | UpdateFile
+FileOp := AddFile | UpdateFile
 AddFile := "*** Add File: " path NEWLINE { "+" line NEWLINE }
-DeleteFile := "*** Delete File: " path NEWLINE
-UpdateFile := "*** Update File: " path NEWLINE [ MoveTo ] { Hunk }
-MoveTo := "*** Move to: " newPath NEWLINE
+UpdateFile := "*** Update File: " path NEWLINE { Hunk }
 Hunk := "@@" [ header ] NEWLINE { HunkLine } [ "*** End of File" NEWLINE ]
 HunkLine := (" " | "-" | "+") text NEWLINE
 
@@ -53,11 +42,9 @@ A patch can coordinate changes across files, including adding or deleting files:
 *** Add File: hello.txt
 +Hello world
 *** Update File: src/app.py
-*** Move to: src/main.py
 @@ def greet():
 -print("Hi")
 +print("Hello, world!")
-*** Delete File: obsolete.txt
 *** End Patch
 
 ### If a patch fails

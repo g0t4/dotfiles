@@ -202,7 +202,7 @@ def _apply_patch_wrapper():
 
 @tool
 def apply_patch(patch: str) -> str:
-    """Apply a patch to files in the current repo, rooted at the shell cwd's git root.
+    """Edit files in the current repo, rooted at the shell cwd's git root.
 
     The patch uses the ask-openai '*** Begin Patch' / '*** End Patch' diff format
     (Add/Delete/Update File, hunks with +/-, optional Move to, *** End of File).
