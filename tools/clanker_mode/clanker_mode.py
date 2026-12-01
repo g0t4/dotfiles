@@ -220,6 +220,7 @@ def apply_patch(patch: str) -> str:
             f"apply_patch binary not found {binary}\n"
         )
 
+    # TODO I probably prefer we always use the same route to get to this... but ok
     if os.path.exists(python) and os.path.exists(wrapper):
         # Use the wrapper so multi-patch and de-duplicating End Patch work.
         cmd = [python, wrapper]
