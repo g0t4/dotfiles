@@ -1,10 +1,22 @@
 ## Edit files with `apply_patch`
 
-The patch uses this format:
+Here's a patch file to change the type of `win`:
 
+```diff
 *** Begin Patch
-[ one or more file operations ]
+*** Update File: src/gap.py
+@@ @dataclass
+-class GapContext:
+-    win: GapWindow
+-    gap_rms: TimeSeries
+-    analysis: AudioAnalysisResult
++class GapContext:
++    win: SilenceWindow
++    gap_rms: TimeSeries
++    analysis: AudioAnalysisResult
 *** End Patch
+```
+
 
 Each file operation starts with one of these headers:
 *** Add File: <path>
@@ -55,24 +67,7 @@ A patch can coordinate changes across files, including adding or deleting files:
 
 ### Keeping patches focused
 
-Here's a patch file to change the type of `win`:
-
-```diff
-*** Begin Patch
-*** Update File: src/gap.py
-@@ @dataclass
--class GapContext:
--    win: GapWindow
--    gap_rms: TimeSeries
--    analysis: AudioAnalysisResult
-+class GapContext:
-+    win: SilenceWindow
-+    gap_rms: TimeSeries
-+    analysis: AudioAnalysisResult
-*** End Patch
-```
-
-This can be simplified to:
+The first example can be simplified:
 
 ```diff
 *** Begin Patch
