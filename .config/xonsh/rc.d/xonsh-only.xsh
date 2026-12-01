@@ -323,5 +323,13 @@ else:
     raise RuntimeError("WATCH_COMMAND environment variable not set")
 
 # * find and replace curly quotes with straight quotes
-reminder_abbr("find_smart_quotes", "rg '[“”‘’]'")
-reminder_abbr("replace_smart_quotes", $sed_cmd + """ -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md""")
+reminder_abbr("find_smart_quotes", """
+
+    rg '[“”‘’]'
+
+""".strip())
+reminder_abbr("replace_smart_quotes", $sed_cmd + """
+
+    -i 's/“/"/g; s/”/"/g; s/‘/\\'/g; s/’/\\'/g' **/*.md
+
+""".strip())
