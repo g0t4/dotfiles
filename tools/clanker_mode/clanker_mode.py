@@ -220,12 +220,15 @@ def apply_patch(patch: str) -> str:
             f"apply_patch binary not found {binary}\n"
         )
 
-    # TODO I probably prefer we always use the same route to get to this... but ok
-    if os.path.exists(python) and os.path.exists(wrapper):
-        # Use the wrapper so multi-patch and de-duplicating End Patch work.
-        cmd = [python, wrapper]
-    else:
-        cmd = [str(binary)]
+    if not os.path.exists(python) and not os.path.exists(wrapper):
+        return (
+            f"apply_patch python or wrapper not found\n"
+            f"python: {python}\n"
+            f"wrapper: {wrapper}\n"
+        )
+
+    # Use the wrapper so multi-patch and de-duplicating End Patch work.
+    cmd = [python, wrapper]
 
     proc = subprocess.run(
         cmd,
