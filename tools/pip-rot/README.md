@@ -2,6 +2,9 @@
 
 Rotten to the core. A small Python / Qt file browser with an expandable tree per tab.
 
+[Finder workflow checklist](FINDER_CHECKLIST.md): keyboard compatibility, remaining
+gaps, and automated versus live verification.
+
 ```sh
 pip-rot                         # current directory
 pip-rot ~/Movies ~/Downloads     # one tab per directory

@@ -93,6 +93,12 @@ with tempfile.TemporaryDirectory() as directory, patch('pip_rot.QMessageBox.warn
         with patch.object(window, 'transfer_files') as transfer:
             window.paste_files()
             transfer.assert_called_once_with([copies / files[0].name], destination_folder, copy=True)
+        selected_file = moves / files[0].name
+        wait_for(lambda: window.current().model.index(str(selected_file)).isValid())
+        window.current().tree.setCurrentIndex(window.current().model.index(str(selected_file)))
+        with patch.object(window, 'transfer_files') as transfer:
+            window.paste_files()
+            transfer.assert_called_once_with([copies / files[0].name], moves, copy=True)
         with patch.object(window.transfers, 'pending', 1), patch.object(window, 'transfer_files') as transfer:
             window.paste_files(move=True)
             transfer.assert_not_called()

@@ -1,5 +1,7 @@
 # TODO
 
+Track Finder replacement workflows in [the compatibility checklist](FINDER_CHECKLIST.md).
+
 - [ ] Undo Move to Trash (⌘Z): restore the last trashed selection to its original locations. Deferred; Finder's Put Back is available for now.
 
 ## Normal mode ideas
