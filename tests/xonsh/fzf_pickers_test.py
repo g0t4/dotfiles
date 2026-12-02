@@ -4,7 +4,6 @@ import hashlib
 import os
 import shutil
 import subprocess
-from pathlib import Path
 
 
 XONSH = shutil.which("xonsh")
@@ -127,6 +126,8 @@ def test_files_rc_registers_picker_bindings_and_parses_current_token():
         "assert ('escape', 'F') in picker_keys; "
         "assert ('escape', 'G') in picker_keys; "
         "assert ('escape', 'V') in picker_keys; "
+        "assert ('escape', 'Z') in picker_keys; "
+        "assert ansi_escape_sequences.ANSI_SEQUENCES['\\x1b[122;4u'] == (Keys.Escape, 'Z'); "
         "assert len(bindings.bindings) - before >= 6"
     )
     completed = subprocess.run(

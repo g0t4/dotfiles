@@ -187,3 +187,49 @@ For new configuration, ask:
 Apply these conventions prospectively. Existing `.xsh` configuration can be
 migrated when it is already being changed or when profiling identifies a useful
 reason; a wholesale rewrite is not required.
+
+## Insert recent directories into commands
+
+**Shift+Alt+Z** opens an FZF picker over the shared `z` directory history, ranked by
+frecency. It replaces the path/query token at the cursor with a quoted absolute
+path. Escape cancels without changing the command or cursor. It never changes cwd
+or executes the command, and works anywhere an argument is useful, including both
+sources and destinations of `cp` / `mv`.
+
+For example, type `cp -R source-query destination-query`, place the cursor in each
+query, and press Shift+Alt+Z to select that argument. Or use Shift+Alt+F for local
+source files and Shift+Alt+Z for the destination. This first version picks
+**directories**; it does not yet browse files inside a chosen history directory.
+For a file in another recent directory, insert that directory, append `/`, and use
+normal path completion. The existing file picker searches the shell's cwd.
+
+The same Escape + uppercase-letter and enhanced terminal encodings used by
+Shift+Alt+F are supported. Open a new Xonsh shell to load the binding.
+The data comes from the existing Fish-z database shared with Xonsh/Pip Rot;
+choosing a candidate does not record a visit or imply a successful copy.
+
+Follow-up ideas:
+
+- [ ] Browse/select files within a z-chosen source directory without changing cwd.
+- [ ] Multi-select source files, then independently pick a z-backed destination.
+- [ ] Separate successful-copy history for source and destination frecency. Capture
+  resolved arguments and exit status at execution time; account for `cp` options,
+  multiple sources, and partial failures. Do not infer success from picker choices
+  or reparse arbitrary shell-history text as executable commands.
+- [ ] Decide how copy-specific scores combine with ordinary directory visits.
+
+Verification (2026-12-02): 16 focused picker tests passed, including the registered
+Xonsh key handler, both `cp` argument positions, cancellation, unavailable history,
+and terminal key decoding. A read-only live check queried 110 z directories and
+selected through real FZF in filter mode; the physical key chord still needs a
+terminal tryout. Run focused checks with:
+
+```sh
+WES_DOTFILES="$PWD" PYTHONPATH="$PWD/.config/xonsh/lib:$PWD/xonsh" PATH="$PWD/.venv/bin:$PATH" \
+  .venv/bin/pytest -q .config/xonsh/lib/wes_recent_directories_test.py tests/xonsh/fzf_pickers_test.py
+```
+
+The broader root suite was interrupted after stalling: 611 passed, 49 failed,
+3 errors, 1 skipped. Observed problems include missing `nvim`, live model capability
+tests, and an undefined `sed_command` in `rc.d/processes.py`; those were outside
+this picker change and were not repaired here.

@@ -24,6 +24,7 @@ from wes_files_abbreviations import register_files_abbreviations
 from wes_fish_bridge import FishFunctionError, fish_function_stream_tty_invoke
 from wes_fish_z import FishZ, FishZError
 from wes_interactive_cat import InteractiveCat
+from wes_recent_directories import pick_recent_directory
 from wes_logging import ensure_logger_is_setup, get_wes_logger
 from wes_fzf_pickers import (
     FzfMru,
@@ -352,7 +353,7 @@ _files_completion_parser = CompletionContextParser()
 # Enhanced keyboard protocols encode Alt-Shift-letter as one CSI sequence
 # instead of the legacy Escape + uppercase-letter pair Prompt Toolkit expects.
 # Translate both common encodings back into that portable key pair.
-for _files_picker_key in "DFUBGV":
+for _files_picker_key in "DFUBGVZ":
     for _files_picker_codepoint in (
         ord(_files_picker_key),
         ord(_files_picker_key.lower()),
@@ -416,6 +417,12 @@ def _files_picker_candidates(picker, git_ref, cwd):
 
 
 def _files_run_path_picker(picker, token, cwd):
+    if picker == "recent_dirs":
+        try:
+            return pick_recent_directory(_files_z, _files_run, token, cwd), None
+        except (FishZError, OSError) as error:
+            print(error, file=sys.stderr)
+            return None, None
     git_ref, query = parse_git_ref_token(token)
     candidates, error = _files_picker_candidates(picker, git_ref, cwd)
     if candidates is None:
@@ -566,6 +573,7 @@ def _files_fzf_picker_bindings(bindings, prompter=None, **_):
         ("F", "files"),
         ("U", "unrestricted"),
         ("B", "both"),
+        ("Z", "recent_dirs"),
     ):
         handler = _files_path_picker_handler(picker)
         bindings.add("escape", key, filter=insert_modes)(handler)
