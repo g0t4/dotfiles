@@ -265,15 +265,31 @@ local function open(cmd)
     end
 end
 
+local function inspect()
+    local details = vim.inspect(vim.inspect_pos())
+    local chunks = {}
+    local offset = 1
+    for field, start, group, finish in details:gmatch('([%w_]+) = "()([@%w_.-]+)()"') do
+        if field == "hl_group" or field == "hl_group_link" then
+            chunks[#chunks + 1] = { details:sub(offset, start - 1) }
+            chunks[#chunks + 1] = { group, group }
+            offset = finish
+        end
+    end
+    chunks[#chunks + 1] = { details:sub(offset) }
+    api.nvim_echo(chunks, true, {})
+end
+
 function M.setup()
     api.nvim_create_user_command("InspectTree", open, {
         count = true,
         nargs = "?",
         desc = "Inspect the syntax tree and its highlight captures",
     })
-    api.nvim_create_user_command("Inspect", function(cmd)
-        vim.print(vim.inspect_pos())
-    end, { bang = true, desc = "Inspect the syntax tree and its highlight captures" })
+    api.nvim_create_user_command("Inspect", inspect, {
+        bang = true,
+        desc = "Inspect highlight groups and their metadata at the cursor",
+    })
 end
 
 return M
