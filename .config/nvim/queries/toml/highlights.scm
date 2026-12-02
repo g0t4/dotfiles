@@ -8,6 +8,7 @@
    [
      (bare_key)
      (dotted_key)
+     (quoted_key)
    ] @section_header_unified
 
   "]")
