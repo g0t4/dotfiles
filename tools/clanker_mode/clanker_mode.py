@@ -616,6 +616,19 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             if len(args) != 2:
                 raise ValueError("Usage: clank --review-context FILE")
             review_context = json.loads(Path(args[1]).read_text(encoding="utf-8"))
+            if review_context.get("major_issues_only"):
+                if review_context.get("worktree_selected"):
+                    scope = "the staged, unstaged, and untracked worktree changes"
+                elif review_context.get("selected_commit"):
+                    scope = "the selected commit, checking related commits when needed"
+                else:
+                    scope = "the outgoing changes"
+                session.pending_prompt = (
+                    f"Give me a second set of eyes on {scope}. Inspect the actual changes "
+                    "and report only major problems worth my follow-up, with a location, "
+                    "consequence, and how I can verify each. If you find none, say so briefly. "
+                    "Leave any fixes and push decisions to me."
+                )
             args = []
 
         input_stream = stdin or sys.stdin
