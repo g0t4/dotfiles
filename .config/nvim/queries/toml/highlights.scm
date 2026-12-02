@@ -9,7 +9,7 @@
      (bare_key)
      (dotted_key)
      (quoted_key)
-   ] @section_header_unified
+   ] @section_header
 
   "]")
 ; TODO add tests of this first (to make sure capture names match on an real example)

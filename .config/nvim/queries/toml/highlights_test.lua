@@ -19,7 +19,7 @@ end
 describe("TOML highlight queries", function()
     it("captures a bare_key section header", function()
         assert.same({
-            { capture = "section_header_unified", text = "project" },
+            { capture = "section_header", text = "project" },
         }, captures([[
 [project]
 name = "example"
@@ -28,7 +28,7 @@ name = "example"
 
     it("captures entire dotted_key(s) section header", function()
         assert.same({
-            { capture = "section_header_unified", text = "tool.setuptools.packages.find" },
+            { capture = "section_header", text = "tool.setuptools.packages.find" },
         }, captures([[
 [tool.setuptools.packages.find]
 include = ["wes*"]
@@ -38,7 +38,7 @@ namespaces.enabled = true
 
     it("captures quoted_key section headers", function()
         assert.same({
-            { capture = "section_header_unified", text = '"project"' },
+            { capture = "section_header", text = '"project"' },
         }, captures([[
 ["project"]
 name = "foo"
