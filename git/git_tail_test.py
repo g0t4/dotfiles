@@ -22,7 +22,7 @@ def test_outgoing_after_rebase(tmp_path):
     base = commit("base")
     pushed = commit("pushed")
     commit("selected")
-    commit("latest")
+    before = commit("latest")
     run("branch", "old-main")
     run("switch", "-qc", "new-base", base)
     new_base = commit("new-base")
@@ -34,3 +34,15 @@ def test_outgoing_after_rebase(tmp_path):
     queue = git_tail["outgoing"](git, tip, pushed)
     assert queue == [new_base, updated_selection, tip]
     assert git_tail["outgoing"](git, tip, tip) == []
+    run("update-ref", "refs/remotes/origin/main", tip)
+    commit("later")
+    rebase = git_tail["latest_rebase"](git, "refs/heads/main")
+    assert rebase == {
+        "before": before,
+        "after": tip,
+        "old_range": f"{base}..{before}",
+        "new_range": f"{new_base}..{tip}",
+    }
+    comparison = run("range-diff", rebase["old_range"], rebase["new_range"])
+    assert "pushed" in comparison
+    assert "later" not in comparison

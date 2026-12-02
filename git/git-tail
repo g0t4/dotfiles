@@ -339,6 +339,29 @@ def outgoing(git, tip, tracking):
     return revisions(git, f"{tracking}...{tip}", options=("--right-only", "--cherry-pick"))
 
 
+def latest_rebase(git, ref):
+    result = subprocess.run(
+        [*git, "reflog", "show", "--format=%H%x09%gs", ref, "--"],
+        capture_output=True, text=True, errors="replace",
+    )
+    entries = result.stdout.splitlines()
+    for entry, previous in zip(entries, entries[1:]):
+        after, _, action = entry.partition("\t")
+        match = re.fullmatch(r"rebase \(finish\): .+ onto ([0-9a-f]+)", action)
+        if not match:
+            continue
+        before = previous.partition("\t")[0]
+        new_base = match[1]
+        old_base = subprocess.run(
+            [*git, "merge-base", before, after], capture_output=True, text=True,
+        ).stdout.strip()
+        if old_base:
+            return {
+                "before": before, "after": after,
+                "old_range": f"{old_base}..{before}", "new_range": f"{new_base}..{after}",
+            }
+
+
 def push_oldest(git, ref, commit, terminal, settings):
     fields = subprocess.check_output(
         [*git, "for-each-ref", "--format=%(refname)%09%(push:remotename)%09"
@@ -581,15 +604,18 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 elif key == b"o":
                     overview_open = not overview_open
                     redraw()
-                elif key == b"a" and selected >= 0:
+                elif key == b"a":
                     target = group_key()
                     context = {
                         "repository": repo_root, "ref": ref, "range": revision,
                         "commits_oldest_first": commits,
                         "selected_commit": target[0] if target else None,
-                        "worktree_selected": target is None,
+                        "worktree_selected": dirty and selected == len(commits),
                         "view": "files" if files_only else "patch", "scroll_line": offset + 1,
                     }
+                    rebase = latest_rebase(git, ref)
+                    if rebase:
+                        context["latest_rebase"] = rebase
                     if target in grouping_enabled and not files_only:
                         starts = [i for i, line in enumerate(detail_lines) if line.startswith(b"\033[1;36m")]
                         region_index = sum(start <= offset for start in starts) - 1

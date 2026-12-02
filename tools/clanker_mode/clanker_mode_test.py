@@ -32,6 +32,7 @@ def test_git_tail_context_is_available_across_turns(shell, tmp_path):
         "commits_oldest_first": ["earlier", "selected"],
         "selected_commit": "selected",
         "region": {"title": "Review this", "diff": "-old\n+new\n"},
+        "latest_rebase": {"old_range": "base..earlier", "new_range": "onto..selected"},
     }
 
     class Model:
@@ -41,6 +42,7 @@ def test_git_tail_context_is_available_across_turns(shell, tmp_path):
         def invoke(self, messages):
             instructions = messages[0].content
             assert instructions.count("This conversation started from Git Tail") == 1
+            assert "git range-diff" in instructions
             assert json.dumps(context) in instructions
             return AIMessage(content="Reviewed.")
 
