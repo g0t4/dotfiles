@@ -27,6 +27,28 @@ def test_live_namespace_and_xonsh_syntax(shell):
     assert "recovered" in tool.invoke({"code": 'print("recovered")'})
 
 
+def test_git_tail_context_is_available_across_turns(shell, tmp_path):
+    context = {
+        "commits_oldest_first": ["earlier", "selected"],
+        "selected_commit": "selected",
+        "region": {"title": "Review this", "diff": "-old\n+new\n"},
+    }
+
+    class Model:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            instructions = messages[0].content
+            assert instructions.count("This conversation started from Git Tail") == 1
+            assert json.dumps(context) in instructions
+            return AIMessage(content="Reviewed.")
+
+    for question in ("What changed?", "What did the earlier commit do?"):
+        assert run_agent(question, shell, model=Model(), trace_dir=tmp_path,
+                         review_context=context) == "Reviewed."
+
+
 def test_agent_tool_roundtrip_and_trace(shell, tmp_path):
     from xonsh.history.dummy import DummyHistory
 

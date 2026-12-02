@@ -125,6 +125,24 @@ def render_regions(delta, repo, regions, width, side_by_side):
     return body
 
 
+def ask_clanker(root, context, terminal, settings):
+    with tempfile.TemporaryDirectory(prefix="git-tail-clanker-") as directory:
+        path = os.path.join(directory, "review.json")
+        with open(path, "w", encoding="utf-8") as stream:
+            json.dump(context, stream)
+        termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+        print("\033[r\033[999;1H", flush=True)
+        try:
+            return subprocess.run(["xonsh", "-c", shlex.join(["clank", "--review-context", path])],
+                                  cwd=root, check=False).returncode
+        except KeyboardInterrupt:
+            return 130
+        except OSError:
+            return 1
+        finally:
+            set_review_terminal(terminal)
+
+
 def render_icdiff(git, show, icdiff, commit, width):
     base = subprocess.run(
         [*git, "rev-parse", "--verify", "--quiet", f"{commit}^1"],
@@ -301,11 +319,41 @@ def draw_page(lines, offset, first_row, size):
     return offset
 
 
-def revisions(git, *specs):
+def revisions(git, *specs, options=()):
     return subprocess.check_output(
-        [*git, "rev-list", "--reverse", "--topo-order", "--end-of-options", *specs, "--"],
+        [*git, "rev-list", "--reverse", "--topo-order", *options, "--end-of-options", *specs, "--"],
         text=True,
     ).splitlines()
+
+
+def commit_subject(git, commit):
+    return subprocess.check_output(
+        [*git, "show", "-s", "--format=%s", commit, "--"], text=True, errors="replace",
+    ).rstrip("\n")
+
+
+def is_ancestor(git, older, newer):
+    return subprocess.run(
+        [*git, "merge-base", "--is-ancestor", older, newer],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+
+def outgoing(git, tip, tracking):
+    if is_ancestor(git, tracking, tip):
+        return revisions(git, tip, f"^{tracking}")
+    return revisions(git, f"{tracking}...{tip}", options=("--right-only", "--cherry-pick"))
+
+
+def restore_selection(git, commits, old_commit, old_index):
+    if old_commit in commits:
+        return commits.index(old_commit)
+    fallback = min(max(0, old_index), len(commits) - 1)
+    if not old_commit or not commits:
+        return fallback
+    subject = commit_subject(git, old_commit)
+    nearest = sorted(range(len(commits)), key=lambda index: abs(index - old_index))
+    return next((index for index in nearest if commit_subject(git, commits[index]) == subject), fallback)
 
 
 def push_oldest(git, ref, commit, terminal, settings):
@@ -378,6 +426,8 @@ def review(git, repo, ref, delta, revision, follow_latest):
 
     branch = ref.removeprefix("refs/heads/")
     previous = resolve(ref) if follow else ""
+    push_tip = ""
+    dismissed = set()
     empty_message = "No commits in range."
     if revision and ".." in revision:
         commits = revisions(git, revision)
@@ -388,7 +438,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
         ).strip()]
     else:
         push_tip = resolve(f"{branch}@{{push}}") if previous else ""
-        commits = revisions(git, previous, f"^{push_tip}") if push_tip else []
+        commits = outgoing(git, previous, push_tip) if push_tip else []
         empty_message = ("No unpushed commits." if push_tip else
                          "No local push-tracking tip. Waiting for new commits.")
 
@@ -483,7 +533,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "Tab layout  ·  f files/patch  ·  g group regions  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "Tab layout  ·  f files/patch  ·  g group regions  ·  a ask Clanker  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -548,6 +598,25 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 elif key == b"o":
                     overview_open = not overview_open
                     redraw()
+                elif key == b"a" and selected >= 0:
+                    target = group_key()
+                    context = {
+                        "repository": repo_root, "ref": ref, "range": revision,
+                        "commits_oldest_first": commits,
+                        "selected_commit": target[0] if target else None,
+                        "worktree_selected": target is None,
+                        "view": "files" if files_only else "patch", "scroll_line": offset + 1,
+                    }
+                    if target in grouping_enabled and not files_only:
+                        starts = [i for i, line in enumerate(detail_lines) if line.startswith(b"\033[1;36m")]
+                        region_index = sum(start <= offset for start in starts) - 1
+                        if region_index < 0 and starts and starts[0] < offset + detail_size.lines - detail_top:
+                            region_index = 0
+                        if 0 <= region_index < len(grouped[target][1]):
+                            title, patch = grouped[target][1][region_index]
+                            context["region"] = {"title": title, "diff": patch.decode(errors="replace")}
+                    status = ask_clanker(repo_root, context, terminal, settings)
+                    redraw("Clanker exited with an error." if status not in (0, 130) else None)
                 elif key == b"g":
                     target = group_key()
                     if target is None:
@@ -569,6 +638,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
                     offset = 0
                     redraw()
                 elif key == b"d" and follow:
+                    dismissed.update(commits)
                     commits.clear()
                     selected = 0 if dirty else -1
                     offset = 0
@@ -649,19 +719,36 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 continue
 
             current = resolve(ref)
-            if not current or current == previous:
+            tracking = resolve(f"{branch}@{{push}}") if revision is None else ""
+            if not current or (current == previous and tracking == push_tip):
                 continue
 
-            specs = [current]
-            if previous:
-                specs.append(f"^{previous}")
-            arrived = revisions(git, *specs)
-            if arrived:
-                commits.extend(arrived)
-                selected = len(commits) - 1
-                offset = 0
+            rewritten = bool(previous and current != previous and not is_ancestor(git, previous, current))
+            old_commits = commits
+            old_commit = commits[selected] if 0 <= selected < len(commits) else None
+            on_worktree = dirty and selected == len(commits)
+            if tracking:
+                commits = [commit for commit in outgoing(git, current, tracking) if commit not in dismissed]
+            else:
+                retained = [commit for commit in commits if not rewritten or is_ancestor(git, commit, current)]
+                specs = [current, f"^{previous}"] if previous else [current]
+                commits = retained + [commit for commit in revisions(git, *specs) if commit not in dismissed]
+            if commits != old_commits:
+                if current != previous and not rewritten and any(commit not in old_commits for commit in commits):
+                    selected = len(commits) - 1
+                    offset = 0
+                elif on_worktree:
+                    selected = len(commits)
+                else:
+                    selected = restore_selection(git, commits, old_commit, selected)
+                    if old_commit and (selected < 0 or old_commit != commits[selected]):
+                        if selected < 0 or commit_subject(git, old_commit) != commit_subject(git, commits[selected]):
+                            offset = 0
+                    if selected < 0 and dirty:
+                        selected = len(commits)
                 redraw()
             previous = current
+            push_tip = tracking
     finally:
         signal.signal(signal.SIGWINCH, previous_handler)
         os.close(resize_read)

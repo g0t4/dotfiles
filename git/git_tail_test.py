@@ -1,0 +1,37 @@
+import runpy
+import subprocess
+from pathlib import Path
+
+
+git_tail = runpy.run_path(str(Path(__file__).with_name("git-tail")))
+
+
+def test_outgoing_and_selection_after_rebase(tmp_path):
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+
+    def run(*args):
+        return subprocess.check_output([*git, *args], text=True).strip()
+
+    def commit(name):
+        (tmp_path / name).write_text(name + "\n")
+        run("add", name)
+        run("commit", "-qm", name)
+        return run("rev-parse", "HEAD")
+
+    run("init", "-qb", "main")
+    base = commit("base")
+    pushed = commit("pushed")
+    selected = commit("selected")
+    commit("latest")
+    run("branch", "old-main")
+    run("switch", "-qc", "new-base", base)
+    new_base = commit("new-base")
+    run("switch", "-q", "main")
+    run("rebase", "new-base")
+    tip = run("rev-parse", "HEAD")
+    updated_selection = run("rev-parse", "HEAD^")
+
+    queue = git_tail["outgoing"](git, tip, pushed)
+    assert queue == [new_base, updated_selection, tip]
+    assert git_tail["restore_selection"](git, queue, selected, 0) == 1
+    assert git_tail["outgoing"](git, tip, tip) == []
