@@ -60,7 +60,7 @@ import glob
 import os
 
 # FYI use \\\\ => looks like \\ before expansion => \ when expanded b/c we want \. in the literal expanded text
-abbr("shift_only","""
+abbr("shift_only", """
 for i in $(@lines fd '\\\\.(mkv|mov)$'):
     video_editing_just_shift_to_mp4_one_video(i, 133)
 """)
@@ -74,7 +74,7 @@ def video_editing_just_shift_to_mp4_one_video(video_file, its_offset_ms):
     if os.path.isfile(output_file):
         print(f"Skipping...file already exists: {output_file}")
     else:
-        ffmpeg -i @(video_file) -itsoffset @(its_offset) -i @(video_file) -map 0:v -map 1:a -c copy -avoid_negative_ts make_zero @(output_file)
+        ffmpeg -i @(video_file) -itsoffset @(its_offset) -i @(video_file) -map 0: v -map 1: a -c copy -avoid_negative_ts make_zero @(output_file)
 
 
 # * Apple decided to rename SPUSBDataType => SPUSBHostDataType w/ no failure if you use the old value... instead it just behaves as if there are no USB devices (empty STDOUT!)
@@ -149,7 +149,7 @@ for device in AVCaptureDevice.devices(for: .video) {
 # zj for jellij "namespace"
 abbr("zj", "zellij")
 abbr("zjd", "zellij delete-all-sessions --yes")
-abbr("zjdf", "zellij delete-all-sessions --yes --force") # kill sessions before deleting them
+abbr("zjdf", "zellij delete-all-sessions --yes --force")  # kill sessions before deleting them
 abbr("zjls", "zellij list-sessions")
 
 # certificates
