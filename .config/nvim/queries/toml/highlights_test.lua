@@ -17,7 +17,7 @@ local function captures(source)
 end
 
 describe("TOML highlight queries", function()
-    it("captures a bare section header", function()
+    it("captures a bare_key section header", function()
         assert.same({
             { capture = "section_header_unified", text = "project" },
         }, captures([[
@@ -26,13 +26,23 @@ name = "example"
 ]]))
     end)
 
-    it("captures the entire dotted section header", function()
+    it("captures entire dotted_key(s) section header", function()
         assert.same({
             { capture = "section_header_unified", text = "tool.setuptools.packages.find" },
         }, captures([[
 [tool.setuptools.packages.find]
 include = ["wes*"]
 namespaces.enabled = true
+]]))
+    end)
+
+    it("captures quoted_key section headers", function()
+        assert.same({
+            { capture = "section_header_unified", text = '"project"' },
+        }, captures([[
+["project"]
+name = "foo"
+version = "0.0.0"
 ]]))
     end)
 end)
