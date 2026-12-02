@@ -341,3 +341,10 @@ reminder_abbr("replace_smart_quotes", f"""
 abbr("cs", "color_shifter")
 abbr("cc", "colorcode")
 abbr("h", "highlight")
+
+# * nvim
+def test_nvim_headless(test_lua_file):
+    if not Path(test_lua_file).expanduser().resolve().exists():
+        print(f"File not found: {test_lua_file}")
+        return 1
+    nvim --headless -c f"PlenaryBustedFile {test_lua_file}" -c "qa!"
