@@ -78,7 +78,7 @@ local overrides = {
         escape = { "punctuation.special", "function.macro" },
     },
     toml = {
-        type = { "section_header" }
+        section_header = { "section_header" }
     }
 }
 

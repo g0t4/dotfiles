@@ -13,6 +13,7 @@ themes:
     # function_call: '#7181f4'
     function_call: '#97a3f7'
     type: '#d9bd83'
+    section_header: '#d9bd83'
     string: '#acd095'
     number: '#dfa477'
     builtin: '#8ecbbb'
@@ -36,6 +37,7 @@ themes:
     # * type (currently) used for markdown **emphasis**, python class names
     # type: '#e07b98' # d65278 + 10% lightness (use color_shifter to adjust S/L)
     type: '#ff8faf' # d65278  S100 L78
+    section_header: '#ff8faf' # d65278  S100 L78
     #
     string: '#acd095'
     number: '#dfa477'
