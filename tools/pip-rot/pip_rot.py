@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QDir, QItemSelectionModel, QProcess, Qt, QTimer, Signal
+from PySide6.QtCore import QDir, QItemSelectionModel, QMimeData, QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QFileSystemModel, QHeaderView, QInputDialog, QLineEdit, QMainWindow,
@@ -21,7 +21,7 @@ from preview import PreviewController
 from directory_picker import DirectoryHistory, DirectoryPicker
 from path_picker import PathPicker, PROVIDERS
 from restart import RestartController, restore
-from file_tree import FileTree
+from file_tree import FileTree, dropped_paths
 from transfers import CrossVolumeMove, Transfers, name_parts
 from status_line import StatusLine
 from diagnostics import log_refresh
@@ -313,6 +313,14 @@ class Browser(QMainWindow):
         toolbar.addAction(self.forward_action)
         toolbar.addWidget(self.location)
         file_menu = self.menuBar().addMenu("File")
+        edit_menu = self.menuBar().addMenu("Edit")
+        self.copy_files_action = self.action(edit_menu, "Copy Files", "Ctrl+C", self.copy_files)
+        self.paste_files_action = self.action(edit_menu, "Paste Files", "Ctrl+V", self.paste_files)
+        self.move_files_action = self.action(edit_menu, "Move Files Here", "Ctrl+Alt+V",
+                                             lambda: self.paste_files(move=True))
+        self.clipboard_actions = (self.copy_files_action, self.paste_files_action, self.move_files_action)
+        for action in self.clipboard_actions:
+            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         view_menu = self.menuBar().addMenu("View")
         self.action(view_menu, "Refresh", "F5", self.refresh_current)
         self.preview_action = self.action(view_menu, "Quick Look", "Space", self.preview_selected)
@@ -404,6 +412,8 @@ class Browser(QMainWindow):
         tab.tree.addAction(self.notes_action)
         tab.tree.addAction(self.trash_action)
         tab.tree.addAction(self.preview_action)
+        for action in self.clipboard_actions:
+            tab.tree.addAction(action)
         tab.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tab.tree.customContextMenuRequested.connect(lambda point: self.context_menu(tab, point))
         self.apply_hidden(tab)
@@ -539,6 +549,27 @@ class Browser(QMainWindow):
         editor = QApplication.focusWidget()
         if isinstance(editor, QLineEdit):
             editor.setSelection(0, len(name_parts(target)[0].encode("utf-16-le")) // 2)
+
+    def copy_files(self):
+        tab = self.current()
+        paths = [Path(tab.model.filePath(row)) for row in tab.tree.selectionModel().selectedRows(0)]
+        if not paths:
+            self.statusBar().showMessage("Select files or folders to copy", 4000, warning=True)
+            return
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])
+        QApplication.clipboard().setMimeData(mime)
+        self.statusBar().showMessage(f"Copied {len(paths)} item(s) · ⌘V copy · ⌥⌘V move", 5000)
+
+    def paste_files(self, move=False):
+        paths = dropped_paths(QApplication.clipboard().mimeData())
+        if not paths:
+            self.statusBar().showMessage("Clipboard has no local files", 4000, warning=True)
+            return
+        if self.transfers.busy:
+            self.statusBar().showMessage("Let the current transfer finish first", 4000, warning=True)
+            return
+        self.transfer_files(paths, self.action_directory(), copy=not move)
 
     def transfer_files(self, paths, destination, copy):
         log_refresh('transfer-submit', destination, {'sources': list(map(str, paths)), 'copy': copy})

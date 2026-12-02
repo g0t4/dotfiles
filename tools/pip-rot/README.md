@@ -681,3 +681,26 @@ For terminal diagnostics, use:
 Cmd+Down / Cmd+O opens all selected files together through their default apps (for example, a selection of MP4s in VLC). Double-clicking a selected file also opens the selected files together. Right-clicking within a selection preserves it. A single selected directory navigates in the current tab; multiple selected directories open in separate tabs.
 
 Regression checks: `QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/open_selection_test.py`.
+
+### Clipboard file transfers
+
+With the tree focused, **Cmd+C** copies all selected items as native file URLs,
+**Cmd+V** copies them into the selected directory (or the selected file's parent),
+and **Option+Cmd+V** moves them there. With nothing selected, paste targets the tab's
+root. No Cmd+X step is needed. These shortcuts leave text editing in rename fields,
+notes, and the address bar alone. Native file URLs also allow clipboard exchange
+with Finder; arbitrary text paths and remote URLs are not treated as files.
+
+Transfers use the same background engine as drag and drop: no overwrite/merge,
+whole-batch collision preflight, and cross-volume moves show the existing Finder
+handoff warning. The clipboard remains unchanged; after moving, copy the items again
+before another transfer because their old paths no longer exist.
+
+Regression checks (real temporary-file transfers and simulated Qt key presses):
+`QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/clipboard_test.py`.
+
+The `pip-rot` shell command now detaches by default and returns your prompt immediately.
+Use `pip-rot --foreground ...` to keep it attached for debugging. Startup output goes
+to `~/.local/share/devtools/pip-rot-launch.log`. Launch wrapper checks:
+`python3 tools/pip-rot/launch_test.py`. Each invocation still requests a separate
+process; this change does not introduce a singleton service.
