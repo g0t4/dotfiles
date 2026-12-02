@@ -344,7 +344,27 @@ abbr("h", "highlight")
 
 # * nvim
 def test_nvim_headless(test_lua_file):
-    if not Path(test_lua_file).expanduser().resolve().exists():
+    test_path = Path(test_lua_file).expanduser().resolve()
+    if not test_path.exists():
         print(f"File not found: {test_lua_file}")
         return 1
-    nvim --headless -c f"PlenaryBustedFile {test_lua_file}" -c "qa!"
+    nvim --headless -c f"PlenaryBustedFile {test_path}" -c "qa!"
+
+def test_nvim_headless_watch(test_lua_file):
+    test_path = Path(test_lua_file).expanduser().resolve()
+    if not test_path.exists():
+        print(f"File not found: {test_lua_file}")
+        return 1
+
+    def run_tests_once():
+        return test_nvim_headless(str(test_path))
+
+    run_tests_once()
+    last_modified_at = test_path.stat().st_mtime
+    while True:
+        current_modified_at = test_path.stat().st_mtime
+        if current_modified_at != last_modified_at:
+            run_tests_once()
+            last_modified_at = current_modified_at
+        sleep 0.5
+
