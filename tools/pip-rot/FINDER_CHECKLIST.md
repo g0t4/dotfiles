@@ -113,6 +113,73 @@ when checking items off; failures stay unchecked.
 - [ ] System-wide default folder handler. Previous macOS registration attempt failed;
   launcher integration is the current supported route. Do not change defaults here.
 
+## Menu audit follow-ups
+
+See [the live Finder menu inventory](FINDER_MENU_AUDIT.md) for coverage and
+selection-dependent differences. These are backlog items, not verified Pip Rot
+features or an instruction to implement everything at once.
+
+### Keyboard file workflows first
+
+- [ ] Enable/disable and label actions based on selection, clipboard, and focused
+  editor. Add Copy Files, Paste Files, and Move Files Here to the right-click menu
+  where appropriate; currently they live in Edit and keyboard shortcuts.
+- [ ] Deselect All (Finder's Option+Cmd+A) and explicit Select All menu action;
+  verify native keyboard range selection too.
+- [ ] Offer Finder's Option+Cmd+C pathname shortcut alongside our Cmd+Shift+C.
+  Define no-selection/current-directory behavior and keep file URLs distinct from text.
+- [ ] Show Clipboard / clipboard inspector: display whether it contains file URLs,
+  text, or something else, and which items would paste. Related to the Clippy
+  discussion; a separate clipboard manager integration has not been identified.
+- [ ] Open With for the entire selection, especially MP4s → VLC, without changing
+  defaults. Keep Always Open With as a separate, explicit settings action if added.
+- [ ] Get Info (Cmd+I), selection-following Inspector, and multi-item summary info:
+  choose native handoff or an in-app implementation; include sizes and permissions.
+- [ ] Multi-item Cmd+D duplicate with safe per-item naming; retain our ~number style.
+- [ ] Batch Rename with preview and collision rejection; existing inline rename stays.
+- [ ] Add native menu equivalents for new window and Close All; keep our preferred
+  F8/F9 and tab shortcuts. Test menu state with one versus several tabs/windows.
+
+### Useful next candidates
+
+- [ ] Compress selected items, with a useful archive name and visible result;
+  inspect archive extraction and package contents as related workflows.
+- [ ] Make Alias / Show Original; distinguish Finder aliases from Unix symlinks.
+- [ ] Quick Look multiple selections and slideshow navigation; selecting another
+  file while previewing should have a documented outcome.
+- [ ] Find by Name / full search scope: define how existing fuzzy pickers cover
+  this and what remains (content search, saved queries/Smart Folders).
+- [ ] Favorite destinations / Add to Sidebar equivalent, common-folder shortcuts,
+  recent directories, and enclosing folder in another window/tab.
+- [ ] View Options: column visibility/order/width persistence, sort direction,
+  Date Created / Date Added / last-opened metadata, folders grouping, and recursion
+  boundaries. Inventory existing Qt abilities before adding a settings surface.
+- [ ] Path breadcrumbs and status summary (selected count/size/free space);
+  independently toggleable sidebar, preview, toolbar, and status bar if useful.
+- [ ] Window menu: list and activate Pip Rot windows across processes, Bring All
+  to Front, tab overview, detach tab, merge windows, and progress window.
+- [ ] Expose relevant Services / Quick Actions, or documented equivalents through
+  our action picker. Existing terminal actions cover part of this already.
+- [ ] About/help/keymap discoverability and settings entry points; keep shortcuts
+  shown on the actual menu controls.
+
+### Lower priority / explicit product decisions
+
+- [ ] Tags/color labels and Customize Folder; evaluate against `.rotten.md` rather
+  than assuming Finder metadata must become our storage format.
+- [ ] Share, managed cloud sharing, Copy as Link, AirDrop, Connect to Server,
+  volumes/Eject, and offline/download state: assess on real use cases.
+- [ ] Duplicate Exactly / Paste Exactly: investigate Finder semantics before
+  deciding whether metadata/permissions behavior needs a separate action.
+- [ ] Print and Add to Dock: native handoff may be enough; no current commitment.
+- [ ] Icon/grid/gallery/column views, desktop icon cleanup, and OS window tiling:
+  assess need; our tree and macOS window controls may already suffice.
+- [ ] Empty Trash / Delete Immediately: inventoried, intentionally excluded from
+  current implementation work; recoverable Trash remains our default.
+- [ ] Undo/Redo stays deferred in TODO; keep Put Back available through Finder.
+- [ ] Writing Tools, AutoFill, Dictation, Emoji: assess native text-editor support
+  separately from file actions; no custom implementation planned.
+
 ## Deliberate differences
 
 - No folder merges or silent replacement. A future merge workflow needs a diff preview.
@@ -146,6 +213,8 @@ python3 tools/pip-rot/launch_test.py
 assertion for pasting beside a selected file. Ruff and `git diff --check` passed.
 Native Finder clipboard exchange and the intermittent launch/window reports remain
 unchecked; these runs did not exercise the live macOS UI.
+
+Live Finder menu audit: [coverage and observations](FINDER_MENU_AUDIT.md).
 
 ## Finder references
 
