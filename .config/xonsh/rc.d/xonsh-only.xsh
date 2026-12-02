@@ -357,7 +357,14 @@ def test_nvim_headless_watch(test_lua_file):
         return 1
 
     def run_tests_once():
-        return test_nvim_headless(str(test_path))
+        try:
+            tests_exit_code = test_nvim_headless(str(test_path))
+        except Exception as error:
+            print(f"Tests failed: {error}")
+            return 1
+        if tests_exit_code != 0:
+            print(f"Tests failed with exit code: {tests_exit_code}")
+        return tests_exit_code
 
     run_tests_once()
     last_modified_at = test_path.stat().st_mtime
