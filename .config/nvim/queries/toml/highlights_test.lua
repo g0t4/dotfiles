@@ -7,10 +7,11 @@ local query = ts.query.parse("toml", table.concat(vim.fn.readfile(directory .. "
 local function captures(source)
     local tree = ts.get_string_parser(source, "toml"):parse()[1]
     local matches = {}
-    for id, node in query:iter_captures(tree:root(), source) do
+    for id, node, metadata in query:iter_captures(tree:root(), source) do
         matches[#matches + 1] = {
             capture = query.captures[id],
             text = ts.get_node_text(node, source),
+            priority = tonumber((metadata[id] or {}).priority),
         }
     end
     return matches
@@ -19,7 +20,7 @@ end
 describe("TOML highlight queries", function()
     it("captures a bare_key section header", function()
         assert.same({
-            { capture = "section_header", text = "project" },
+            { capture = "section_header", text = "project", priority = 105 },
         }, captures([[
 [project]
 name = "example"
@@ -28,7 +29,7 @@ name = "example"
 
     it("captures entire dotted_key(s) section header", function()
         assert.same({
-            { capture = "section_header", text = "tool.setuptools.packages.find" },
+            { capture = "section_header", text = "tool.setuptools.packages.find", priority = 105 },
         }, captures([[
 [tool.setuptools.packages.find]
 include = ["wes*"]
@@ -38,7 +39,7 @@ namespaces.enabled = true
 
     it("captures quoted_key section headers", function()
         assert.same({
-            { capture = "section_header", text = '"project"' },
+            { capture = "section_header", text = '"project"', priority = 105 },
         }, captures([[
 ["project"]
 name = "foo"
