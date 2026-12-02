@@ -16,7 +16,7 @@ end
 set target "$HOME/repos/github/g0t4/dotfiles/iterm2/scripts/AutoLaunch/wes/iterm2env"
 if test -d $target
     echo "## TARGET EXISTS, removing $target"
-    if not trash $target
+    if not /opt/homebrew/bin/trash -F $target
         echo "FAILED TO trash target, manually remove it first"
         return 1
     end

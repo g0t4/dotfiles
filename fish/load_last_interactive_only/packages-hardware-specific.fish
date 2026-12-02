@@ -576,23 +576,14 @@ end
 # *** trash helpers
 
 function trash
-    if not command -q trash
-        echo "trash not installed...  install or find workaround for your OS"
-        return 1
-    end
-
     if $IS_MACOS
-        # -F => use finder to ensure `Put Back` works
-        #   otherwise item is in trash but have to manually restore location
-        for file in $argv
-            if test -e $file
-                command trash -F $file
-            end
+        if not test -x /opt/homebrew/bin/trash
+            echo "Homebrew trash missing: brew install trash" >&2
+            return 1
         end
-    else if command -q trash
-        command trash $argv
+        command /opt/homebrew/bin/trash -F $argv
     else
-        echo "TODO not implemented yet for your OS"
+        command trash $argv
     end
 end
 

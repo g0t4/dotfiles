@@ -337,7 +337,7 @@ return {
                 --
                 -- good for testing
                 -- local tmpfile = "/tmp/test" .. current_buf -- semi-unique, per buffer name :)
-                -- vim.fn.system('trash "' .. tmpfile .. '"') -- test only, nuke file first
+                -- vim.fn.system('/opt/homebrew/bin/trash -F "' .. tmpfile .. '"') -- test only, nuke file first
 
                 -- ** "one shot" autocmd fires when command finishes
                 local autocmd_id

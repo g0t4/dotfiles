@@ -105,7 +105,7 @@ end
 
 ### COMPLETIONS path:
 # TODO find a way to block bundled completions when they suck, like this one for curl:
-#   trash /opt/homebrew/Cellar/fish/4.0.2/share/fish/completions/curl.fish
+#   /opt/homebrew/bin/trash -F /opt/homebrew/Cellar/fish/4.0.2/share/fish/completions/curl.fish
 #   it is missing dozens of flags and yet...
 #    for example: --fail-with-body
 #   and yet the one from fuc works great (at least with missing options like --fail-with-body):

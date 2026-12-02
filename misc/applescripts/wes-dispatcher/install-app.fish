@@ -2,7 +2,7 @@
 
 
 if test -d ~/Applications/wes-dispatcher.app
-    trash ~/Applications/wes-dispatcher.app
+    /opt/homebrew/bin/trash -F ~/Applications/wes-dispatcher.app; or exit 1
 end
 
 osacompile -o ~/Applications/wes-dispatcher.app  wes-dispatcher.applescript

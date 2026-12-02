@@ -71,7 +71,7 @@ if command -q zellij
 end
 
 # *** bat (entire config dir now for config+syntaxes, can go back to one-off if this is problematic)
-# FYI if not match then `trash $HOME/.config/bat`
+# FYI if not match then `/opt/homebrew/bin/trash -F $HOME/.config/bat`
 ln -f -s $dotfiles_dir/.config/bat $HOME/.config/. # DIR SYMLINK
 # bat cache --build # TODO
 
@@ -146,7 +146,11 @@ ln -f -s $dotfiles_dir/nix/nix.conf $HOME/.config/nix/nix.conf
 
 # * xonsh
 if test -d $HOME/.config/xonsh
-    trash $HOME/.config/xonsh
+    if string match --quiet Darwin (uname -s)
+        /opt/homebrew/bin/trash -F $HOME/.config/xonsh; or exit 1
+    else
+        trash $HOME/.config/xonsh; or exit 1
+    end
 end
 
 ln -f -s $dotfiles_dir/.config/xonsh $HOME/.config/. # DIR SYMLINK
