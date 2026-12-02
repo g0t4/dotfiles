@@ -349,6 +349,7 @@ def test_nvim_headless(test_lua_file):
         print(f"File not found: {test_lua_file}")
         return 1
     nvim --headless -c f"PlenaryBustedFile {test_path}" -c "qa!"
+    return 0
 
 def test_nvim_headless_watch(test_lua_file):
     test_path = Path(test_lua_file).expanduser().resolve()
