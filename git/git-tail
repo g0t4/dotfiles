@@ -326,12 +326,6 @@ def revisions(git, *specs, options=()):
     ).splitlines()
 
 
-def commit_subject(git, commit):
-    return subprocess.check_output(
-        [*git, "show", "-s", "--format=%s", commit, "--"], text=True, errors="replace",
-    ).rstrip("\n")
-
-
 def is_ancestor(git, older, newer):
     return subprocess.run(
         [*git, "merge-base", "--is-ancestor", older, newer],
@@ -343,17 +337,6 @@ def outgoing(git, tip, tracking):
     if is_ancestor(git, tracking, tip):
         return revisions(git, tip, f"^{tracking}")
     return revisions(git, f"{tracking}...{tip}", options=("--right-only", "--cherry-pick"))
-
-
-def restore_selection(git, commits, old_commit, old_index):
-    if old_commit in commits:
-        return commits.index(old_commit)
-    fallback = min(max(0, old_index), len(commits) - 1)
-    if not old_commit or not commits:
-        return fallback
-    subject = commit_subject(git, old_commit)
-    nearest = sorted(range(len(commits)), key=lambda index: abs(index - old_index))
-    return next((index for index in nearest if commit_subject(git, commits[index]) == subject), fallback)
 
 
 def push_oldest(git, ref, commit, terminal, settings):
@@ -734,18 +717,18 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 specs = [current, f"^{previous}"] if previous else [current]
                 commits = retained + [commit for commit in revisions(git, *specs) if commit not in dismissed]
             if commits != old_commits:
-                if current != previous and not rewritten and any(commit not in old_commits for commit in commits):
+                if rewritten or (current != previous and any(commit not in old_commits for commit in commits)):
                     selected = len(commits) - 1
                     offset = 0
                 elif on_worktree:
                     selected = len(commits)
+                elif old_commit in commits:
+                    selected = commits.index(old_commit)
                 else:
-                    selected = restore_selection(git, commits, old_commit, selected)
-                    if old_commit and (selected < 0 or old_commit != commits[selected]):
-                        if selected < 0 or commit_subject(git, old_commit) != commit_subject(git, commits[selected]):
-                            offset = 0
-                    if selected < 0 and dirty:
-                        selected = len(commits)
+                    selected = min(max(0, selected), len(commits) - 1)
+                    offset = 0
+                if selected < 0 and dirty:
+                    selected = len(commits)
                 redraw()
             previous = current
             push_tip = tracking
