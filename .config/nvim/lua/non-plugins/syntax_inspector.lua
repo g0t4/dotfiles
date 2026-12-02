@@ -272,11 +272,7 @@ function M.setup()
         desc = "Inspect the syntax tree and its highlight captures",
     })
     api.nvim_create_user_command("Inspect", function(cmd)
-        if cmd.bang then
-            vim.print(vim.inspect_pos())
-        else
-            open(cmd)
-        end
+        vim.print(vim.inspect_pos())
     end, { bang = true, desc = "Inspect the syntax tree and its highlight captures" })
 end
 
