@@ -1,9 +1,10 @@
-"""Isolated previews: mpv for videos, Quick Look for other files."""
+"""Native image previews, isolated mpv video playback, and Quick Look for other files."""
 from pathlib import Path
 import os
 import shutil
 
 from media import VIDEO_SUFFIXES
+from image_preview import IMAGE_SUFFIXES, ImagePreview
 from diagnostics import log_refresh
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
@@ -32,6 +33,7 @@ class PreviewController(QObject):
         self.pending = None
         self.stopping = False
         self.following = False
+        self.image_window = None
 
     def follow(self, paths):
         paths = tuple(paths)
@@ -46,7 +48,12 @@ class PreviewController(QObject):
         paths = tuple(paths)
         if not paths:
             return
-        if self.process:
+        if self.image_window is not None:
+            if paths == self.paths:
+                self.close()
+                return
+            self.start(paths)
+        elif self.process:
             target = self.pending if self.stopping else self.paths
             self.pending = paths if paths != target else None
             self.following = self.pending is not None
@@ -56,7 +63,27 @@ class PreviewController(QObject):
         else:
             self.start(paths)
 
+    def image_closed(self):
+        window, self.image_window = self.image_window, None
+        if window is not None:
+            window.deleteLater()
+        self.following = False
+
     def start(self, paths):
+        if paths and all(Path(path).suffix.lower() in IMAGE_SUFFIXES and not Path(path).is_dir() for path in paths):
+            if self.image_window is None:
+                self.image_window = ImagePreview(self.parent())
+                self.image_window.closed.connect(self.image_closed)
+            try:
+                self.image_window.load(Path(paths[0]))
+            except ValueError as error:
+                self.close()
+                self.error.emit(str(error))
+                return
+            self.paths = paths
+            self.following = True
+            return
+        self.close_image()
         try:
             command = preview_command(paths)
         except OSError as error:
@@ -100,7 +127,14 @@ class PreviewController(QObject):
         self._stop_timer = timer
         process.start(command[0], command[1:])
 
+    def close_image(self):
+        if self.image_window is not None:
+            window, self.image_window = self.image_window, None
+            window.close()
+            window.deleteLater()
+
     def close(self):
+        self.close_image()
         self.following = False
         self.pending = None
         if self.process:

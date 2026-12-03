@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 from pip_rot import Browser
@@ -83,6 +84,55 @@ with tempfile.TemporaryDirectory() as directory:
         assert len(log.read_text().splitlines()) == 3
         window.close()
         assert window.preview.process is None
+    image_root = root / 'images'
+    image_root.mkdir()
+    for name, color in [('a red.png', Qt.GlobalColor.red), ('b blue.png', Qt.GlobalColor.blue)]:
+        image = QImage(80, 40, QImage.Format.Format_ARGB32)
+        image.fill(color)
+        assert image.save(str(image_root / name))
+    with patch('action_context.Path.home', return_value=root):
+        window = Browser([image_root])
+        window.show()
+        window.activateWindow()
+        tab = window.current()
+        until(lambda: tab.model.index(str(image_root / 'a red.png')).isValid())
+        tab.tree.setCurrentIndex(tab.model.index(str(image_root / 'a red.png')))
+        tab.tree.setFocus()
+        pump()
+        QTest.keyClick(tab.tree, Qt.Key.Key_Space)
+        popup = window.preview.image_window
+        assert popup is not None and popup.isVisible()
+        assert window.preview.process is None
+        assert popup.pixmap.width() == 80 and popup.pixmap.height() == 40
+        assert popup.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+        assert popup.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        assert tab.tree.hasFocus()
+        QTest.keyClick(tab.tree, Qt.Key.Key_Down)
+        until(lambda: 'b blue.png' in popup.windowTitle())
+        assert window.preview.image_window is popup, 'reuse native image window'
+        assert tab.tree.hasFocus()
+        popup.close()
+        assert not window.preview.following
+        QTest.keyClick(tab.tree, Qt.Key.Key_Space)
+        assert window.preview.image_window is not None
+        QTest.keyClick(tab.tree, Qt.Key.Key_Space)
+        assert window.preview.image_window is None and not window.preview.following
+        with patch('preview.preview_command', return_value=[sys.executable, str(helper), str(first)]):
+            window.preview.toggle([image_root / 'a red.png'])
+            window.preview.follow([first])
+            until(lambda: window.preview.process is not None and window.preview.image_window is None)
+            window.preview.follow([image_root / 'b blue.png'])
+            until(lambda: window.preview.process is None and window.preview.image_window is not None)
+            assert 'b blue.png' in window.preview.image_window.windowTitle()
+            window.preview.close()
+        bad = image_root / 'bad.png'
+        bad.write_text('not an image')
+        with patch('pip_rot.QMessageBox.warning') as warning:
+            window.preview.toggle([bad])
+            warning.assert_called_once()
+            assert window.preview.image_window is None
+            assert not window.preview.following
+        window.close()
     video = root / 'take $ café.MOV'
     video.touch()
     with patch('preview.shutil.which', return_value='/fake/mpv') as resolver:

@@ -172,7 +172,12 @@ different `/usr/bin/trash` that does not accept `-F`; it is not used here.
 Focus the tree and press **Space** (or choose View → Quick Look) to preview the
 selected file(s) or directory. Videos use **mpv** because Apple's `qlmanage` movie
 preview can abort with `Setting highlightedTimeRanges is not supported in your app`.
-Other formats use macOS `/usr/bin/qlmanage -p`. Press Space
+Common images (PNG, JPEG, BMP, GIF, WebP, TIFF, ICO) use Pip Rot’s own Qt popup,
+which does not accept keyboard focus. It reuses the same window when arrows change
+the selection. GIFs currently show a still frame; image selections show the first
+selected image. Images fit the window and respect orientation; decoding is capped
+at 2000 pixels on the longest edge. Other formats use macOS `/usr/bin/qlmanage -p`.
+Press Space
 again from the tree to close that preview. While it is open, arrow keys or a
 changed tree selection switch to that selection’s preview automatically (after a
 150 ms pause, so rapid navigation skips intermediate items). Video previews play at normal
@@ -180,7 +185,7 @@ quality, float above Pip Rot without requesting keyboard focus, and stay open at
 end-of-file. Trashing the previewed item (or a containing directory) closes its
 preview after Trash succeeds. If a selection mixes videos and other files, the
 video preview plays only the videos. Quick Look keeps its native window behavior
-for other formats. Space inside the location field
+for remaining formats (its focus behavior is still outside our control). Space inside the location field
 remains ordinary typing.
 
 Pip Rot owns only the helper it launches and closes it when its browser window
