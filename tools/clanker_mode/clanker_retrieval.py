@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
+from difflib import unified_diff
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Lock, Thread
@@ -32,6 +33,9 @@ class Snippet:
     start: int
     end: int
     text: str
+    kind: str | None = None
+    start_column: int | None = None
+    end_column: int | None = None
 
     @property
     def location(self):
@@ -180,7 +184,10 @@ def result_snippets(root, result):
             continue
         start = match["start_line_base0"] + 1
         end = match["end_line_base0"] + 1
-        snippets.append(Snippet(path.relative_to(root), start, end, match["text"]))
+        snippets.append(Snippet(
+            path.relative_to(root), start, end, match["text"],
+            match.get("type"), match.get("start_column_base0"), match.get("end_column_base0"),
+        ))
     return snippets
 
 
@@ -200,9 +207,53 @@ def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
     )
 
 
-def print_snippets(snippets, stdout):
+def compare_snippet(root, snippet):
+    try:
+        path = (root / snippet.path).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return "[Current file unavailable]"
+        with path.open(encoding="utf-8", errors="ignore") as source:
+            lines = source.readlines()[snippet.start - 1:snippet.end]
+    except OSError:
+        return "[Current file unavailable]"
+
+    if snippet.kind == "ts" and lines:
+        last = snippet.end - snippet.start
+        lines = [
+            line.encode()[
+                snippet.start_column if index == 0 else None:
+                snippet.end_column if index == last else None
+            ].decode(errors="replace")
+            for index, line in enumerate(lines)
+        ]
+
+    diff = list(unified_diff(
+        snippet.text.splitlines(), "".join(lines).splitlines(),
+        fromfile=f"index/{snippet.location}", tofile=f"working tree/{snippet.location}",
+        lineterm="",
+    ))
+    if not diff:
+        return ""
+    label = "[Indexed chunk differs from current file]"
+    if snippet.kind == "uncovered":
+        label += " (the index may omit syntax chunks from these lines)"
+    return "\n".join([label, *diff])
+
+
+def print_snippets(snippets, stdout, *, compare_root=None):
+    comparisons = [
+        compare_snippet(compare_root, snippet) if compare_root is not None else ""
+        for snippet in snippets
+    ]
     if not snippets or not stdout.isatty() or "NO_COLOR" in os.environ:
-        print(format_snippets(snippets), file=stdout)
+        if not any(comparisons):
+            print(format_snippets(snippets), file=stdout)
+            return
+        blocks = [
+            "\n".join(part for part in (format_snippets([snippet]), comparison) if part)
+            for snippet, comparison in zip(snippets, comparisons)
+        ]
+        print("\n\n".join(blocks), file=stdout)
         return
 
     from rich.console import Console
@@ -215,7 +266,7 @@ def print_snippets(snippets, stdout):
     console = Console(file=stdout, force_terminal=True)
     colors = load_palette()
     with NeovimSession() as session:
-        for index, snippet in enumerate(snippets):
+        for index, (snippet, comparison) in enumerate(zip(snippets, comparisons)):
             if index:
                 print(file=stdout)
             heading = Text.assemble(
@@ -228,6 +279,8 @@ def print_snippets(snippets, stdout):
             stdout.write(colored)
             if not colored.endswith("\n"):
                 stdout.write("\n")
+            if comparison:
+                console.print(Text(comparison, style="yellow"), soft_wrap=True)
 
 
 def make_semantic_grep_tool(root):
@@ -249,7 +302,9 @@ def semantic_grep_command(args, stdout=None, stderr=None):
     parser.add_argument("query", help="Search text")
     parser.add_argument("instruct", nargs="?", default=DEFAULT_INSTRUCTION, help="Optional retrieval instruction")
     parser.add_argument("--domain", default="GLOBAL", help="Indexed domain name, such as py (default: GLOBAL)")
-    parser.add_argument("--json", action="store_true", help="Dump the language server result as JSON")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Dump the language server result as JSON")
+    output.add_argument("--diff", action="store_true", help="Compare indexed chunks with the current files")
     try:
         options = parser.parse_args(args)
     except SystemExit as error:
@@ -265,5 +320,5 @@ def semantic_grep_command(args, stdout=None, stderr=None):
     except RetrievalError as error:
         print(f"semantic_grep: {error}", file=stderr or sys.stderr)
         return 1
-    print_snippets(snippets, stdout or sys.stdout)
+    print_snippets(snippets, stdout or sys.stdout, compare_root=root if options.diff else None)
     return 0

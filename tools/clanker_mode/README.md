@@ -46,7 +46,9 @@ The command defaults to `GLOBAL` and shares the same lazy server. Terminal
 output shows the full saved chunks from the index and uses the `highlight`
 palette with language detection per file. Pipes and redirects receive plain
 text. Use `semantic_grep --json 'query'` to dump the language server's result
-object, including full match text and scores.
+object, including full match text and scores. Use `semantic_grep --diff 'query'`
+to show a unified diff below each changed chunk, from the indexed text to
+the current content at its recorded location. Missing files are marked.
 
 `c` expands to `clank!` on Space or Enter. Use this Xonsh subprocess macro
 for prose. Everything after the bang reaches Clanker as a single argument,

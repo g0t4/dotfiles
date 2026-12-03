@@ -206,3 +206,38 @@ def test_cli_prints_full_saved_chunk_while_model_keeps_excerpt_limit(monkeypatch
     assert rag.semantic_grep_command(["query"], stdout=output) == 0
     assert output.getvalue() == f"source.py:1-1\n{source}\n"
     assert rag.retrieve(Path.cwd(), "query") == f"source.py:1-1\n{source[:2000]}\n[truncated]"
+
+
+def test_diff_compares_recorded_lines_and_tree_sitter_byte_columns(tmp_path, monkeypatch):
+    from io import StringIO
+
+    monkeypatch.setattr(rag, "indexed_repo", lambda: tmp_path)
+    (tmp_path / "source.py").write_text("header\né; new; tail\nfooter\n", encoding="utf-8")
+    matches = [
+        {"file": "source.py", "start_line_base0": 0, "end_line_base0": 0, "text": "header\n"},
+        {
+            "file": "source.py", "start_line_base0": 1, "end_line_base0": 1, "text": "old",
+            "type": "ts", "start_column_base0": 4, "end_column_base0": 7,
+        },
+        {
+            "file": "source.py", "start_line_base0": 1, "end_line_base0": 1, "text": "new",
+            "type": "ts", "start_column_base0": 4, "end_column_base0": 7,
+        },
+        {"file": "missing.py", "start_line_base0": 0, "end_line_base0": 0, "text": "saved"},
+    ]
+    monkeypatch.setattr(rag, "query_language_server", lambda *args, **kwargs: {"matches": matches})
+
+    output = StringIO()
+    assert rag.semantic_grep_command(["--diff", "query"], stdout=output) == 0
+    rendered = output.getvalue()
+    assert rendered.count("[Indexed chunk differs from current file]") == 1
+    assert "source.py:2-2\nold\n[Indexed chunk differs from current file]\n" in rendered
+    assert "--- index/source.py:2-2\n+++ working tree/source.py:2-2\n" in rendered
+    assert "-old\n+new\n" in rendered
+    assert "tail" not in rendered
+    assert "missing.py:1-1\nsaved\n[Current file unavailable]" in rendered
+
+    output = StringIO()
+    assert rag.semantic_grep_command(["query"], stdout=output) == 0
+    assert "[Indexed chunk differs" not in output.getvalue()
+    assert "missing.py:1-1\nsaved" in output.getvalue()
