@@ -245,13 +245,14 @@ abbr gassumels 'git ls-files -v | rg_grep ^h'
 abbr gd "git diff #_FYI_gdic" # show unstaged (worktree) changes
 abbr gdic "git-icdiff HEAD" # show unstaged (worktree) changes
 abbr gdu "git -c delta.side-by-side=false diff " # u == ~unified diff (not side by side) - can copy easier
-abbr --regex 'gd[u]*\d+' --function gdX _gdX
+abbr --regex 'g[dt][u]*\d+' --function gdX _gdX
 abbr --regex 'gdic\d+' --function gdX _gdicX
 function gdX
     # cumulative diff (see my gdlc for just one commit)
-    set num (string replace --regex 'gd(ic)?[su]*' '' $argv)
+    set num (string replace --regex 'g[dt](ic)?[tsu]*' '' $argv)
+    set range "HEAD~$num..HEAD"
     if string match --quiet --regex 'gdic' $argv # gdic == git diff w/ icdiff
-        echo "git-icdiff HEAD~$num..HEAD"
+        echo "git-icdiff $range"
         return
     end
 
@@ -262,8 +263,13 @@ function gdX
         # u == unified (not side by side) diff
         echo -n " -c delta.side-by-side=false"
     end
+    if string match --quiet --regex t $argv
+        echo -n " tail"
+    else
+        echo -n " diff"
+    end
     # unlike gdlc, we don't do this across one commit, but across N
-    echo " diff HEAD~$num..HEAD"
+    echo " $range"
 end
 
 abbr gd_summary "git diff --summary" # --summary shows % similarity but squelches diff
