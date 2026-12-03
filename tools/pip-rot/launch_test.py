@@ -31,4 +31,24 @@ time.sleep(1)
                             capture_output=True, timeout=3)
     assert result.returncode == 0
     assert len((home / 'calls').read_text().splitlines()) == 2
-print('PASS: nonblocking single launch, literal arguments, foreground escape hatch')
+    cases = [
+        (['.'], ['--', '.']),
+        (['/tmp/directory with spaces'], ['--', '/tmp/directory with spaces']),
+        (['--reveal', '.'], ['--reveal', '--', '.']),
+        (['--', '-leading-dash'], ['--', '-leading-dash']),
+        ([], ['--']),
+    ]
+    expected = [arguments, arguments]
+    for supplied, forwarded in cases:
+        result = subprocess.run([str(launcher), *supplied], env=env, capture_output=True, timeout=0.8)
+        assert result.returncode == 0
+        expected.append(forwarded)
+        for _ in range(100):
+            rows = [json.loads(line) for line in (home / 'calls').read_text().splitlines()]
+            if len(rows) >= len(expected):
+                break
+            time.sleep(0.01)
+        assert rows == expected
+    time.sleep(1.1)
+    assert [json.loads(line) for line in (home / 'calls').read_text().splitlines()] == expected
+print('PASS: path separators, reveal, no-argument cwd, nonblocking single launch, literal arguments, foreground escape hatch')

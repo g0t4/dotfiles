@@ -9,6 +9,14 @@ case "${1:-}" in
     --foreground) FOREGROUND=true; shift ;;
     --help|-h) FOREGROUND=true ;;
 esac
+# AppKit otherwise also turns bare path arguments into file-open events.
+REVEAL=false
+if [ "${1:-}" = --reveal ]; then REVEAL=true; shift; fi
+case "${1:-}" in
+    --help|-h|--restore-session|--restore-session=*|--) ;;
+    *) set -- -- "$@" ;;
+esac
+if [ "$REVEAL" = true ]; then set -- --reveal "$@"; fi
 if [ -x "$APP_EXEC" ]; then
     set -- "$APP_EXEC" "$@"
 else

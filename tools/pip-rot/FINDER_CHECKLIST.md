@@ -54,9 +54,11 @@ when checking items off; failures stay unchecked.
 
 - [x] Shell launcher returns promptly, detaches stdio, passes literal arguments,
   and invokes its target once in a controlled test. `launch_test.py`.
-- [ ] Reproduce reported duplicate launch using the real installed bundle, from
-  Xonsh and Stream Deck. Count processes **and** windows before/after; record argv,
-  startup file-open events, and whether an existing app was running.
+- [x] Diagnose duplicate shell-launch windows: one PID opened CLI `.` and then
+  received the same cwd as a macOS file-open event. User verified `pip-rot -- .`
+  fixes it; wrapper now inserts the separator. `launch_test.py` covers forwarding.
+- [ ] Live: recheck plain `pip-rot .` with the updated wrapper and Stream Deck;
+  verify one window per launch. Hammerspoon already supplies the separator.
 - [ ] Retest Cmd+backtick / Cmd+Shift+backtick across multiple processes and multiple
   windows within one process. Implemented via Hammerspoon; intermittent failure
   reported. Previous success does not close the new report.

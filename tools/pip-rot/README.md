@@ -762,3 +762,19 @@ request successfully described a generated red/blue image.
 ```sh
 QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/image_description_test.py
 ```
+
+
+### Shell launch paths and macOS file-open events
+
+The wrapper inserts `--` before directory/file operands, including after
+`--reveal`. This prevents Cocoa from also delivering those operands as document-open
+events after Pip Rot has already opened its CLI window. Existing explicit `--`
+is preserved. No-argument shell launch opens cwd; Finder/Dock bundle activation
+continues to use its file-open-event startup path.
+
+Diagnosed on 2026-12-03: the same PID logged `app-cli-window` for `.` followed by
+`app-file-open` and `app-open-window` for the absolute cwd. The user confirmed
+`pip-rot -- .` opened one window; the Hammerspoon launcher already supplies `--`.
+`launch_test.py` now covers relative/absolute paths, reveal, explicit separators,
+and no-argument invocation. Startup routing events (`app-*`) remain available in
+`~/.local/share/devtools/pip-rot.log`.

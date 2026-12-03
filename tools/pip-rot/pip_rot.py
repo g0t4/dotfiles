@@ -1011,6 +1011,7 @@ def main():
     if getattr(sys, 'frozen', '') == 'macosx_app' and len(sys.argv) == 1:
         app.start_bundle()
         return app.exec()
+    log_refresh("app-cli-window", Path.cwd(), {"paths": args.paths, "argv": sys.argv})
     app.ready = True
     window = Browser(args.paths, args.reveal, record_history=True)
     if session:

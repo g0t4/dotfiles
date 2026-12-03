@@ -4,6 +4,8 @@ import sys
 from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtWidgets import QApplication
 
+from diagnostics import log_refresh
+
 
 def bundle_executable():
     path = Path.home() / 'Applications/Pip Rot.app/Contents/MacOS/Pip Rot'
@@ -24,6 +26,7 @@ class Application(QApplication):
         self.ready = False
         self.last_browser = None
         super().__init__(argv)
+        log_refresh("app-start", Path.cwd(), {"argv": sys.argv, "frozen": getattr(sys, "frozen", None)})
         self.focusWindowChanged.connect(self.remember_window)
 
     def remember_window(self, handle):
@@ -34,6 +37,10 @@ class Application(QApplication):
 
     def event(self, event):
         if event.type() == QEvent.Type.FileOpen:
+            log_refresh("app-file-open", Path.cwd(), {
+                "file": event.file(), "url": event.url().toString(),
+                "ready": self.ready, "windows": len(self.windows), "argv": sys.argv,
+            })
             path = Path(event.file())
             if self.ready:
                 self.open_paths([path])
@@ -45,6 +52,7 @@ class Application(QApplication):
     def open_paths(self, paths):
         from pip_rot import Browser
         from restart import RestartController
+        log_refresh("app-open-window", Path.cwd(), {"paths": list(map(str, paths)), "existing_windows": len(self.windows)})
         window = Browser(paths, record_history=True)
         window.restart_controller = RestartController(window)
         self.windows.append(window)
@@ -57,6 +65,7 @@ class Application(QApplication):
 
     def start_bundle(self):
         def start():
+            log_refresh("app-bundle-start", Path.cwd(), {"pending": list(map(str, self.pending)), "argv": sys.argv})
             self.ready = True
             paths, self.pending = self.pending, []
             self.open_paths(paths or [Path.home()])
