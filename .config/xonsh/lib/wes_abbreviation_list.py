@@ -135,7 +135,7 @@ def abbreviation_list_alias(
         table.add_column("Trigger", style="cyan", header_style="cyan", no_wrap=True)
         table.add_column("Expansion", style="white", header_style="white")
         table.add_column("Scope", style="dim", header_style="dim")
-        for item in listings:
+        for item in sorted(listings, key=lambda item: item.trigger):
             expansion = (
                 Syntax(item.expansion, item.language, theme=syntax_theme(), background_color="default")
                 if item.language else item.expansion
