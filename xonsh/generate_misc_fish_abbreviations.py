@@ -19,15 +19,7 @@ from wes_misc_abbreviations import register_misc_abbreviations  # noqa: E402
 
 TARGET = REPO_ROOT / "fish/generated/misc-abbreviations.fish"
 
-# Xonsh and Fish spell command substitution differently. Keep Fish's quoted
-# path substitutions so a repository path containing spaces stays one argument.
-FISH_REPLACEMENTS = {
-    "cdr": 'cd "$(_repo_root)"',
-    "orr": 'open "$(_repo_root)"',
-    "cr": 'code "$(_repo_root)"',
-    "cir": 'code-insiders "$(_repo_root)"',
-    "csr": 'cursor "$(_repo_root)"',
-}
+FISH_REPLACEMENTS = { }
 FISH_ONLY = {"pPATH"}
 
 
