@@ -266,7 +266,9 @@ function gdX
     if string match --quiet --regex t $argv
         echo -n " tail"
     else
-        echo -n " diff"
+        echo -n " tail" # temporarily force using `git tail` as I suspect I can fully switch to it
+        # and I can add features to make it more compelling like a hide commit option to remove a commit from the list after I am done reviewing it within the batch?
+        # echo -n " diff"
     end
     # unlike gdlc, we don't do this across one commit, but across N
     echo " $range"
