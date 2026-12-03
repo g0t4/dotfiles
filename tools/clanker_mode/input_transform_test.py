@@ -154,7 +154,12 @@ def test_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkey
         queries.append((root, query, instruct, domain))
         return "result.py:1-3\nRelevant code"
 
+    def retrieve_snippets(*args, **kwargs):
+        retrieve(*args, **kwargs)
+        return [rag.Snippet(Path("result.py"), 1, 3, "Relevant code")]
+
     monkeypatch.setattr(rag, "retrieve", retrieve)
+    monkeypatch.setattr(rag, "retrieve_snippets", retrieve_snippets)
     prompts = []
     monkeypatch.setattr(clanker_mode, "run_agent", lambda prompt, *args, **kwargs: prompts.append(prompt) or "done")
     candidates, _ = Completer().complete_line("clank! /ra")

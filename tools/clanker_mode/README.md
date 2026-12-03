@@ -42,7 +42,9 @@ Run `semantic_grep 'where are interrupted tool calls handled?'` in Xonsh to
 query the index directly. Type `sg` and press Space to expand the Xonsh
 abbreviation. A second quoted argument supplies a retrieval
 instruction, and `--domain py` narrows the search to that language domain.
-The command defaults to `GLOBAL` and shares the same lazy server.
+The command defaults to `GLOBAL` and shares the same lazy server. Terminal
+output uses the `highlight` palette and detects the language per file. Pipes
+and redirects receive plain text.
 
 `c` expands to `clank!` on Space or Enter. Use this Xonsh subprocess macro
 for prose. Everything after the bang reaches Clanker as a single argument,

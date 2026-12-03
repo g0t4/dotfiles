@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Lock, Thread
@@ -23,6 +24,18 @@ class RetrievalError(RuntimeError):
 def indexed_repo():
     root = repo_root()
     return root if root is not None and (root / ".rag").is_dir() else None
+
+
+@dataclass(frozen=True)
+class Snippet:
+    path: Path
+    start: int
+    end: int
+    text: str
+
+    @property
+    def location(self):
+        return f"{self.path}:{self.start}-{self.end}"
 
 
 class LanguageServer:
@@ -112,7 +125,7 @@ def _close_server():
         _server = None
 
 
-def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+def retrieve_snippets(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
     if root is None:
         raise RetrievalError("The current Git repo needs a .rag index")
     if not query.strip():
@@ -162,8 +175,41 @@ def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
         snippet = match["text"]
         if len(snippet) > 2000:
             snippet = snippet[:2000] + "\n[truncated]"
-        snippets.append(f"{path.relative_to(root)}:{start}-{end}\n{snippet}")
-    return "\n\n".join(snippets) or "No matches in this repo."
+        snippets.append(Snippet(path.relative_to(root), start, end, snippet))
+    return snippets
+
+
+def format_snippets(snippets):
+    return "\n\n".join(
+        f"{snippet.location}\n{snippet.text}" for snippet in snippets
+    ) or "No matches in this repo."
+
+
+def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+    return format_snippets(retrieve_snippets(root, query, instruct, domain=domain))
+
+
+def print_snippets(snippets, stdout):
+    if not snippets or not stdout.isatty() or "NO_COLOR" in os.environ:
+        print(format_snippets(snippets), file=stdout)
+        return
+
+    from wes.syntax import load_palette
+    from wes.syntax.highlighting import highlight_source
+    from wes.syntax.neovim_highlight import NeovimSession
+
+    colors = load_palette()
+    with NeovimSession() as session:
+        for index, snippet in enumerate(snippets):
+            if index:
+                print(file=stdout)
+            print(snippet.location, file=stdout)
+            colored = highlight_source(
+                snippet.text, filename=snippet.path, colors=colors, session=session
+            ).ansi()
+            stdout.write(colored)
+            if not colored.endswith("\n"):
+                stdout.write("\n")
 
 
 def make_semantic_grep_tool(root):
@@ -190,8 +236,9 @@ def semantic_grep_command(args, stdout=None, stderr=None):
     except SystemExit as error:
         return error.code
     try:
-        print(retrieve(indexed_repo(), options.query, options.instruct, domain=options.domain), file=stdout)
+        snippets = retrieve_snippets(indexed_repo(), options.query, options.instruct, domain=options.domain)
     except RetrievalError as error:
         print(f"semantic_grep: {error}", file=stderr or sys.stderr)
         return 1
+    print_snippets(snippets, stdout or sys.stdout)
     return 0

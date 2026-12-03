@@ -115,3 +115,42 @@ def test_indexed_turn_exposes_semantic_grep_to_model(shell, tmp_path, monkeypatc
 
     assert run_agent("Find the entry point", shell, model=Model(), trace_dir=tmp_path) == "Found dispatch."
     assert queries == [(tmp_path, "find dispatch", rag.DEFAULT_INSTRUCTION)]
+
+
+def test_terminal_highlights_each_snippet_by_filename(monkeypatch):
+    from io import StringIO
+    from pathlib import Path
+
+    from wes.syntax import highlighting
+
+    class Terminal(StringIO):
+        def isatty(self):
+            return True
+
+    calls = []
+
+    def highlight(source, *, filename, colors, session):
+        calls.append((source, filename, session))
+        return SimpleNamespace(ansi=lambda: f"\x1b[31m{source}\x1b[0m")
+
+    monkeypatch.setattr(highlighting, "highlight_source", highlight)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    snippets = [
+        rag.Snippet(Path("one.py"), 1, 1, "def one(): ..."),
+        rag.Snippet(Path("two.lua"), 3, 4, "local two = 2"),
+    ]
+    terminal = Terminal()
+    rag.print_snippets(snippets, terminal)
+    assert [path for _, path, _ in calls] == [Path("one.py"), Path("two.lua")]
+    assert calls[0][2] is calls[1][2]
+    assert terminal.getvalue() == (
+        "one.py:1-1\n\x1b[31mdef one(): ...\x1b[0m\n\n"
+        "two.lua:3-4\n\x1b[31mlocal two = 2\x1b[0m\n"
+    )
+
+    for output in (StringIO(), Terminal()):
+        if output.isatty():
+            monkeypatch.setenv("NO_COLOR", "")
+        rag.print_snippets(snippets, output)
+        assert output.getvalue() == rag.format_snippets(snippets) + "\n"
+    assert len(calls) == 2
