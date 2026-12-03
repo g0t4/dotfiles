@@ -37,6 +37,7 @@ vim.cmd([[
 --     so I can stop putting notes.md on the end of files
 vim.filetype.add({
     extension = {
+        -- jsonl = "json", -- TODO should I map jsonl to json?
         notes = "markdown",
         test = "test",
         gitconfig = "gitconfig",
