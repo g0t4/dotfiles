@@ -17,7 +17,7 @@ def preview_command(paths):
         if not executable:
             raise FileNotFoundError('Video preview needs mpv (brew install mpv). Quick Look’s video helper crashes on this macOS.')
         return [executable, '--no-config', '--force-window=yes', '--keep-open=yes',
-                '--focus-on=never', '--ontop', '--autofit=80%x80%',
+                '--focus-on=never', '--macos-app-activation-policy=accessory', '--ontop', '--autofit=80%x80%',
                 '--title=Pip Rot Preview', '--', *map(str, videos)]
     return ['/usr/bin/qlmanage', '-p', *map(str, paths)]
 
@@ -31,13 +31,25 @@ class PreviewController(QObject):
         self.paths = ()
         self.pending = None
         self.stopping = False
+        self.following = False
+
+    def follow(self, paths):
+        paths = tuple(paths)
+        if not self.following or not paths:
+            return
+        if self.stopping:
+            self.pending = paths
+        elif paths != self.paths:
+            self.toggle(paths)
 
     def toggle(self, paths):
         paths = tuple(paths)
         if not paths:
             return
         if self.process:
-            self.pending = paths if paths != self.paths else None
+            target = self.pending if self.stopping else self.paths
+            self.pending = paths if paths != target else None
+            self.following = self.pending is not None
             self.stopping = True
             self._stop_timer.start(500)
             self.process.terminate()
@@ -48,9 +60,11 @@ class PreviewController(QObject):
         try:
             command = preview_command(paths)
         except OSError as error:
+            self.following = False
             self.error.emit(str(error))
             return
         self.paths = paths
+        self.following = True
         self.stopping = False
         process = QProcess(self)
         self.process = process
@@ -73,6 +87,8 @@ class PreviewController(QObject):
             pending, self.pending = self.pending, None
             if pending:
                 self.start(pending)
+            else:
+                self.following = False
 
         def failed(error):
             if error == QProcess.ProcessError.FailedToStart:
@@ -85,6 +101,7 @@ class PreviewController(QObject):
         process.start(command[0], command[1:])
 
     def close(self):
+        self.following = False
         self.pending = None
         if self.process:
             process = self.process

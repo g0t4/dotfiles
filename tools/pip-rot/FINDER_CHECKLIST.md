@@ -85,6 +85,8 @@ when checking items off; failures stay unchecked.
 - [x] Avoid the qlmanage movie crash: route videos to mpv; preserve Space toggle
   and selection replacement; close matching previews after successful Trash.
   `preview_test.py`, `trash_test.py`; real generated-video decode passed headlessly.
+- [x] While preview is open, arrow-key selection switches its content; rapid
+  navigation settles before switching, and Space stops following. `preview_test.py`.
 - [ ] Live: verify mpv preview stays above Pip Rot without taking keyboard focus
   during repeated preview/Trash navigation.
 - [ ] Verify hidden-file toggle and sorting; persistence of column layout is separate.

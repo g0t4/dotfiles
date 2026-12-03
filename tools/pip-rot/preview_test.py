@@ -61,10 +61,26 @@ with tempfile.TemporaryDirectory() as directory:
         until(lambda: window.preview.process is None)
         window.preview_selected()
         until(lambda: len(log.read_text().splitlines()) == 2)
-        tab.tree.setCurrentIndex(tab.model.index(str(second)))
-        window.preview_selected()
+        assert tab.tree.hasFocus()
+        QTest.keyClick(tab.tree, Qt.Key.Key_Down)
         until(lambda: len(log.read_text().splitlines()) == 3)
         assert json.loads(log.read_text().splitlines()[-1]) == [str(second)]
+        assert tab.selected() == second
+        assert tab.tree.hasFocus()
+        QTest.keyClick(tab.tree, Qt.Key.Key_Up)
+        QTest.keyClick(tab.tree, Qt.Key.Key_Down)
+        pump()
+        pump()
+        assert len(log.read_text().splitlines()) == 3, 'rapid navigation should settle before replacing'
+
+        # Space closes following mode; subsequent arrows must not reopen a preview.
+        QTest.keyClick(tab.tree, Qt.Key.Key_Space)
+        until(lambda: window.preview.process is None)
+        assert not window.preview.following
+        QTest.keyClick(tab.tree, Qt.Key.Key_Up)
+        pump()
+        pump()
+        assert len(log.read_text().splitlines()) == 3
         window.close()
         assert window.preview.process is None
     video = root / 'take $ café.MOV'
@@ -74,6 +90,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert command[0] == '/fake/mpv'
         assert command[command.index('--') + 1:] == [str(video)]
         assert '--focus-on=never' in command and '--keep-open=yes' in command
+        assert '--macos-app-activation-policy=accessory' in command
         assert '.nix-profile/bin' in resolver.call_args.kwargs['path']
     fake_folder = root / 'directory.mp4'
     fake_folder.mkdir()

@@ -173,8 +173,9 @@ Focus the tree and press **Space** (or choose View → Quick Look) to preview th
 selected file(s) or directory. Videos use **mpv** because Apple's `qlmanage` movie
 preview can abort with `Setting highlightedTimeRanges is not supported in your app`.
 Other formats use macOS `/usr/bin/qlmanage -p`. Press Space
-again from the tree to close that preview. If the selection changed, Space
-replaces the old preview with the new selection. Video previews play at normal
+again from the tree to close that preview. While it is open, arrow keys or a
+changed tree selection switch to that selection’s preview automatically (after a
+150 ms pause, so rapid navigation skips intermediate items). Video previews play at normal
 quality, float above Pip Rot without requesting keyboard focus, and stay open at
 end-of-file. Trashing the previewed item (or a containing directory) closes its
 preview after Trash succeeds. If a selection mixes videos and other files, the
@@ -183,8 +184,9 @@ for other formats. Space inside the location field
 remains ordinary typing.
 
 Pip Rot owns only the helper it launches and closes it when its browser window
-closes. Selection changes alone do not update a running preview in this first
-version. `preview.py:preview_command` is the dispatch point for future
+closes. Selection changes follow only while preview is enabled; closing it with Space
+or the preview window stops following. Empty selections keep the existing preview
+until another item is selected. `preview.py:preview_command` is the dispatch point for future
 format-specific overrides. Install mpv with `brew install mpv` if missing; resolution
 checks PATH, `~/.nix-profile/bin`, and standard Homebrew locations. Missing mpv
 produces an actionable error instead of falling back to the crashing movie helper.

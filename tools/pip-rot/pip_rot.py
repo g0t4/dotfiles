@@ -292,6 +292,10 @@ class Browser(QMainWindow):
         self.gather_tab = None
         self.preview = PreviewController(self)
         self.preview.error.connect(lambda message: QMessageBox.warning(self, "Pip Rot Preview", message))
+        self.preview_follow_timer = QTimer(self)
+        self.preview_follow_timer.setSingleShot(True)
+        self.preview_follow_timer.setInterval(150)
+        self.preview_follow_timer.timeout.connect(self.follow_preview_selection)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.setTabsClosable(True)
@@ -424,6 +428,8 @@ class Browser(QMainWindow):
 
     def connect_tab_model(self, tab):
         tab.tree.selectionModel().selectionChanged.connect(self.publish_selection)
+        tab.tree.selectionModel().selectionChanged.connect(
+            lambda: self.preview_follow_timer.start() if tab is self.current() and self.preview.following else None)
         tab.model.fileRenamed.connect(
             lambda directory, _old, new: QTimer.singleShot(0, lambda: self.renamed_item(tab, Path(directory) / new))
         )
@@ -649,12 +655,20 @@ class Browser(QMainWindow):
         tab.tree.setCurrentIndex(rows[0])
         tab.tree.edit(rows[0])
 
+    def follow_preview_selection(self):
+        tab = self.current()
+        if tab:
+            rows = tab.tree.selectionModel().selectedRows(0)
+            self.preview.follow([Path(tab.model.filePath(row)) for row in rows])
+
     def preview_selected(self):
         tab = self.current()
         rows = tab.tree.selectionModel().selectedRows(0)
         paths = [Path(tab.model.filePath(row)) for row in rows]
         if paths:
+            self.preview_follow_timer.stop()
             self.preview.toggle(paths)
+            tab.tree.setFocus()
 
     def trash_selected(self):
         tab = self.current()
