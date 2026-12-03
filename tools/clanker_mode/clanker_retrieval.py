@@ -125,7 +125,7 @@ def _close_server():
         _server = None
 
 
-def retrieve_snippets(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+def query_language_server(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
     if root is None:
         raise RetrievalError("The current Git repo needs a .rag index")
     if not query.strip():
@@ -163,6 +163,14 @@ def retrieve_snippets(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOB
                 raise RetrievalError(str(error)) from error
             raise
 
+    return result
+
+
+def retrieve_snippets(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+    return result_snippets(root, query_language_server(root, query, instruct, domain=domain))
+
+
+def result_snippets(root, result):
     if result.get("error"):
         raise RetrievalError(result["error"])
     snippets = []
@@ -238,12 +246,19 @@ def semantic_grep_command(args, stdout=None, stderr=None):
     parser.add_argument("query", help="Search text")
     parser.add_argument("instruct", nargs="?", default=DEFAULT_INSTRUCTION, help="Optional retrieval instruction")
     parser.add_argument("--domain", default="GLOBAL", help="Indexed domain name, such as py (default: GLOBAL)")
+    parser.add_argument("--json", action="store_true", help="Dump the language server result as JSON")
     try:
         options = parser.parse_args(args)
     except SystemExit as error:
         return error.code
     try:
-        snippets = retrieve_snippets(indexed_repo(), options.query, options.instruct, domain=options.domain)
+        root = indexed_repo()
+        if options.json:
+            result = query_language_server(root, options.query, options.instruct, domain=options.domain)
+            json.dump(result, stdout or sys.stdout, indent=2, ensure_ascii=False)
+            print(file=stdout)
+            return int(bool(result.get("error")))
+        snippets = retrieve_snippets(root, options.query, options.instruct, domain=options.domain)
     except RetrievalError as error:
         print(f"semantic_grep: {error}", file=stderr or sys.stderr)
         return 1

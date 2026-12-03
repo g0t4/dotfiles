@@ -155,3 +155,34 @@ def test_terminal_highlights_each_snippet_by_filename(monkeypatch):
         rag.print_snippets(snippets, output)
         assert output.getvalue() == rag.format_snippets(snippets) + "\n"
     assert len(calls) == 2
+
+
+def test_json_command_dumps_unmodified_server_result(monkeypatch, tmp_path):
+    import json
+    from io import StringIO
+
+    monkeypatch.setattr(rag, "indexed_repo", lambda: tmp_path)
+    result = {
+        "matches": [{
+            "file": str(tmp_path / "result.py"),
+            "start_line_base0": 0,
+            "rerank_score": 0.91,
+            "text": "é" * 2500,
+        }],
+        "error": None,
+    }
+
+    def query(root, query, instruct, *, domain):
+        assert (root, query, instruct, domain) == (tmp_path, "entry", "Find dispatch", "py")
+        return result
+
+    monkeypatch.setattr(rag, "query_language_server", query)
+    args = ["--json", "entry", "Find dispatch", "--domain", "py"]
+    output = StringIO()
+    assert rag.semantic_grep_command(args, stdout=output) == 0
+    assert json.loads(output.getvalue()) == result
+
+    result = {"matches": [], "error": "Index unavailable"}
+    output = StringIO()
+    assert rag.semantic_grep_command(args, stdout=output) == 1
+    assert json.loads(output.getvalue()) == result
