@@ -376,3 +376,9 @@ def test_nvim_headless_watch(test_lua_file):
             last_modified_at = current_modified_at
         sleep 0.5
 
+# * kgdump
+from wes_kgdump import kgdump, complete_kgdump
+XSH.aliases["kgdump"] = kgdump
+XSH.completers["kgdump"] = complete_kgdump
+XSH.completers.move_to_end("kgdump", last=False)
+

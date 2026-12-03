@@ -8,7 +8,6 @@ import platform
 
 from xonsh.built_ins import XSH
 from wes_abbreviations import abbr
-from wes_kgdump import kgdump, complete_kgdump
 from wes_fish_bridge import (
     wrap_fish_functions,
     abbr_from_fish_function,
@@ -27,9 +26,6 @@ def register_wes_kubernetes():
         'helm_template_diff',
     )
     wrap_fish_functions(XSH.aliases, fish_funcs)
-    XSH.aliases["kgdump"] = kgdump
-    XSH.completers["kgdump"] = complete_kgdump
-    XSH.completers.move_to_end("kgdump", last=False)
 
     abbr('k3s', 'sudo k3s')
     abbr('k3dls', 'k3d cluster list')
