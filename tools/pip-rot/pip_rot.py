@@ -329,6 +329,8 @@ class Browser(QMainWindow):
         self.action(view_menu, "Refresh", "F5", self.refresh_current)
         self.preview_action = self.action(view_menu, "Quick Look", "Space", self.preview_selected)
         self.preview_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+        self.regenerate_preview_action = self.action(view_menu, 'Regenerate Image Description', 'Ctrl+Shift+I', self.regenerate_preview_description)
+        self.regenerate_preview_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.action(file_menu, "Open Terminal Here", "Ctrl+Alt+T", self.open_terminal)
         self.action(file_menu, "Copy Path", "Ctrl+Shift+C", self.copy_paths)
         self.action(file_menu, "Copy File Contents", "Ctrl+Alt+Shift+C", self.copy_contents)
@@ -416,6 +418,7 @@ class Browser(QMainWindow):
         tab.tree.addAction(self.notes_action)
         tab.tree.addAction(self.trash_action)
         tab.tree.addAction(self.preview_action)
+        tab.tree.addAction(self.regenerate_preview_action)
         for action in self.clipboard_actions:
             tab.tree.addAction(action)
         tab.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -654,6 +657,12 @@ class Browser(QMainWindow):
             return
         tab.tree.setCurrentIndex(rows[0])
         tab.tree.edit(rows[0])
+
+    def regenerate_preview_description(self):
+        if self.preview.image_window is not None:
+            self.preview.image_window.regenerate_description()
+        else:
+            self.statusBar().showMessage('Open an image preview first', 3000)
 
     def follow_preview_selection(self):
         tab = self.current()

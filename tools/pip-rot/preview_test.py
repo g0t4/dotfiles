@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as directory:
         image = QImage(80, 40, QImage.Format.Format_ARGB32)
         image.fill(color)
         assert image.save(str(image_root / name))
-    with patch('action_context.Path.home', return_value=root):
+    with patch('image_description.ImageDescription.request'), patch('action_context.Path.home', return_value=root):
         window = Browser([image_root])
         window.show()
         window.activateWindow()
@@ -107,6 +107,9 @@ with tempfile.TemporaryDirectory() as directory:
         assert popup.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
         assert popup.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         assert tab.tree.hasFocus()
+        with patch.object(popup, 'regenerate_description') as regenerate:
+            QTest.keyClick(tab.tree, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+            regenerate.assert_called_once()
         QTest.keyClick(tab.tree, Qt.Key.Key_Down)
         until(lambda: 'b blue.png' in popup.windowTitle())
         assert window.preview.image_window is popup, 'reuse native image window'

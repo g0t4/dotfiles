@@ -727,3 +727,38 @@ Use `pip-rot --foreground ...` to keep it attached for debugging. Startup output
 to `~/.local/share/devtools/pip-rot-launch.log`. Launch wrapper checks:
 `python3 tools/pip-rot/launch_test.py`. Each invocation still requests a separate
 process; this change does not introduce a singleton service.
+
+### Ask Inkling what an image is
+
+Native image previews show the image immediately, then asynchronously request a
+concise description (one or two sentences, at most 40 words) from your LAN Inkling
+vision model. A 400 ms pause avoids sending every image you arrow past. Navigation
+or closing the preview cancels pending work; replies for an older image cannot
+replace the current caption. Errors stay in the caption area instead of a dialog.
+This currently describes images, not video/audio.
+
+Captions live in `$XDG_CACHE_HOME/pip-rot/inkling`, normally
+`~/.cache/pip-rot/inkling`. Keys hash the JPEG sent to the model, the exact prompt,
+and the model name. The JPEG respects image orientation and is at most 1024 pixels
+on its longest edge. Identical model input reuses its answer across filenames;
+changing the prompt creates a separate cache entry. Old entries remain, so rolling
+back a prompt reuses the previous answers. No notes or source images are modified.
+The cache stores descriptions, not image copies.
+
+Use **Regenerate** in the popup, or **Cmd+Shift+I** from the tree, to bypass the cache
+and replace the answer for that key. The View menu exposes the shortcut too.
+
+Defaults: `http://build21.lan:8017/v1`, model `inkling-2-mini`. Override with
+`PIP_ROT_INKLING_URL` / `PIP_ROT_INKLING_MODEL` before launching. Previewed image
+pixels are sent to that endpoint; filenames and file contents outside the image
+are not included. Requests time out after 45 seconds without blocking navigation.
+
+Verification: `image_description_test.py` uses a local fake HTTP server to cover
+asynchronous responses, disk reuse, prompt rollback, regeneration, cancellation,
+stale answers, HTTP errors, and unwritable caches. `preview_test.py` mocks model
+requests and checks native focus/navigation and the regenerate key. A live Inkling
+request successfully described a generated red/blue image.
+
+```sh
+QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/image_description_test.py
+```
