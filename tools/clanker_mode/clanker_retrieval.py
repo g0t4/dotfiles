@@ -194,16 +194,23 @@ def print_snippets(snippets, stdout):
         print(format_snippets(snippets), file=stdout)
         return
 
+    from rich.console import Console
+    from rich.text import Text
+
     from wes.syntax import load_palette
     from wes.syntax.highlighting import highlight_source
     from wes.syntax.neovim_highlight import NeovimSession
 
+    console = Console(file=stdout, force_terminal=True)
     colors = load_palette()
     with NeovimSession() as session:
         for index, snippet in enumerate(snippets):
             if index:
                 print(file=stdout)
-            print(snippet.location, file=stdout)
+            heading = Text.assemble(
+                (str(snippet.path), "bold"), (f":{snippet.start}-{snippet.end}", "dim")
+            )
+            console.print(heading, soft_wrap=True)
             colored = highlight_source(
                 snippet.text, filename=snippet.path, colors=colors, session=session
             ).ansi()

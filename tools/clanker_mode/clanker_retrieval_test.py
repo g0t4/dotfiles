@@ -135,6 +135,7 @@ def test_terminal_highlights_each_snippet_by_filename(monkeypatch):
 
     monkeypatch.setattr(highlighting, "highlight_source", highlight)
     monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
     snippets = [
         rag.Snippet(Path("one.py"), 1, 1, "def one(): ..."),
         rag.Snippet(Path("two.lua"), 3, 4, "local two = 2"),
@@ -144,8 +145,8 @@ def test_terminal_highlights_each_snippet_by_filename(monkeypatch):
     assert [path for _, path, _ in calls] == [Path("one.py"), Path("two.lua")]
     assert calls[0][2] is calls[1][2]
     assert terminal.getvalue() == (
-        "one.py:1-1\n\x1b[31mdef one(): ...\x1b[0m\n\n"
-        "two.lua:3-4\n\x1b[31mlocal two = 2\x1b[0m\n"
+        "\x1b[1mone.py\x1b[0m\x1b[2m:1-1\x1b[0m\n\x1b[31mdef one(): ...\x1b[0m\n\n"
+        "\x1b[1mtwo.lua\x1b[0m\x1b[2m:3-4\x1b[0m\n\x1b[31mlocal two = 2\x1b[0m\n"
     )
 
     for output in (StringIO(), Terminal()):
