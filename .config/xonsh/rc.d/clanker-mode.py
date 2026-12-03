@@ -38,8 +38,16 @@ aliases['semantic_grep'] = _semantic_grep_alias
 
 
 from wes_abbreviations import abbr
-abbr('cmp', 'clank --pair')
+# other harnesses
+abbr('ay', 'claude --dangerously-skip-permissions')
+abbr('cy', 'codex --yolo --no-daemon')
+#
+# use `cl` for abbrs that don't use `manage` subcommand
+abbr('clp', 'clank --pair')
+abbr('clr', 'clank! /rag')
+abbr('cl', 'clank!')
 abbr('c', 'clank!') # ! treats everything after it as an argument (that way if you do `clank hello and goodbye` you don't get a command failure b/c goodbye isn't real + with `clank! hello and goodbyte` the model gets your entire prompt
+#
 abbr('cm', 'clank manage')
 abbr('cmr', 'clank manage restore')
 abbr('cmn', 'clank manage rename') # cm re[n]ame (b/c I suspect restore might become more useful, or at least w.r.t. rename)

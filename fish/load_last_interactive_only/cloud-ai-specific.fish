@@ -690,21 +690,6 @@ abbr --command yq -- -y --yaml-output
 abbr --command yq -- -c --compact-output
 abbr --command yq -- -r --raw-output
 
-# * date
-if command -q claude
-    # run claude code w/ local model
-    abbr clm 'ANTHROPIC_BASE_URL="http://ask.lan:8012" claude --model Qwen/Qwen3-Coder-Next-GGUF:Q8_0' # for now just leave full model name as a reminder for one model
-    abbr clr 'claude --resume'
-    abbr cld 'claude --dangerously-skip-permissions'
-end
-
-if command -q codex
-    # --no-daemon avoids issues with sandbox restricting access to some things like enumerating UIDs
-    #  sandbox is supposed to be relaxed (non-existant) with --yolo but that doesn't happen when using background daemon
-    abbr cy 'codex --yolo --no-daemon'
-    # PRN use `cx` for codex?
-end
-
 # *** nix
 abbr --command nix -- -h --help
 abbr -- nixh "nix --help"
