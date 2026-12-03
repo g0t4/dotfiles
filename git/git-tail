@@ -18,6 +18,7 @@ import time
 import tty
 import unicodedata
 import urllib.request
+from pathlib import Path
 
 
 def commit_show(git):
@@ -141,6 +142,38 @@ def ask_clanker(root, context, terminal, settings):
             return 1
         finally:
             set_review_terminal(terminal)
+
+
+def pick_repository(repo, terminal, settings):
+    if not shutil.which("fzf"):
+        return None, "fzf is required to switch repositories."
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".config/xonsh/lib"))
+    try:
+        from wes_fish_z import FishZ, FishZError
+        from wes_recent_directories import pick_recent_directory
+    finally:
+        sys.path.pop(0)
+    termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+    print("\033[r\033[999;1H", flush=True)
+    try:
+        path = pick_recent_directory(
+            FishZ(fish_executable=shutil.which("fish")), subprocess.run, "", repo,
+            header="Switch Git Tail repository",
+        )
+    except KeyboardInterrupt:
+        return None, None
+    except (FishZError, OSError) as error:
+        return None, str(error)
+    finally:
+        set_review_terminal(terminal)
+    if path is None:
+        return None, None
+    root = subprocess.run(
+        ["git", "-C", path, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+    )
+    if root.returncode:
+        return None, "That directory is outside a Git worktree."
+    return root.stdout.removesuffix("\n"), None
 
 
 def render_icdiff(git, show, icdiff, commit, width):
@@ -539,7 +572,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -609,6 +642,11 @@ def review(git, repo, ref, delta, revision, follow_latest):
                         b"\x05": 3, b"\x19": -3,
                     }[key]
                     offset = draw_page(detail_lines, offset + step, detail_top, detail_size)
+                elif key == b"\x10":
+                    destination, notice = pick_repository(repo_root, terminal, settings)
+                    if destination and destination != repo_root:
+                        return destination
+                    redraw(notice)
                 elif key == b"o":
                     overview_open = not overview_open
                     redraw()
@@ -793,12 +831,14 @@ def main():
     if not delta:
         parser.error("delta is required")
 
-    git = ["git", "--no-pager", "-C", args.repo]
-    subprocess.run([*git, "rev-parse", "--git-dir"], stdout=subprocess.DEVNULL, check=True)
-    branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
-                            capture_output=True, text=True)
-    review(git, args.repo, branch.stdout.strip() or "HEAD", delta,
-           args.revision, args.follow)
+    repo, revision, follow = args.repo, args.revision, args.follow
+    while repo:
+        git = ["git", "--no-pager", "-C", repo]
+        subprocess.run([*git, "rev-parse", "--git-dir"], stdout=subprocess.DEVNULL, check=True)
+        branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
+                                capture_output=True, text=True)
+        repo = review(git, repo, branch.stdout.strip() or "HEAD", delta, revision, follow)
+        revision, follow = None, True
 
 
 def terminate(signum, _frame):

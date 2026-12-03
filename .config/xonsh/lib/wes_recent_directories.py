@@ -1,9 +1,11 @@
-"""Insert shared z-history directories into commands without changing cwd."""
+"""Pick a directory from shared z history."""
 
 import subprocess
 
 
-def pick_recent_directory(history, runner, query, cwd):
+def pick_recent_directory(
+    history, runner, query, cwd, *, header="z directories · frecency · insert path (no cd)",
+):
     entries = sorted(history.entries(), key=lambda entry: entry.frecency, reverse=True)
     paths = list(dict.fromkeys(str(entry.path) for entry in entries))
     if not paths:
@@ -19,7 +21,7 @@ def pick_recent_directory(history, runner, query, cwd):
             "--no-multi",
             "--tiebreak=index",
             "--header",
-            "z directories · frecency · insert path (no cd)",
+            header,
             "--query",
             query,
         ],
