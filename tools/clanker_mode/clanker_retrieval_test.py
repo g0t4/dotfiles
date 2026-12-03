@@ -186,3 +186,23 @@ def test_json_command_dumps_unmodified_server_result(monkeypatch, tmp_path):
     output = StringIO()
     assert rag.semantic_grep_command(args, stdout=output) == 1
     assert json.loads(output.getvalue()) == result
+
+
+def test_cli_prints_full_saved_chunk_while_model_keeps_excerpt_limit(monkeypatch):
+    from io import StringIO
+    from pathlib import Path
+
+    source = "x" * 2500
+    result = {"matches": [{
+        "file": "source.py",
+        "start_line_base0": 0,
+        "end_line_base0": 0,
+        "text": source,
+    }]}
+    monkeypatch.setattr(rag, "indexed_repo", lambda: Path.cwd())
+    monkeypatch.setattr(rag, "query_language_server", lambda *args, **kwargs: result)
+
+    output = StringIO()
+    assert rag.semantic_grep_command(["query"], stdout=output) == 0
+    assert output.getvalue() == f"source.py:1-1\n{source}\n"
+    assert rag.retrieve(Path.cwd(), "query") == f"source.py:1-1\n{source[:2000]}\n[truncated]"

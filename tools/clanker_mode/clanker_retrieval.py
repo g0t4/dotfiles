@@ -180,21 +180,24 @@ def result_snippets(root, result):
             continue
         start = match["start_line_base0"] + 1
         end = match["end_line_base0"] + 1
-        snippet = match["text"]
-        if len(snippet) > 2000:
-            snippet = snippet[:2000] + "\n[truncated]"
-        snippets.append(Snippet(path.relative_to(root), start, end, snippet))
+        snippets.append(Snippet(path.relative_to(root), start, end, match["text"]))
     return snippets
 
 
-def format_snippets(snippets):
-    return "\n\n".join(
-        f"{snippet.location}\n{snippet.text}" for snippet in snippets
-    ) or "No matches in this repo."
+def format_snippets(snippets, *, max_chars=None):
+    formatted = []
+    for snippet in snippets:
+        source = snippet.text
+        if max_chars is not None and len(source) > max_chars:
+            source = source[:max_chars] + "\n[truncated]"
+        formatted.append(f"{snippet.location}\n{source}")
+    return "\n\n".join(formatted) or "No matches in this repo."
 
 
 def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
-    return format_snippets(retrieve_snippets(root, query, instruct, domain=domain))
+    return format_snippets(
+        retrieve_snippets(root, query, instruct, domain=domain), max_chars=2000
+    )
 
 
 def print_snippets(snippets, stdout):
