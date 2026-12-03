@@ -78,10 +78,12 @@ def abbreviation_listings(show_fish_functions = False) -> list[AbbreviationListi
 def search_abbreviations(
     query="", *, prefix=False, regex=False, show_fish_functions=False,
 ) -> list[AbbreviationListing]:
-    query = query.casefold()
     listings = abbreviation_listings(show_fish_functions=show_fish_functions)
     if regex:
+        # Keep the query unfolded so regex metacharacters (e.g. \W) survive.
         listings = [item for item in listings if item.is_regex]
+    else:
+        query = query.casefold()
     if not query:
         return listings
     if prefix:
