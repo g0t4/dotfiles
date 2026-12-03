@@ -229,6 +229,7 @@ _PLATFORM_REPLACEMENTS = {
 _MIGRATION_REPLACEMENTS = {
     "agr": "_abbr_list --any '%' --fish-functions",
     "agrs": "_abbr_list --prefix '%'",
+    "agrr": "_abbr_list --regex '%'",
     "py_profile_import_time": '$PYTHONPROFILEIMPORTTIME=1 python -c "from sentence_transformers import SentenceTransformer"',
     "vea": "source .venv*/bin/activate.xsh",
 

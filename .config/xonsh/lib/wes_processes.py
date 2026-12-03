@@ -37,6 +37,7 @@ def register_wes_processes():
     abbr('vgr', 'set | rg_grep -i ')
     abbr('agr', "_abbr_list --any '%' --fish-functions", cursor_marker="%")
     abbr('agrs', "_abbr_list --prefix '%'", cursor_marker="%")
+    abbr('agrr', "_abbr_list --regex '%'", cursor_marker="%")
     abbr('completeC', "complete -C '%'", cursor_marker="%")
     abbr('pid', '@(os.getpid())', position="anywhere")
     abbr('psg', 'grc ps aux | rg_grep -i ')

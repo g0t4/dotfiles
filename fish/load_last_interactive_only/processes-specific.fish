@@ -13,6 +13,7 @@ abbr vgr "set | rg_grep -i "
 # abbr's
 abbr --add agr --set-cursor "abbr | rg_grep -i '%'"
 abbr --add agrs --set-cursor "abbr | rg_grep -i '\-\- %'" # starts with b/c `-- name` is consistent format of abbr's list output
+abbr --add agrr --set-cursor "abbr | rg_grep -i '%'"
 #
 # complete's
 abbr --set-cursor completeC "complete -C '%'"

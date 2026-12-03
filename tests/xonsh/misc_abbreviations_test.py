@@ -122,6 +122,7 @@ def test_fish_abbreviation_search_stays_native_while_xonsh_uses_registry():
     assert 'abbr --add agr --set-cursor "abbr | rg_grep -i \'%\'"' in fish_source
     assert "abbr('agr', \"_abbr_list --any '%'\"" in processes_module
     assert "abbr('agrs', \"_abbr_list --prefix '%'\"" in processes_module
+    assert "abbr('agrr', \"_abbr_list --regex '%'\"" in processes_module
 
 
 def test_pid_abbreviation_expands_anywhere_without_capturing_a_pid():
