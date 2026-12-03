@@ -539,7 +539,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Tab layout  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -550,11 +550,13 @@ def review(git, repo, ref, delta, revision, follow_latest):
         b"\x1b[5~": b"b", b"\x1b[6~": b" ",
         b"\x1b[A": b"k", b"\x1b[B": b"j",
         b"\x1bOA": b"k", b"\x1bOB": b"j",
+        b"\x1b[H": b"gg", b"\x1bOH": b"gg", b"\x1b[1~": b"gg", b"\x1b[7~": b"gg",
+        b"\x1b[F": b"G", b"\x1bOF": b"G", b"\x1b[4~": b"G", b"\x1b[8~": b"G",
     }
     try:
         curses.setupterm()
         for capability, key in (("kf5", b"r"), ("kcuu1", b"k"), ("kcud1", b"j"),
-                                ("kpp", b"b"), ("knp", b" ")):
+                                ("kpp", b"b"), ("knp", b" "), ("khome", b"gg"), ("kend", b"G")):
             sequence = curses.tigetstr(capability)
             if sequence:
                 key_sequences[sequence] = key
@@ -563,6 +565,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     resize_read, resize_write = os.pipe()
     os.set_blocking(resize_write, False)
     resize_at = None
+    buffered_key = None
 
     def resized(_signum, _frame):
         try:
@@ -581,12 +584,17 @@ def review(git, repo, ref, delta, revision, follow_latest):
             timeout = 0.1 if pending_group else (0.5 if follow or has_worktree else None)
             if resize_at is not None:
                 timeout = max(0, resize_at - time.monotonic())
-            ready, _, _ = select.select([terminal, resize_read], [], [], timeout)
+            ready, _, _ = select.select([terminal, resize_read], [], [], 0 if buffered_key is not None else timeout)
             if resize_read in ready:
                 os.read(resize_read, 4096)
                 resize_at = time.monotonic() + 0.15
-            if terminal in ready:
-                key = read_key(terminal, key_sequences)
+            if terminal in ready or buffered_key is not None:
+                key = read_key(terminal, key_sequences) if buffered_key is None else buffered_key
+                buffered_key = None
+                if key == b"g" and select.select([terminal], [], [], 0.3)[0]:
+                    buffered_key = read_key(terminal, key_sequences)
+                    if buffered_key == b"g":
+                        key, buffered_key = b"gg", None
                 if not key or key == b"q":
                     return
                 if key in b" b\x05\x19\x04\x15":
@@ -604,6 +612,11 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 elif key == b"o":
                     overview_open = not overview_open
                     redraw()
+                elif key in (b"gg", b"G"):
+                    if commits or dirty:
+                        selected = len(commits) + dirty - 1 if key == b"gg" else 0
+                        offset = 0
+                        redraw()
                 elif key in (b"a", b"v"):
                     target = group_key()
                     context = {
