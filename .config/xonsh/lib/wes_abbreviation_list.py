@@ -28,6 +28,7 @@ class AbbreviationListing:
     expansion: str
     scope: str
     search_text: str
+    is_regex: bool = False
     language: str | None = None
 
 
@@ -70,15 +71,17 @@ def abbreviation_listings(show_fish_functions = False) -> list[AbbreviationListi
             (trigger, expansion, scope, _callback_source(abbreviation))
         ).casefold()
         language = "fish" if show_fish_functions and _fish_function_name(abbreviation.replacement) else None
-        listings.append(AbbreviationListing(trigger, expansion, scope, search_text, language))
+        listings.append(AbbreviationListing(trigger, expansion, scope, search_text, abbreviation.is_regex, language))
     return listings
 
 
 def search_abbreviations(
-    query="", *, prefix=False, show_fish_functions=False,
+    query="", *, prefix=False, regex=False, show_fish_functions=False,
 ) -> list[AbbreviationListing]:
     query = query.casefold()
     listings = abbreviation_listings(show_fish_functions=show_fish_functions)
+    if regex:
+        listings = [item for item in listings if item.is_regex]
     if not query:
         return listings
     if prefix:
@@ -93,19 +96,22 @@ def abbreviation_list_alias(
     plain = False
     mode = "any"
     show_fish_functions = False
+    regex = False
     query_parts = []
     for value in values:
         if value == "--plain":
             plain = True
         elif value == "--fish-functions":
             show_fish_functions = True
+        elif value == "--regex":
+            regex = True
         elif value == "--any":
             mode = "any"
         elif value == "--prefix":
             mode = "prefix"
         elif value in ("-h", "--help"):
             console.print(
-                "usage: _abbr_list [--any | --prefix] [--plain] [QUERY]",
+                "usage: _abbr_list [--any | --prefix] [--regex] [--plain] [--fish-functions] [QUERY]",
             )
             return
         elif value.startswith("-"):
@@ -114,7 +120,7 @@ def abbreviation_list_alias(
             query_parts.append(value)
 
     query = " ".join(query_parts)
-    listings = search_abbreviations(query, prefix=mode == "prefix", show_fish_functions=show_fish_functions)
+    listings = search_abbreviations(query, prefix=mode == "prefix", regex=regex, show_fish_functions=show_fish_functions)
 
     def render_abbreviation_list():
         table = Table(
