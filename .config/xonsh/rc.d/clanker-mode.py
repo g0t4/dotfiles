@@ -49,16 +49,19 @@ initialize_profile(XSH)
 
 @contextual_command_completer
 def _clanker_completer(command):
-    if command.command not in {'clank', 'clanker'} or command.arg_index < 1:
+    if command.command not in {'clank', 'clanker', 'clank!', 'clanker!'} or command.arg_index < 1:
         return None
-    from clanker_completion import shell_candidates
+    from clanker_completion import attachment_prefix, shell_candidates
 
     saved = Path.home() / '.local/state/nvim/ask-openai/clanker_mode/saved'
     args = [arg.value for arg in command.args]
+    skill_prefix = attachment_prefix(command.prefix)
+    prefix = skill_prefix if skill_prefix is not None else command.prefix
+    prefix_len = len(skill_prefix) if skill_prefix is not None else len(command.raw_prefix)
     return (
         RichCompletion(
             value,
-            prefix_len=len(command.raw_prefix),
+            prefix_len=prefix_len,
             append_closing_quote=False,
             display=display,
             description=description,
@@ -66,7 +69,7 @@ def _clanker_completer(command):
             provider='clanker',
         )
         for value, display, description in shell_candidates(
-            args, command.arg_index, command.prefix, saved
+            args, command.arg_index, prefix, saved
         )
     )
 

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from prompt_toolkit.completion import Completer, Completion
 
+from clanker_attachments import discover_attachments
 from clanker_profiles import PROFILES
 from clanker_saved import SavedConversations
 
@@ -71,8 +73,28 @@ def _matches(value, prefix, *, substring=False):
     return prefix in value if substring else value.startswith(prefix)
 
 
+def attachment_prefix(text):
+    match = re.search(r"(?<!\S)/[\w-]*$", text)
+    return match[0] if match else None
+
+
+def attachment_candidates(prefix):
+    return [
+        (f"/{name}", f"/{name}", "Attach skill")
+        for name in sorted(discover_attachments())
+        if _matches(f"/{name}", prefix)
+    ]
+
+
 def shell_candidates(args, arg_index, prefix, saved_directory):
     """Return `(value, display, description)` candidates for native Xonsh."""
+    literal = args[0].endswith("!")
+    if attachment_prefix(prefix) == prefix and (
+        literal or arg_index == 1 or args[1] not in ROOT_COMMANDS
+    ):
+        return attachment_candidates(prefix)
+    if literal:
+        return []
     if arg_index == 1:
         return [
             (value, value, description)
@@ -121,8 +143,6 @@ class ClankerReplCompleter(Completer):
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
-        if not text.startswith("/"):
-            return
         if text.startswith(("/profile ", "/retry ")):
             _, _, prefix = text.partition(" ")
             for name in PROFILES:
@@ -149,12 +169,14 @@ class ClankerReplCompleter(Completer):
                         display_meta=f"{snapshot.get('restore_count', 0)} restores",
                     )
             return
-        if " " in text:
+        prefix = attachment_prefix(text)
+        if prefix is None:
             return
-        for value, description in REPL_COMMANDS.items():
-            if _matches(value, text):
-                yield Completion(
-                    value,
-                    start_position=-len(text),
-                    display_meta=description,
-                )
+        if prefix == text:
+            for value, description in REPL_COMMANDS.items():
+                if _matches(value, prefix):
+                    yield Completion(value, start_position=-len(prefix), display_meta=description)
+        if text.split(maxsplit=1)[0] not in REPL_COMMANDS or prefix == text:
+            for value, _, description in attachment_candidates(prefix):
+                if prefix != text or value not in REPL_COMMANDS:
+                    yield Completion(value, start_position=-len(prefix), display_meta=description)

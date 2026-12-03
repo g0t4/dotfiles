@@ -19,6 +19,16 @@ only after the current turn is complete; entering `clank` again resumes the same
 in-shell conversation. `/rollback`, `/clear`, `/trace`, and `/exit` are available
 at the idle sub-REPL prompt.
 
+Attach skills by typing a standalone `/name` anywhere in a prompt, for example
+`clank! /check_your_work review this diff`. Type `/` and press Tab in `clank`,
+`clank!`, or the sub-REPL to discover attachments. Clanker reads the selected
+Markdown and includes it in the submitted prompt.
+
+Global skills come from `~/.agents/skills` or the ask-openai.nvim checkout's
+`.agents/global/skills`. The current Git repo's `.agents/local/skills` takes
+precedence for matching names. Both locations support `name.md` and
+`name/SKILL.md`.
+
 `c` expands to `clank!` on Space or Enter. Use this Xonsh subprocess macro
 for prose. Everything after the bang reaches Clanker as a single argument,
 including shell operators such as `and`, `|`, and `>`. Use ordinary `clank`

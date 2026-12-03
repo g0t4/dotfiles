@@ -72,6 +72,37 @@ def test_manage_completion_runs_through_real_xonsh_completer(clanker_input):
     assert "clanker" in shell.completers
 
 
+@pytest.mark.parametrize(
+    ("line", "expected_start"),
+    [("clank /dem", "Skill /demo"), ("clank! inspect /dem", "inspect\n\n")],
+)
+def test_shell_attachment_completion_and_submission(
+    clanker_input, tmp_path, monkeypatch, line, expected_start
+):
+    import clanker_mode
+
+    shell, _ = clanker_input
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").touch()
+    skills = tmp_path / ".agents/local/skills"
+    skills.mkdir(parents=True)
+    (skills / "demo.md").write_text("Follow the demo instructions.")
+    candidates, _ = Completer().complete_line(line)
+    completion = next(item for item in candidates if str(item).strip() == "/demo")
+    source = line[:-completion.prefix_len] + str(completion)
+    received = []
+
+    def capture(prompt, xsh, **kwargs):
+        received.append(prompt)
+        return "done"
+
+    monkeypatch.setattr(clanker_mode, "run_agent", capture)
+    shell.execer.exec(source + "\n", glbs=shell.ctx)
+    assert len(received) == 1
+    assert received[0].startswith(expected_start)
+    assert received[0].endswith("Follow the demo instructions.")
+
+
 @pytest.mark.parametrize("prefix", ["Wes", "'Wes", '"Wes"'])
 def test_restore_completion_replaces_user_quotes_with_one_xonsh_argument(
     clanker_input, tmp_path, monkeypatch, prefix

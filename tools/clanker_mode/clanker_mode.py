@@ -520,6 +520,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "clear, trace, messages. Legacy --options remain supported.\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
+            "Type / and press Tab to discover prompt attachments.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "
             "and change this live Xonsh shell.",
             file=stdout,
@@ -679,6 +680,10 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             return 0
 
         def ask(prompt, retry_profile=None):
+            if retry_profile is None:
+                from clanker_attachments import expand_attachments
+
+                prompt = expand_attachments(prompt)
             display = TurnDisplay(status_console) if status_console.is_terminal else None
             steering = (
                 TerminalSteering.for_session(
@@ -775,6 +780,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                     "/trace, /messages, /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
+                print("Type / and press Tab to discover prompt attachments.", file=stdout)
                 continue
             control, _, value = prompt.partition(" ")
             if control == "/pair":
