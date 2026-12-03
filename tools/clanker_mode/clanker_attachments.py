@@ -8,13 +8,20 @@ ATTACHMENT_NAME = re.compile(r"[\w-]+")
 ATTACHMENT_TOKEN = re.compile(r"(?<!\S)/([\w-]+)(?!\S)")
 
 
+PROMPT_ATTACHMENTS = {"rag": "Attach semantic matches from the current repo"}
+
+
+def repo_root():
+    cwd = Path.cwd()
+    return next((path for path in (cwd, *cwd.parents) if (path / ".git").exists()), None)
+
+
 def discover_attachments():
     global_skills = Path.home() / ".agents/skills"
     if not global_skills.is_dir():
         global_skills = Path.home() / "repos/github/g0t4/ask-openai.nvim/.agents/global/skills"
 
-    cwd = Path.cwd()
-    repo = next((path for path in (cwd, *cwd.parents) if (path / ".git").exists()), None)
+    repo = repo_root()
     directories = [global_skills]
     if repo is not None:
         directories.append(repo / ".agents/local/skills")
@@ -32,7 +39,7 @@ def discover_attachments():
     return attachments
 
 
-def expand_attachments(prompt):
+def expand_attachments(prompt, *, on_error=None):
     if not ATTACHMENT_TOKEN.search(prompt):
         return prompt
 
@@ -41,6 +48,9 @@ def expand_attachments(prompt):
 
     def attach(match):
         name = match[1]
+        if name in PROMPT_ATTACHMENTS:
+            attached.setdefault(name, None)
+            return ""
         if name not in available:
             return match[0]
         if name not in attached:
@@ -52,4 +62,18 @@ def expand_attachments(prompt):
     request = ATTACHMENT_TOKEN.sub(attach, prompt)
     if not attached:
         return prompt
-    return "\n\n".join(part for part in (request.strip(), *attached.values()) if part)
+    request = request.strip()
+    if "rag" in attached:
+        from clanker_retrieval import RetrievalError, indexed_repo, retrieve
+
+        try:
+            matches = retrieve(indexed_repo(), request)
+        except RetrievalError as error:
+            if on_error is not None:
+                on_error(f"/rag unavailable: {error}")
+        else:
+            attached["rag"] = (
+                "Semantic matches from the current repo "
+                "(code excerpts for context):\n\n" + matches
+            )
+    return "\n\n".join(part for part in (request, *attached.values()) if part)

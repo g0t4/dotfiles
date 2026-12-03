@@ -25,6 +25,18 @@ def _clank_alias(args, stdin=None, stdout=None, stderr=None):
 _clank_alias.__xonsh_threadable__ = False
 aliases['clank'] = _clank_alias
 aliases['clanker'] = _clank_alias
+
+
+def _semantic_grep_alias(args, stdout=None, stderr=None):
+    from clanker_retrieval import semantic_grep_command
+
+    return semantic_grep_command(args, stdout=stdout, stderr=stderr)
+
+
+_semantic_grep_alias.__xonsh_threadable__ = False
+aliases['semantic_grep'] = _semantic_grep_alias
+
+
 from wes_abbreviations import abbr
 abbr('cmp', 'clank --pair')
 abbr('c', 'clank!') # ! treats everything after it as an argument (that way if you do `clank hello and goodbye` you don't get a command failure b/c goodbye isn't real + with `clank! hello and goodbyte` the model gets your entire prompt

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from prompt_toolkit.completion import Completer, Completion
 
-from clanker_attachments import discover_attachments
+from clanker_attachments import PROMPT_ATTACHMENTS, discover_attachments
 from clanker_profiles import PROFILES
 from clanker_saved import SavedConversations
 
@@ -79,9 +79,10 @@ def attachment_prefix(text):
 
 
 def attachment_candidates(prefix):
+    descriptions = dict.fromkeys(discover_attachments(), "Attach skill") | PROMPT_ATTACHMENTS
     return [
-        (f"/{name}", f"/{name}", "Attach skill")
-        for name in sorted(discover_attachments())
+        (f"/{name}", f"/{name}", descriptions[name])
+        for name in sorted(descriptions)
         if _matches(f"/{name}", prefix)
     ]
 

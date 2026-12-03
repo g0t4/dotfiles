@@ -138,3 +138,31 @@ def test_clanker_alias_deletes_by_restore_fragment(clanker_input, capsys):
     shell.execer.exec("clanker manage delete experiments\n", glbs=shell.ctx)
     assert "Deleted Clanker snapshot and trace" in capsys.readouterr().out
     assert not old_trace.exists() and not saved.list()
+
+
+def test_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkeypatch):
+    import clanker_mode
+    import clanker_retrieval as rag
+
+    shell, _ = clanker_input
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").touch()
+    (tmp_path / ".rag").mkdir()
+    queries = []
+
+    def retrieve(root, query, instruct=rag.DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+        queries.append((root, query, instruct, domain))
+        return "result.py:1-3\nRelevant code"
+
+    monkeypatch.setattr(rag, "retrieve", retrieve)
+    prompts = []
+    monkeypatch.setattr(clanker_mode, "run_agent", lambda prompt, *args, **kwargs: prompts.append(prompt) or "done")
+    candidates, _ = Completer().complete_line("clank! /ra")
+    assert any(str(candidate).strip() == "/rag" for candidate in candidates)
+    shell.execer.exec("clank! /rag where is dispatch?\n", glbs=shell.ctx)
+    shell.execer.exec("semantic_grep 'query text' 'focus on CLI' --domain py\n", glbs=shell.ctx)
+    assert queries == [
+        (Path.cwd(), "where is dispatch?", rag.DEFAULT_INSTRUCTION, "GLOBAL"),
+        (Path.cwd(), "query text", "focus on CLI", "py"),
+    ]
+    assert prompts[0].endswith("result.py:1-3\nRelevant code")

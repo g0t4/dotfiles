@@ -51,7 +51,8 @@ def test_git_tail_context_is_available_across_turns(shell, tmp_path):
                          review_context=context) == "Reviewed."
 
 
-def test_agent_tool_roundtrip_and_trace(shell, tmp_path):
+def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     from xonsh.history.dummy import DummyHistory
 
     shell.history = DummyHistory()
@@ -533,7 +534,8 @@ def test_ambiguous_model_requires_override(models):
         select_model(models)
 
 
-def test_agent_queues_command_without_running_it(shell, tmp_path):
+def test_agent_queues_command_without_running_it(shell, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     command = "clanker_suggestion_was_executed = True"
 
     class Model:

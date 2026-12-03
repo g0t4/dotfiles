@@ -29,6 +29,21 @@ Global skills come from `~/.agents/skills` or the ask-openai.nvim checkout's
 precedence for matching names. Both locations support `name.md` and
 `name/SKILL.md`.
 
+Use `clank /rag where do we handle interrupted tool calls?` or type `/rag`
+in a sub-REPL prompt to attach ranked code excerpts before the model sees the
+request. Clanker searches with the prompt text and uses the `GLOBAL` language
+domains of the current Git repo's `.rag` index, including from subdirectories.
+In an indexed repo the model can also call `semantic_grep` on demand. Both use
+the same ask-openai.nvim language server, started on first query and replaced
+when a query targets a different repo. The server uses the existing index and
+the ask-openai.nvim checkout's Python environment.
+
+Run `semantic_grep 'where are interrupted tool calls handled?'` in Xonsh to
+query the index directly. Type `sg` and press Space to expand the Xonsh
+abbreviation. A second quoted argument supplies a retrieval
+instruction, and `--domain py` narrows the search to that language domain.
+The command defaults to `GLOBAL` and shares the same lazy server.
+
 `c` expands to `clank!` on Space or Enter. Use this Xonsh subprocess macro
 for prose. Everything after the bang reaches Clanker as a single argument,
 including shell operators such as `and`, `|`, and `>`. Use ordinary `clank`

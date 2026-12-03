@@ -24,6 +24,7 @@ from clanker_profiles import (
     selected_profile,
     switch_profile,
 )
+from clanker_retrieval import indexed_repo, make_semantic_grep_tool
 from clanker_session import Session, get_session
 from clanker_stream import StreamingRound
 
@@ -358,6 +359,9 @@ def run_agent(
         from langchain_core.utils.function_calling import convert_to_openai_tool
 
         tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool)}
+        if root := indexed_repo():
+            semantic_grep = make_semantic_grep_tool(root)
+            tools[semantic_grep.name] = semantic_grep
         if pair:
             tools.update({t.name: t for t in pair.tools()})
         definitions = [
@@ -520,7 +524,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "clear, trace, messages. Legacy --options remain supported.\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
-            "Type / and press Tab to discover prompt attachments.\n"
+            "Type / and press Tab to discover prompt attachments, including /rag.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "
             "and change this live Xonsh shell.",
             file=stdout,
@@ -683,7 +687,9 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             if retry_profile is None:
                 from clanker_attachments import expand_attachments
 
-                prompt = expand_attachments(prompt)
+                prompt = expand_attachments(
+                    prompt, on_error=lambda error: print(error, file=stderr or sys.stderr)
+                )
             display = TurnDisplay(status_console) if status_console.is_terminal else None
             steering = (
                 TerminalSteering.for_session(
