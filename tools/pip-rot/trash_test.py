@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtTest import QTest
@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory() as directory:
             assert not log.exists(), 'text-field shortcut must not trash selected files'
             tab.tree.setFocus()
             pump()
+            window.preview.paths = (file,)
+            original_close = window.preview.close
+            window.preview.close = Mock(wraps=original_close)
             QTest.keyClick(tab.tree, Qt.Key.Key_Backspace, Qt.KeyboardModifier.ControlModifier)
             for _ in range(30):
                 pump()
@@ -55,5 +58,6 @@ with tempfile.TemporaryDirectory() as directory:
         assert json.loads(log.read_text()) == ['-F', str(file)]
         assert file.exists(), 'test executable must not trash anything'
         assert window.trash_action.isEnabled()
+        window.preview.close.assert_called_once()
         window.close()
 print('PASS: no-selection refusal, literal argument handling, Finder Put Back flag, async completion')

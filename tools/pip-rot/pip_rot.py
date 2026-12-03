@@ -681,6 +681,9 @@ class Browser(QMainWindow):
             if code:
                 QMessageBox.warning(self, "Pip Rot", stderr or "Some items could not be moved to Trash.")
             else:
+                if any(preview_path.is_relative_to(Path(path))
+                       for preview_path in self.preview.paths for path in paths):
+                    self.preview.close()
                 self.statusBar().showMessage(f"Moved {len(paths)} item(s) to Trash — restore with Finder’s Put Back", 5000)
             cleanup()
             self.publish_selection()

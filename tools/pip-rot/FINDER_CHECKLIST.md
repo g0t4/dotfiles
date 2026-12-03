@@ -81,7 +81,12 @@ when checking items off; failures stay unchecked.
 - [ ] Verify single-directory entry and opening multiple selected directories in tabs.
 - [ ] Open With app chooser / choosing a nondefault handler. Missing in native UI.
 - [ ] Verify Space Quick Look, dismissal, and behavior on multiple selected files.
-  Implemented through qlmanage; `preview_test.py`.
+  Implemented through qlmanage for non-video files and mpv for videos; `preview_test.py`.
+- [x] Avoid the qlmanage movie crash: route videos to mpv; preserve Space toggle
+  and selection replacement; close matching previews after successful Trash.
+  `preview_test.py`, `trash_test.py`; real generated-video decode passed headlessly.
+- [ ] Live: verify mpv preview stays above Pip Rot without taking keyboard focus
+  during repeated preview/Trash navigation.
 - [ ] Verify hidden-file toggle and sorting; persistence of column layout is separate.
 - [ ] Sidebar favorites, mounted volumes, and common-folder shortcuts. Assess need.
 

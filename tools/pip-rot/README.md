@@ -170,17 +170,30 @@ different `/usr/bin/trash` that does not accept `-F`; it is not used here.
 ## Preview
 
 Focus the tree and press **Space** (or choose View → Quick Look) to preview the
-selected file(s) or directory using macOS `/usr/bin/qlmanage -p`. Press Space
+selected file(s) or directory. Videos use **mpv** because Apple's `qlmanage` movie
+preview can abort with `Setting highlightedTimeRanges is not supported in your app`.
+Other formats use macOS `/usr/bin/qlmanage -p`. Press Space
 again from the tree to close that preview. If the selection changed, Space
-replaces the old preview with the new selection. Quick Look owns its floating
-window and its native close/Escape behavior. Space inside the location field
+replaces the old preview with the new selection. Video previews play at normal
+quality, float above Pip Rot without requesting keyboard focus, and stay open at
+end-of-file. Trashing the previewed item (or a containing directory) closes its
+preview after Trash succeeds. If a selection mixes videos and other files, the
+video preview plays only the videos. Quick Look keeps its native window behavior
+for other formats. Space inside the location field
 remains ordinary typing.
 
 Pip Rot owns only the helper it launches and closes it when its browser window
 closes. Selection changes alone do not update a running preview in this first
 version. `preview.py:preview_command` is the dispatch point for future
-format-specific overrides; all formats currently use Quick Look. No bat/jq
-renderer is implemented yet.
+format-specific overrides. Install mpv with `brew install mpv` if missing; resolution
+checks PATH, `~/.nix-profile/bin`, and standard Homebrew locations. Missing mpv
+produces an actionable error instead of falling back to the crashing movie helper.
+No bat/jq renderer is implemented yet. Long helper crash reports go to
+`~/.local/share/devtools/pip-rot.log`; the dialog stays brief.
+
+2026-12-03 verification: preview lifecycle/dispatch and Trash integration tests
+passed. Real mpv decoded a generated MP4 using the preview arguments with headless
+video output; visible window placement/focus still needs an interactive tryout.
 
 ```sh
 QT_QPA_PLATFORM=offscreen uv run --project tools/pip-rot python tools/pip-rot/preview_test.py

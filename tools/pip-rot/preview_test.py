@@ -67,6 +67,17 @@ with tempfile.TemporaryDirectory() as directory:
         assert json.loads(log.read_text().splitlines()[-1]) == [str(second)]
         window.close()
         assert window.preview.process is None
+    video = root / 'take $ café.MOV'
+    video.touch()
+    with patch('preview.shutil.which', return_value='/fake/mpv') as resolver:
+        command = preview_command([video, first])
+        assert command[0] == '/fake/mpv'
+        assert command[command.index('--') + 1:] == [str(video)]
+        assert '--focus-on=never' in command and '--keep-open=yes' in command
+        assert '.nix-profile/bin' in resolver.call_args.kwargs['path']
+    fake_folder = root / 'directory.mp4'
+    fake_folder.mkdir()
+    assert preview_command([fake_folder])[0] == '/usr/bin/qlmanage'
     controller = PreviewController()
     errors = []
     controller.error.connect(errors.append)
@@ -74,4 +85,17 @@ with tempfile.TemporaryDirectory() as directory:
         controller.toggle([first])
         until(lambda: bool(errors))
         assert controller.process is None
-print('PASS: Quick Look default, tree-only Space, empty selection, toggle, switching, literal paths, cleanup, launch error')
+    errors.clear()
+    with patch('preview.shutil.which', return_value=None):
+        controller.toggle([video])
+        assert controller.process is None
+        assert 'mpv' in errors[-1]
+    errors.clear()
+    crash = root / 'crash.py'
+    crash.write_text('import sys; sys.stderr.write("crash details" * 1000); sys.exit(1)')
+    with patch('preview.preview_command', return_value=[sys.executable, str(crash)]), patch('preview.log_refresh') as logger:
+        controller.toggle([first])
+        until(lambda: bool(errors) and controller.process is None)
+        assert len(errors[-1]) < 200
+        assert len(logger.call_args.args[2]['stderr']) > 800
+print('PASS: video dispatch, missing player, bounded crash message, Quick Look default, tree-only Space, empty selection, toggle, switching, literal paths, cleanup, launch error')

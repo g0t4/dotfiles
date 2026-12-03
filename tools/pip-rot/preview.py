@@ -1,9 +1,24 @@
-"""Preview dispatch and lifecycle. Quick Look is the default backend."""
+"""Isolated previews: mpv for videos, Quick Look for other files."""
+from pathlib import Path
+import os
+import shutil
+
+from media import VIDEO_SUFFIXES
+from diagnostics import log_refresh
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 
 def preview_command(paths):
-    """Future format-specific backends can be selected here."""
+    videos = [path for path in paths if Path(path).suffix.lower() in VIDEO_SUFFIXES and not Path(path).is_dir()]
+    if videos:
+        search = os.pathsep.join([os.environ.get('PATH', ''),
+                                  str(Path.home() / '.nix-profile/bin'), '/opt/homebrew/bin', '/usr/local/bin'])
+        executable = shutil.which('mpv', path=search)
+        if not executable:
+            raise FileNotFoundError('Video preview needs mpv (brew install mpv). Quick Look’s video helper crashes on this macOS.')
+        return [executable, '--no-config', '--force-window=yes', '--keep-open=yes',
+                '--focus-on=never', '--ontop', '--autofit=80%x80%',
+                '--title=Pip Rot Preview', '--', *map(str, videos)]
     return ['/usr/bin/qlmanage', '-p', *map(str, paths)]
 
 
@@ -30,6 +45,11 @@ class PreviewController(QObject):
             self.start(paths)
 
     def start(self, paths):
+        try:
+            command = preview_command(paths)
+        except OSError as error:
+            self.error.emit(str(error))
+            return
         self.paths = paths
         self.stopping = False
         process = QProcess(self)
@@ -45,7 +65,9 @@ class PreviewController(QObject):
                 return
             if code and not self.stopping:
                 message = bytes(process.readAllStandardError()).decode(errors='replace').strip()
-                self.error.emit(message or 'Quick Look could not preview this selection.')
+                log_refresh('preview-failed', paths[0], {'command': command, 'exit_code': code, 'stderr': message})
+                self.error.emit('Preview helper failed. Details are in ~/.local/share/devtools/pip-rot.log.'
+                                if len(message) > 800 else message or 'Could not preview this selection.')
             self.process = None
             process.deleteLater()
             pending, self.pending = self.pending, None
@@ -60,7 +82,6 @@ class PreviewController(QObject):
         process.finished.connect(completed)
         process.errorOccurred.connect(failed)
         self._stop_timer = timer
-        command = preview_command(paths)
         process.start(command[0], command[1:])
 
     def close(self):
