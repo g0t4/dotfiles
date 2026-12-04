@@ -18,6 +18,17 @@ __all__ = [
 ]
 
 
+# TODOs
+# can we get icons like `eza`
+#
+# *** pass `fd` args (at least the ones I prefer to use)
+#   --type dir    # limit to dirs
+#   --unrestricted
+#   --hidden
+#   --color auto/always/none  # we may need to decide for the fd command and just tell it which value to use?
+#
+#   these should be tab completable... perhaps we can use `fd` for tab completion after our additions (if we have any)
+
 def _normalize_path(path: str = ".") -> str:
     """Normalize a path string for use as a fd search path and root label.
 

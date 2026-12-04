@@ -541,94 +541,15 @@ abbr --add finddr --set-cursor 'find . -type d -iregex ".*%.*"' # another idea t
 
 ###### tree ######
 
-# - only show directories
-#   - show w/ eza --only-dirs
-#   - show w/ tree cmd's -d
-function treed
-    # PRN add treehd/treeud and add L expansions below too
-    if command -q eza
-        tree --only-dirs
-    else
-        command tree -d
-    end
-end
-
-set package_dirs "node_modules|bower_components|.git|.venv|iterm2env"
-set more_ignore_dirs "*.lproj" # in /Applications/*/Contents/Resources/*.lproj (I hate seeing these in normal tree output)
-
-if status is-interactive
-    function tree
-        # TODO I might like to write something a bit more flexible for ignoring dirs... the globs are somewhat fragile... like I'd prefer *.lproj to be limited to Contents/Resources/*.lproj but that doesn't work
-        #  what if I had a builder that looked at the path passed and based on it activated/inactivated ignore globs and maybe other parameters?
-        # FYI verify icdiff (drop --icons and run -L1/2 if diffs to find them w/o lotsa scrolling)
-        if command -q eza
-            eza --tree --group-directories-first \
-                --ignore-glob $package_dirs --ignore-glob "*.lproj" \
-                --color-scale=all \
-                # FYI adding always for cases where I wrap calls to fish functions with subprocess.run as a simple stop gap to assume those are always connected to a TTY... we'll see how this works out
-                --color always \
-                --icons always \
-                --git-repos --git-ignore $argv
-        else
-            command tree --dirsfirst --noreport --filelimit 100 \
-                -I $package_dirs -I $more_ignore_dirs \
-                --gitignore $argv
-        end
-        # else if command -q lsd
-        #    lsd --tree --group-dirs first --ignore "node_modules|bower_components|.git" --color always $argv
-        #    return
-    end
-end
-
-# file types and corresponding options:
-# - dotfiles/dirs
-#   - show w/ eza --all
-#   - show w/ tree cmd's -a
-# - gitignores/ignores
-#   - hide w/ eza --git-ignore
-#   - hide w/ tree cmd's --gitignore
-# - package dirs
-#   - hide w/ eza --ignore-glob $package_dirs
-#   - hide w/ tree cmd's -I $package_dirs
-
-function treeh
-    # show ignores + dotfiles/dirs but not package_dirs
-    # FYI not quite like ag -h b/c that still hides .gitignore files and shows package dirs (flip of this one), work on naming over time
-    if command -q eza
-        eza --tree --group-directories-first --ignore-glob $package_dirs --color-scale=all --icons --git-repos --all $argv
-    else
-        command tree --dirsfirst --noreport --filelimit 100 -I $package_dirs -a $argv
-    end
-end
-
-function treeu
-    # u = unrestricted (like ag -u)
-    if command -q eza
-        eza --tree --group-directories-first --color-scale=all --icons --git-repos --all $argv
-    else
-        command tree --dirsfirst --noreport --filelimit 100 -a $argv
-    end
-end
-
-# treeX => tree -L X
+# tree1 => tree --max-depth 1
 abbr --add _treeX --regex 'tree\d+' --function treeX
 function treeX
-    string replace --regex '^tree' 'tree -L' $argv
+    string replace --regex '^tree' 'tree --max-depth ' $argv
 end
-# treedX => treed -L X
+# treed1 => tree --type dir --max-depth 1
 abbr --add _treedX --regex 'treed\d+' --function treedX
 function treedX
-    string replace --regex '^treed' "treed -L" $argv
-end
-# treehX => treeh -L X
-abbr --add _treehX --regex 'treeh\d+' --function treehX
-function treehX
-    string replace --regex '^treeh' "treeh -L" $argv
-end
-# treeuX => treeu -L X
-abbr --add _treeuX --regex 'treeu\d+' --function treeuX
-function treeuX
-    string replace --regex '^treeu' "treeu -L" $argv
+    string replace --regex '^treed' "tree --type dir --max-depth " $argv
 end
 
 # *** *z functions to combine z cmd w/ opening editor to the repo root

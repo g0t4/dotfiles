@@ -64,8 +64,6 @@ def register_files_abbreviations():
     abbr('finddr', 'find . -type d -iregex ".*%.*"', cursor_marker="%")
     abbr(re.compile('tree\\d+'), abbr_from_fish_function('treeX'))
     abbr(re.compile('treed\\d+'), abbr_from_fish_function('treedX'))
-    abbr(re.compile('treeh\\d+'), abbr_from_fish_function('treehX'))
-    abbr(re.compile('treeu\\d+'), abbr_from_fish_function('treeuX'))
     abbr('nvim_start_server_attached', 'nvim --listen localhost:6666')
     abbr('nvim_start_server_not_attached', 'nvim --listen localhost:6666 --embed')
     abbr('nvim_client_attach_ui', 'nvim --server localhost:6666 --remote-ui')
