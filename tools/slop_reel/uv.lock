@@ -1413,8 +1413,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pyside6" },
     { name = "python-mpv" },
-    { name = "wes-ai-shared" },
-    { name = "wes-syntax" },
+    { name = "wes-package" },
 ]
 
 [package.dev-dependencies]
@@ -1433,8 +1432,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=11" },
     { name = "pyside6", specifier = ">=6.8,<7" },
     { name = "python-mpv", specifier = ">=1.0" },
-    { name = "wes-ai-shared", editable = "../ai_shared" },
-    { name = "wes-syntax", editable = "../wes_package" },
+    { name = "wes-package", editable = "../wes_package" },
 ]
 
 [package.metadata.requires-dev]
@@ -1746,29 +1744,17 @@ wheels = [
 ]
 
 [[package]]
-name = "wes-ai-shared"
-version = "0.1.0"
-source = { editable = "../ai_shared" }
-dependencies = [
-    { name = "httpx" },
-    { name = "langchain-llama-server" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.28" },
-    { name = "langchain-llama-server" },
-]
-
-[[package]]
-name = "wes-syntax"
+name = "wes-package"
 version = "0.1.0"
 source = { editable = "../wes_package" }
 dependencies = [
     { name = "argcomplete" },
     { name = "colorspacious" },
+    { name = "httpx" },
+    { name = "langchain-llama-server" },
     { name = "pillow" },
     { name = "pygments" },
+    { name = "pyyaml" },
     { name = "rich" },
     { name = "xonsh" },
 ]
@@ -1777,8 +1763,11 @@ dependencies = [
 requires-dist = [
     { name = "argcomplete", specifier = ">=3.7,<4" },
     { name = "colorspacious", specifier = ">=1.1.2,<2" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "langchain-llama-server" },
     { name = "pillow", specifier = ">=11,<13" },
     { name = "pygments", specifier = ">=2.19,<3" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "rich", specifier = ">=13.9,<15" },
     { name = "xonsh", specifier = ">=0.24,<0.25" },
 ]
