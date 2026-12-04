@@ -25,6 +25,7 @@ from wes_fish_bridge import FishFunctionError, fish_function_stream_tty_invoke
 from wes_fish_z import FishZ, FishZError
 from wes_interactive_cat import InteractiveCat
 from wes_recent_directories import pick_recent_directory
+from wes_rename import rn
 from wes_logging import ensure_logger_is_setup, get_wes_logger
 from wes_fzf_pickers import (
     FzfMru,
@@ -291,6 +292,11 @@ def _take(args, stdout=None, stderr=None, **_):
 
 
 aliases["take"] = _take
+
+# Safe interactive rename: `rn source` shows the absolute path and opens your
+# editor to edit it, or `rn source target` renames non-interactively.  Creates
+# parent directories and refuses to clobber an existing target by default.
+aliases["rn"] = rn
 
 
 _files_z = FishZ()
