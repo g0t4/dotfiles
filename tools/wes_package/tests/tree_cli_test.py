@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from wes.treeify import FILE_ICONS, FOLDER_ICON
+
 
 WES_PACKAGE_DIR = Path(__file__).parents[1]
 
@@ -204,3 +206,18 @@ def test_tree_no_color_when_piped(tmp_path: Path) -> None:
     result = run_tree(tmp_path, ".")
     assert result.returncode == 0, result.stderr
     assert "\x1b[" not in result.stdout
+
+
+def test_tree_icons(tmp_path: Path) -> None:
+    """tree --icons passes the flag through to treeify."""
+    (tmp_path / "a.py").write_text("")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "c.txt").write_text("")
+
+    result = run_tree(tmp_path, "--icons", ".")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        f"{FILE_ICONS['py']} a.py\n"
+        f"{FOLDER_ICON} sub\n"
+        f"└── {FILE_ICONS['txt']} c.txt\n"
+    )

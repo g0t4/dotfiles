@@ -10,10 +10,12 @@ search path — but the results are rendered as a tree.
     tree -g '*.py'              # glob search for python files
     tree -H --exclude node_modules ~/project
     tree --ascii txt            # ascii branch characters
+    tree --icons txt            # prepend Nerd Font icons per filetype
     tree --color never          # disable color explicitly
 
-Everything except ``--ascii`` is passed straight to ``fd``. ``--null``/-0
-is shared: it is forwarded to both ``fd`` (as ``--print0``) and ``treeify``.
+Everything except ``--ascii`` and ``--icons`` is passed straight to ``fd``.
+``--null``/-0 is shared: it is forwarded to both ``fd`` (as ``--print0``)
+and ``treeify``.
 When writing to a terminal, ``--color always`` is added to ``fd`` so file
 names stay colored; pass ``--color never`` (or any ``--color`` value) to
 choose otherwise.
@@ -27,24 +29,27 @@ from collections.abc import Sequence
 from wes.treeify import treeify_paths
 
 
-def _split_args(argv: Sequence[str]) -> tuple[bool, bool, list[str]]:
+def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, list[str]]:
     """Split argv into treeify flags and the args to forward to fd.
 
-    Returns ``(ascii_mode, null_mode, fd_args)``.
+    Returns ``(ascii_mode, null_mode, icons, fd_args)``.
     """
     ascii_mode = False
     null_mode = False
+    icons = False
     fd_args: list[str] = []
 
     for arg in argv:
         if arg == "--ascii":
             ascii_mode = True
+        elif arg == "--icons":
+            icons = True
         elif arg in ("--null", "-0"):
             null_mode = True
         else:
             fd_args.append(arg)
 
-    return ascii_mode, null_mode, fd_args
+    return ascii_mode, null_mode, icons, fd_args
 
 
 def _color_explicitly_set(fd_args: list[str]) -> bool:
@@ -66,7 +71,7 @@ def run(argv: Sequence[str]) -> int:
     """Run fd with the given args and pipe the results through treeify."""
     import subprocess
 
-    ascii_mode, null_mode, fd_args = _split_args(argv)
+    ascii_mode, null_mode, icons, fd_args = _split_args(argv)
 
     if null_mode:
         fd_args.append("--print0")
@@ -89,7 +94,7 @@ def run(argv: Sequence[str]) -> int:
     else:
         paths = result.stdout.splitlines()
 
-    output = treeify_paths(paths, ascii_mode=ascii_mode)
+    output = treeify_paths(paths, ascii_mode=ascii_mode, icons=icons)
     if output:
         sys.stdout.write(output + "\n")
     return 0

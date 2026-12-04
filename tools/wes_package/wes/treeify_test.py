@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from wes.treeify import Node, build_tree, render_tree, render_trees, treeify_paths
+from wes.treeify import (
+    FILE_ICON,
+    FILE_ICONS,
+    FOLDER_ICON,
+    Node,
+    _icon_for_filename,
+    build_tree,
+    render_tree,
+    render_trees,
+    treeify_paths,
+)
 
 
 def _names(node: Node) -> list[str]:
@@ -190,3 +200,37 @@ class TestTreeifyPaths:
             "|-- a.txt\n"
             "\\-- b.txt"
         )
+
+
+class TestIcons:
+    def test_icons_files_and_dirs(self) -> None:
+        output = treeify_paths(["./a.py", "./b.txt", "./sub/c.py"], icons=True)
+        assert output == (
+            f"{FOLDER_ICON} .\n"
+            f"├── {FILE_ICONS['py']} a.py\n"
+            f"├── {FILE_ICONS['txt']} b.txt\n"
+            f"└── {FOLDER_ICON} sub\n"
+            f"    └── {FILE_ICONS['py']} c.py"
+        )
+
+    def test_no_icons_by_default(self) -> None:
+        output = treeify_paths(["./a.py", "./sub/c.py"])
+        assert output == (
+            ".\n"
+            "├── a.py\n"
+            "└── sub\n"
+            "    └── c.py"
+        )
+
+    def test_empty_directory_trailing_slash(self) -> None:
+        output = treeify_paths(["emptydir/"], icons=True)
+        assert output == f"{FOLDER_ICON} emptydir"
+
+    def test_unknown_extension_uses_file_icon(self) -> None:
+        output = treeify_paths(["./a.unknown"], icons=True)
+        assert output == f"{FOLDER_ICON} .\n└── {FILE_ICON} a.unknown"
+
+    def test_icon_for_filename(self) -> None:
+        assert _icon_for_filename("x.py") == FILE_ICONS["py"]
+        assert _icon_for_filename("x.md") == FILE_ICONS["md"]
+        assert _icon_for_filename("x.zzz") == FILE_ICON

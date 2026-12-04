@@ -23,6 +23,7 @@ builds trees from any iterable of path strings and renders them with unicode
 fd . . | treeify              # pretty (default)
 fd . . | treeify --ascii      # ascii branches
 fd -0 . . | treeify --null    # NUL-separated input
+fd . . | treeify --icons      # Nerd Font icons per filetype
 ```
 
 ```python
@@ -47,12 +48,14 @@ tree txt ~/project          # regex search 'txt' rooted at ~/project
 tree -g '*.py'              # glob search for python files
 tree -H --exclude node_modules ~/project
 tree --ascii txt            # ascii branch characters
+tree --icons txt            # Nerd Font icons per filetype
 tree -0 txt | other         # NUL-separated output
 ```
 
 When writing to a terminal, `tree` adds `--color always` to `fd` so file
 names stay colored; pass `--color never` (or any `--color` value) to choose
-otherwise.
+otherwise. `--icons` prepends a Nerd Font icon to each entry based on its
+type (folders, or by file extension).
 
 ## wes.syntax
 
