@@ -44,7 +44,16 @@ tree ~/project        # tree of a directory (pretty)
 tree .                # tree of the current directory
 tree --ascii ~/project # ascii branches
 tree --hidden ~/project # include hidden files
-tree --depth 2 ~/project # limit depth
+tree --max-depth 2 ~/project # limit depth
+
+# Common fd options are accepted directly:
+tree --glob '*.py' ~/project       # glob filter
+tree --type f ~/project            # files only
+tree --extension py ~/project      # py files only
+tree --color always ~/project      # colorized fd output (ANSI stripped)
+
+# Any other fd option can be passed after --:
+tree ~/project -- --exclude node_modules
 ```
 
 ```python

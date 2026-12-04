@@ -3,10 +3,15 @@
 This module provides the library core for the ``tree`` command, and is also
 usable from Python code. It runs ``fd`` to list files (respecting ignore
 files) and builds a tree using ``wes.treeify``.
+
+It supports passing through additional ``fd`` options, and handles ANSI
+color codes emitted by ``fd --color always`` by stripping them before
+treeifying.
 """
 
 from __future__ import annotations
 
+import re
 import os
 import subprocess
 
@@ -16,6 +21,10 @@ __all__ = [
     "build_directory_tree",
     "render_directory",
 ]
+
+
+# Matches ANSI escape sequences like ``\x1b[1;34m``
+ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
 
 
 # TODOs
@@ -46,15 +55,22 @@ def _normalize_path(path: str = ".") -> str:
 def _fd_paths(
     search_path: str,
     *,
+    pattern: str = ".",
     hidden: bool = False,
     max_depth: int | None = None,
+    extra_args: list[str] | None = None,
+    null_separated: bool = False,
 ) -> list[str]:
-    """Run ``fd`` and return the raw output lines."""
-    args = ["fd", "."]
+    """Run ``fd`` and return the raw output lines, stripped of ANSI codes."""
+    args = ["fd", pattern]
     if hidden:
         args.append("-H")
     if max_depth is not None:
         args.extend(["--max-depth", str(max_depth)])
+    if null_separated:
+        args.append("--print0")
+    if extra_args:
+        args.extend(extra_args)
     args.append(search_path)
 
     result = subprocess.run(args, capture_output=True, text=True, check=False)
@@ -62,7 +78,11 @@ def _fd_paths(
         raise RuntimeError(
             f"fd failed with exit code {result.returncode}: {result.stderr.strip()}"
         )
-    return result.stdout.splitlines()
+    # Strip ANSI color codes emitted by fd --color always
+    clean_output = ANSI_ESCAPE_PATTERN.sub("", result.stdout)
+    if null_separated:
+        return [part for part in clean_output.split("\0") if part]
+    return clean_output.splitlines()
 
 
 def _strip_prefix(line: str, search_path: str) -> str:
@@ -95,8 +115,11 @@ def _add_or_find_child(parent: Node, name: str) -> Node:
 def build_directory_tree(
     path: str = ".",
     *,
+    pattern: str = ".",
     hidden: bool = False,
     max_depth: int | None = None,
+    extra_args: list[str] | None = None,
+    null_separated: bool = False,
 ) -> Node:
     """Build a tree for a directory by running ``fd``.
 
@@ -104,7 +127,14 @@ def build_directory_tree(
     from ``fd``'s relative output.
     """
     search_path = _normalize_path(path)
-    lines = _fd_paths(search_path, hidden=hidden, max_depth=max_depth)
+    lines = _fd_paths(
+        search_path,
+        pattern=pattern,
+        hidden=hidden,
+        max_depth=max_depth,
+        extra_args=extra_args,
+        null_separated=null_separated,
+    )
 
     root = Node(name=search_path)
     for line in lines:
@@ -124,10 +154,20 @@ def build_directory_tree(
 def render_directory(
     path: str = ".",
     *,
+    pattern: str = ".",
     hidden: bool = False,
     max_depth: int | None = None,
     ascii_mode: bool = False,
+    extra_args: list[str] | None = None,
+    null_separated: bool = False,
 ) -> str:
     """Render a directory as a tree string."""
-    root = build_directory_tree(path, hidden=hidden, max_depth=max_depth)
+    root = build_directory_tree(
+        path,
+        pattern=pattern,
+        hidden=hidden,
+        max_depth=max_depth,
+        extra_args=extra_args,
+        null_separated=null_separated,
+    )
     return render_tree(root, ascii_mode=ascii_mode)

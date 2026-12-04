@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from wes.tree import (
+    _fd_paths,
     _normalize_path,
     _strip_prefix,
     build_directory_tree,
@@ -112,3 +113,43 @@ class TestRenderDirectory:
             "|-- a.txt\n"
             "\\-- b.txt"
         )
+
+
+class TestFdPaths:
+    def test_pattern(self, tmp_path: Path) -> None:
+        """Test _fd_paths with a search pattern."""
+        (tmp_path / "a.txt").write_text("")
+        (tmp_path / "b.txt").write_text("")
+        (tmp_path / "notes.txt").write_text("")
+
+        result = _fd_paths(str(tmp_path), pattern="notes")
+        assert result == [str(tmp_path / "notes.txt")]
+
+    def test_extra_args(self, tmp_path: Path) -> None:
+        """Test _fd_paths with extra fd args."""
+        (tmp_path / "a.txt").write_text("")
+        (tmp_path / "b.txt").write_text("")
+        (tmp_path / "node_modules").mkdir()
+        (tmp_path / "node_modules" / "skip.txt").write_text("")
+
+        result = _fd_paths(str(tmp_path), extra_args=["--exclude", "node_modules"])
+        assert result == [str(tmp_path / "a.txt"), str(tmp_path / "b.txt")]
+
+    def test_null_separated(self, tmp_path: Path) -> None:
+        """Test _fd_paths with NUL-separated output."""
+        (tmp_path / "a.txt").write_text("")
+        (tmp_path / "b.txt").write_text("")
+
+        result = _fd_paths(str(tmp_path), null_separated=True)
+        assert result == [str(tmp_path / "a.txt"), str(tmp_path / "b.txt")]
+
+    def test_ansi_stripped(self, tmp_path: Path) -> None:
+        """Test that ANSI escape codes are stripped from fd output."""
+        (tmp_path / "a.txt").write_text("")
+
+        # We can't easily force fd to output color codes, but we can verify
+        # the regex matches ANSI escape sequences
+        from wes.tree import ANSI_ESCAPE_PATTERN
+
+        assert ANSI_ESCAPE_PATTERN.sub("", "\x1b[1;34mfoo\x1b[0m") == "foo"
+        assert ANSI_ESCAPE_PATTERN.sub("", "\x1b[0mfoo") == "foo"

@@ -19,6 +19,8 @@ set argcomplete_commands \
     view_trace_tui \
     pii_scanner \
     browse_traces \
+    tree \
+    treeify \
 
     #
     pytest
