@@ -13,6 +13,46 @@ TODO:
 
 Basically customizations to `rich.print` (i.e. combine with my `wes.syntax` theme)
 
+## wes.treeify
+
+Convert a flat list of paths into a tree view. The core library (`wes.treeify`)
+builds trees from any iterable of path strings and renders them with unicode
+(pretty, default) or ASCII branch characters.
+
+```sh
+fd . . | treeify              # pretty (default)
+fd . . | treeify --ascii      # ascii branches
+fd -0 . . | treeify --null    # NUL-separated input
+```
+
+```python
+from wes.treeify import treeify_paths, build_tree, render_tree
+
+output = treeify_paths(["./a.txt", "./b.txt", "./subdir/c.txt"])
+roots = build_tree(["./a.txt", "./subdir/c.txt"])
+plain = render_tree(roots[0], ascii_mode=True)
+```
+
+## wes.tree
+
+Combine `fd` + `treeify` into a single `tree` command. Runs `fd` to list files
+(respecting ignore files, hidden settings, etc.) and renders the result as a
+tree.
+
+```sh
+tree ~/project        # tree of a directory (pretty)
+tree .                # tree of the current directory
+tree --ascii ~/project # ascii branches
+tree --hidden ~/project # include hidden files
+tree --depth 2 ~/project # limit depth
+```
+
+```python
+from wes.tree import render_directory
+
+output = render_directory("~/project")
+```
+
 ## wes.syntax
 
 Reusuable python modules

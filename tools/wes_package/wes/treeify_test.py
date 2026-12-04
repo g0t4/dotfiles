@@ -1,0 +1,192 @@
+"""Tests for the wes.treeify library."""
+
+from __future__ import annotations
+
+from wes.treeify import Node, build_tree, render_tree, render_trees, treeify_paths
+
+
+def _names(node: Node) -> list[str]:
+    """Return the names of a node's children."""
+    return [child.name for child in node.children]
+
+
+class TestBuildTree:
+    def test_single_relative_path(self) -> None:
+        roots = build_tree(["subdir/c.txt"])
+        assert len(roots) == 1
+        assert roots[0].name == "subdir"
+        assert _names(roots[0]) == ["c.txt"]
+
+    def test_curdir_prefix(self) -> None:
+        roots = build_tree(["./a.txt", "./b.txt", "./subdir/c.txt"])
+        assert len(roots) == 1
+        assert roots[0].name == "."
+        assert _names(roots[0]) == ["a.txt", "b.txt", "subdir"]
+        subdir = roots[0].children[2]
+        assert _names(subdir) == ["c.txt"]
+
+    def test_absolute_paths(self) -> None:
+        roots = build_tree(["/tmp/foo/a.txt", "/tmp/foo/b.txt"])
+        assert len(roots) == 1
+        assert roots[0].name == "/"
+        tmp = roots[0].children[0]
+        assert tmp.name == "tmp"
+        foo = tmp.children[0]
+        assert foo.name == "foo"
+        assert _names(foo) == ["a.txt", "b.txt"]
+
+    def test_multiple_roots(self) -> None:
+        roots = build_tree(["a.txt", "b.txt", "c/d.txt"])
+        assert len(roots) == 3
+        assert roots[0].name == "a.txt"
+        assert roots[1].name == "b.txt"
+        assert roots[2].name == "c"
+        assert _names(roots[2]) == ["d.txt"]
+
+    def test_duplicate_paths_merge(self) -> None:
+        roots = build_tree(["./a.txt", "./a.txt", "./subdir/c.txt"])
+        assert len(roots) == 1
+        assert roots[0].name == "."
+        assert _names(roots[0]) == ["a.txt", "subdir"]
+
+    def test_empty_lines_ignored(self) -> None:
+        roots = build_tree(["./a.txt", "", "  ", "./b.txt"])
+        assert len(roots) == 1
+        assert _names(roots[0]) == ["a.txt", "b.txt"]
+
+    def test_empty_input(self) -> None:
+        roots = build_tree([])
+        assert roots == []
+
+    def test_deep_nesting(self) -> None:
+        roots = build_tree(["./deep/deeper/deepest/leaf.txt"])
+        assert roots[0].name == "."
+        deep = roots[0].children[0]
+        assert deep.name == "deep"
+        deeper = deep.children[0]
+        assert deeper.name == "deeper"
+        deepest = deeper.children[0]
+        assert deepest.name == "deepest"
+        assert _names(deepest) == ["leaf.txt"]
+
+    def test_path_with_spaces(self) -> None:
+        roots = build_tree(["./my dir/my file.txt"])
+        assert roots[0].name == "."
+        my_dir = roots[0].children[0]
+        assert my_dir.name == "my dir"
+        assert _names(my_dir) == ["my file.txt"]
+
+    def test_trailing_slash(self) -> None:
+        roots = build_tree(["./subdir/", "./subdir/c.txt"])
+        assert roots[0].name == "."
+        subdir = roots[0].children[0]
+        assert subdir.name == "subdir"
+        assert _names(subdir) == ["c.txt"]
+
+    def test_root_label_only(self) -> None:
+        roots = build_tree(["."])
+        assert len(roots) == 1
+        assert roots[0].name == "."
+        assert roots[0].children == []
+
+
+class TestRenderTree:
+    def test_render_simple_tree_pretty(self) -> None:
+        roots = build_tree(["./a.txt", "./b.txt", "./subdir/c.txt"])
+        output = render_trees(roots)
+        assert output == (
+            ".\n"
+            "├── a.txt\n"
+            "├── b.txt\n"
+            "└── subdir\n"
+            "    └── c.txt"
+        )
+
+    def test_render_simple_tree_ascii(self) -> None:
+        roots = build_tree(["./a.txt", "./b.txt", "./subdir/c.txt"])
+        output = render_trees(roots, ascii_mode=True)
+        assert output == (
+            ".\n"
+            "|-- a.txt\n"
+            "|-- b.txt\n"
+            "\\-- subdir\n"
+            "    \\-- c.txt"
+        )
+
+    def test_render_deep_nesting(self) -> None:
+        roots = build_tree(["./deep/deeper/deepest/leaf.txt"])
+        output = render_tree(roots[0])
+        assert output == (
+            ".\n"
+            "└── deep\n"
+            "    └── deeper\n"
+            "        └── deepest\n"
+            "            └── leaf.txt"
+        )
+
+    def test_render_deep_nesting_ascii(self) -> None:
+        roots = build_tree(["./deep/deeper/deepest/leaf.txt"])
+        output = render_tree(roots[0], ascii_mode=True)
+        assert output == (
+            ".\n"
+            "\\-- deep\n"
+            "    \\-- deeper\n"
+            "        \\-- deepest\n"
+            "            \\-- leaf.txt"
+        )
+
+    def test_render_with_siblings_at_multiple_levels(self) -> None:
+        roots = build_tree(
+            [
+                "./a.txt",
+                "./b.txt",
+                "./deep/deeper/deepest/leaf.txt",
+                "./subdir/c.txt",
+                "./subdir/d.txt",
+            ]
+        )
+        output = render_tree(roots[0])
+        assert output == (
+            ".\n"
+            "├── a.txt\n"
+            "├── b.txt\n"
+            "├── deep\n"
+            "│   └── deeper\n"
+            "│       └── deepest\n"
+            "│           └── leaf.txt\n"
+            "└── subdir\n"
+            "    ├── c.txt\n"
+            "    └── d.txt"
+        )
+
+    def test_render_multiple_roots(self) -> None:
+        roots = build_tree(["a.txt", "b.txt", "c/d.txt"])
+        output = render_trees(roots)
+        assert output == (
+            "a.txt\n"
+            "b.txt\n"
+            "c\n"
+            "└── d.txt"
+        )
+
+    def test_render_empty(self) -> None:
+        output = render_trees([])
+        assert output == ""
+
+
+class TestTreeifyPaths:
+    def test_treeify_paths_convenience(self) -> None:
+        output = treeify_paths(["./a.txt", "./b.txt"])
+        assert output == (
+            ".\n"
+            "├── a.txt\n"
+            "└── b.txt"
+        )
+
+    def test_treeify_paths_ascii(self) -> None:
+        output = treeify_paths(["./a.txt", "./b.txt"], ascii_mode=True)
+        assert output == (
+            ".\n"
+            "|-- a.txt\n"
+            "\\-- b.txt"
+        )
