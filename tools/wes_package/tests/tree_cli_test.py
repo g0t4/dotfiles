@@ -148,3 +148,59 @@ def test_tree_fd_error(tmp_path: Path) -> None:
     result = run_tree(WES_PACKAGE_DIR, "bad", str(tmp_path), "--this-is-not-an-fd-flag")
     assert result.returncode != 0
     assert result.stderr
+
+
+def _run_tree_with_tty(cwd: Path, *args: str) -> bytes:
+    """Run tree with stdout attached to a pseudo-terminal (isatty() == True)."""
+    import os
+    import pty
+    import subprocess
+
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "tools.tree", *args],
+        cwd=cwd,
+        stdout=slave,
+        stderr=subprocess.STDOUT,
+        close_fds=True,
+    )
+    os.close(slave)
+    data = b""
+    while True:
+        try:
+            chunk = os.read(master, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        data += chunk
+    os.close(master)
+    proc.wait()
+    return data
+
+
+def test_tree_color_when_tty(tmp_path: Path) -> None:
+    """tree injects --color always when stdout is a terminal."""
+    (tmp_path / "a.txt").write_text("")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "c.txt").write_text("")
+
+    output = _run_tree_with_tty(tmp_path, ".")
+    assert b"\x1b[" in output  # ANSI color codes present
+
+
+def test_tree_color_never_respected(tmp_path: Path) -> None:
+    """tree does not inject color when the user passes --color never."""
+    (tmp_path / "a.txt").write_text("")
+
+    output = _run_tree_with_tty(tmp_path, ".", "--color", "never")
+    assert b"\x1b[" not in output
+
+
+def test_tree_no_color_when_piped(tmp_path: Path) -> None:
+    """tree does not inject color when stdout is not a terminal."""
+    (tmp_path / "a.txt").write_text("")
+
+    result = run_tree(tmp_path, ".")
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[" not in result.stdout

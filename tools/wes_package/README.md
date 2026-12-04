@@ -50,6 +50,10 @@ tree --ascii txt            # ascii branch characters
 tree -0 txt | other         # NUL-separated output
 ```
 
+When writing to a terminal, `tree` adds `--color always` to `fd` so file
+names stay colored; pass `--color never` (or any `--color` value) to choose
+otherwise.
+
 ## wes.syntax
 
 Reusuable python modules

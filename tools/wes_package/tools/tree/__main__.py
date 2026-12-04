@@ -10,9 +10,13 @@ search path — but the results are rendered as a tree.
     tree -g '*.py'              # glob search for python files
     tree -H --exclude node_modules ~/project
     tree --ascii txt            # ascii branch characters
+    tree --color never          # disable color explicitly
 
 Everything except ``--ascii`` is passed straight to ``fd``. ``--null``/-0
 is shared: it is forwarded to both ``fd`` (as ``--print0``) and ``treeify``.
+When writing to a terminal, ``--color always`` is added to ``fd`` so file
+names stay colored; pass ``--color never`` (or any ``--color`` value) to
+choose otherwise.
 """
 
 from __future__ import annotations
@@ -43,6 +47,21 @@ def _split_args(argv: Sequence[str]) -> tuple[bool, bool, list[str]]:
     return ascii_mode, null_mode, fd_args
 
 
+def _color_explicitly_set(fd_args: list[str]) -> bool:
+    """True if the user passed a --color option that we shouldn't override.
+
+    We inject ``--color always`` so fd colorizes file names even though we
+    capture its output (which makes fd think stdout isn't a tty). If the user
+    already chose a color mode (always/never/auto), respect their choice.
+    """
+    for arg in fd_args:
+        if arg == "--color" or arg == "-c":
+            return True
+        if arg.startswith("--color=") or (arg.startswith("-c") and len(arg) > 2):
+            return True
+    return False
+
+
 def run(argv: Sequence[str]) -> int:
     """Run fd with the given args and pipe the results through treeify."""
     import subprocess
@@ -51,6 +70,10 @@ def run(argv: Sequence[str]) -> int:
 
     if null_mode:
         fd_args.append("--print0")
+    # fd disables color when its output is captured; force it so file names
+    # stay colored when we're writing to a terminal, unless the user chose.
+    if sys.stdout.isatty() and not _color_explicitly_set(fd_args):
+        fd_args.extend(["--color", "always"])
 
     try:
         result = subprocess.run(["fd", *fd_args], capture_output=True, text=True)
