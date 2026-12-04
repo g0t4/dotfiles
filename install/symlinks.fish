@@ -144,13 +144,4 @@ ln -f -s $ask_repo_path/.agents/global/skills $HOME/.agents/. # DIR symlink (jus
 mkdir -p $HOME/.config/nix
 ln -f -s $dotfiles_dir/nix/nix.conf $HOME/.config/nix/nix.conf
 
-# * xonsh
-if test $HOME/.config/xonsh -ef $dotfiles_dir/.config/xonsh
-    # already points where it should be
-else
-    echo "warning: $HOME/.config/xonsh points to "(readlink $HOME/.config/xonsh)" instead of $dotfiles_dir/xonsh - leaving it alone"
-    echo "try `trash ~/.config/xonsh` and then re-run symlinks"
-    return 1
-end
-
-ln -f -s $dotfiles_dir/.config/xonsh $HOME/.config/. # DIR SYMLINK
+# FYI! use newer symlinks.py and Path from pathlib instead of maintaining old fish crapisms
