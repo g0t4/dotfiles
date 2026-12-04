@@ -13,6 +13,10 @@ vim.keymap.set("n", "]H", function() require("clanker_pair").step_history(-1) en
 -- TODO find new kemap, captial S conflicts with nvim-surround
 -- vim.keymap.set({ "n", "v" }, "S", "?", default_options)
 
+-- Trial: make the editable command-line window the default `:` workflow.
+-- `q:` opens Ex history as a normal buffer; `i` starts a new command there.
+vim.keymap.set("n", ":", "q:i", default_options)
+
 
 -- *** window keymaps
 for _, arrow in ipairs({ "right", "left", "up", "down" }) do
