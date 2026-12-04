@@ -26,7 +26,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from wes.treeify import treeify_paths
+from wes.treeify.tree import treeify_paths
 
 
 def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, list[str]]:

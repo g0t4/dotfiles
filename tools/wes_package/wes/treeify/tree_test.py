@@ -1,11 +1,9 @@
-"""Tests for the wes.treeify library."""
+"""Tests for the wes.treeify.tree module."""
 
 from __future__ import annotations
 
-from wes.treeify import (
-    FILE_ICON,
-    FILE_ICONS,
-    FOLDER_ICON,
+from wes.treeify.icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
+from wes.treeify.tree import (
     Node,
     _icon_for_filename,
     build_tree,

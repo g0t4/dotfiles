@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from wes.treeify import FILE_ICONS, FOLDER_ICON
+from wes.treeify.icons import FILE_ICONS, FOLDER_ICON
 from tools.tree.__main__ import _add_fd_options, _color_explicitly_set, _split_args
 
 

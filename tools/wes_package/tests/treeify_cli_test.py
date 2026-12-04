@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from wes.treeify import FILE_ICON, FILE_ICONS, FOLDER_ICON
+from wes.treeify.icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
 
 
 WES_PACKAGE_DIR = Path(__file__).parents[1]
