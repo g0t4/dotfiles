@@ -86,9 +86,21 @@ return {
                     -- always_show_tabline = false,
                     -- reduce flicker: don't refresh on every CursorMovedI, and slow down refresh rate
                     refresh = {
-                        events = { "WinEnter", "BufEnter", "BufWritePost", "ModeChanged", "VimResized", "Filetype" },
-                        refresh_time = 100,
+                        refresh_time = 16,
+                        events = {
+                            "WinEnter",
+                            "BufEnter",
+                            "BufWritePost",
+                            "SessionLoadPost",
+                            "FileChangedShellPost",
+                            "VimResized",
+                            "Filetype",
+                            "CursorMoved",
+                            "CursorMovedI",
+                            "ModeChanged",
+                        },
                     },
+
                 },
                 sections = {
                     -- commandline shows mode already so why put it here too? plus lualine has color changes
