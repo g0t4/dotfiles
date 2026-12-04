@@ -22,5 +22,5 @@ function brew_install_if_missing
 end
 
 brew_install_if_missing fd fd
-brew_install_if_missing ctags universal-ctags
+# brew_install_if_missing ctags universal-ctags
 # fuc fish update completions works nicely with universal-ctags (man page)

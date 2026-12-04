@@ -22,15 +22,6 @@ def main() -> None:
     if not re.search(r"/(wes[^/]+|g0t4)/[^/]+$", str(repo)):
         return
 
-    # A .ctags.d directory opts a repository into a conventional Makefile
-    # `tags` target.
-    if (
-        (repo / ".ctags.d").is_dir()
-        and (repo / "Makefile").is_file()
-        and shutil.which("make")
-    ):
-        subprocess.run(["make", "tags"], cwd=repo, check=False)
-
     # A .rag.yaml file explicitly opts a repository into automatic indexing.
     # The indexer itself owns any finer-grained enable/disable policy.
     if (repo / ".rag.yaml").is_file() and shutil.which("rag_indexer"):

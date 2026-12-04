@@ -562,20 +562,6 @@ if command -q hs
 
 end
 
-if command -q ctags
-    abbr ct ctags
-    abbr ctags_stdout_only_lua "ctags --languages=lua -f -"
-    abbr --set-cursor ctl ctags --list-%
-    abbr ctle ctags --list-excludes
-    abbr ctll ctags --list-languages
-    abbr ctlf ctags --list-fields
-    abbr ctlx ctags --list-extras
-    abbr ctags_stdout ctags -f -
-    # helpers to review what was swept up (or not)
-    abbr ctags_list_not_files "cat tags  | sort | uniq | rg_grep --invert-match '\.(zsh|lua|py|rs|c|md|json|vim|plist|js|ps1)' | highlight -l csv"
-
-end
-
 # # lets see how I feel about awk being auto '' quoted... I can change later if this upsets me
 # #   i.e. if I find myself often wanting to set args -F ... then this might be annoying
 # # abbr --set-cursor awk "awk '/%/ { print }'"
