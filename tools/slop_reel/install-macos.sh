@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 app="$HOME/Applications/Slop Reel.app"
-env -u VIRTUAL_ENV uv sync --group macos
+env -u VIRTUAL_ENV uv sync --group macos --python 3.12
 .venv/bin/python build_icon.py
 root="$PWD"
 mkdir -p build/app
