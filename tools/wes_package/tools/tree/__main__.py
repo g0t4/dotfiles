@@ -1,146 +1,72 @@
 """tree: list files with fd and render as a tree.
 
-Combines ``fd`` (to find files) and ``treeify`` (to render them) into a
-single command. By default, unicode branch characters are used; pass
---ascii for ASCII characters.
+A thin wrapper that runs ``fd`` and pipes its output through ``treeify``.
+It behaves like ``fd`` — the first positional argument is the search
+pattern (regex by default, glob with ``--glob``) and the second is the
+search path — but the results are rendered as a tree.
 
-Common ``fd`` options are accepted directly:
+    tree txt                    # regex search 'txt' in the current dir
+    tree txt ~/project          # regex search 'txt' rooted at ~/project
+    tree -g '*.py'              # glob search for python files
+    tree -H --exclude node_modules ~/project
+    tree --ascii txt            # ascii branch characters
 
-    tree --glob '*.py' ~/project
-    tree --type file --extension py ~/project
-    tree --color always ~/project
-
-For any other ``fd`` option, use ``--`` to pass everything after it to fd:
-
-    tree --ascii ~/project -- --exclude node_modules
+Everything except ``--ascii`` is passed straight to ``fd``. ``--null``/-0
+is shared: it is forwarded to both ``fd`` (as ``--print0``) and ``treeify``.
 """
-
-# PYTHON_ARGCOMPLETE_OK
 
 from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
 
-from wes.tree import render_directory
+from wes.treeify import treeify_paths
 
 
-def build_parser() -> object:
-    """Build the argument parser."""
-    import argparse
+def _split_args(argv: Sequence[str]) -> tuple[bool, bool, list[str]]:
+    """Split argv into treeify flags and the args to forward to fd.
 
-    parser = argparse.ArgumentParser(
-        prog="tree",
-        description="List files with fd and render as a tree.",
-        epilog=(
-            "Common fd options accepted directly: --glob, --type, "
-            "--extension, --color, --hidden, --max-depth.\n"
-            "For any other fd option, use '--' to pass everything after it "
-            "to fd, e.g. tree --ascii ~/project -- --exclude node_modules"
-        ),
-    )
-    parser.add_argument(
-        "--ascii",
-        action="store_true",
-        help="Use ASCII branch characters instead of unicode",
-    )
-    parser.add_argument(
-        "--null",
-        "-0",
-        action="store_true",
-        help="Use NUL separators for fd output (passes --print0 to fd)",
-    )
-    parser.add_argument(
-        "--hidden",
-        "-H",
-        action="store_true",
-        help="Include hidden files and directories (passed to fd)",
-    )
-    parser.add_argument(
-        "--max-depth",
-        "-d",
-        type=int,
-        help="Limit directory traversal to a given depth (passed to fd)",
-    )
-    parser.add_argument(
-        "--glob",
-        "-g",
-        metavar="PATTERN",
-        help="Glob pattern to search for (e.g. '*.py'); adds --glob to fd",
-    )
-    parser.add_argument(
-        "--type",
-        "-t",
-        help="Filter by file type: f, d, l, s, p, b, c, x, e (passed to fd)",
-    )
-    parser.add_argument(
-        "--extension",
-        "-e",
-        help="Filter by file extension (passed to fd)",
-    )
-    parser.add_argument(
-        "--color",
-        "-c",
-        choices=("auto", "always", "never"),
-        help="When to use color for fd output (passed to fd)",
-    )
-    parser.add_argument(
-        "path",
-        nargs="?",
-        default=".",
-        help="Directory to tree (default: current directory)",
-    )
-    return parser
+    Returns ``(ascii_mode, null_mode, fd_args)``.
+    """
+    ascii_mode = False
+    null_mode = False
+    fd_args: list[str] = []
+
+    for arg in argv:
+        if arg == "--ascii":
+            ascii_mode = True
+        elif arg in ("--null", "-0"):
+            null_mode = True
+        else:
+            fd_args.append(arg)
+
+    return ascii_mode, null_mode, fd_args
 
 
-def enable_argcomplete(parser: object) -> None:
-    """Enable argcomplete if available."""
+def run(argv: Sequence[str]) -> int:
+    """Run fd with the given args and pipe the results through treeify."""
+    import subprocess
+
+    ascii_mode, null_mode, fd_args = _split_args(argv)
+
+    if null_mode:
+        fd_args.append("--print0")
+
     try:
-        import argcomplete
-    except ImportError:
-        return
-    argcomplete.autocomplete(parser)
+        result = subprocess.run(["fd", *fd_args], capture_output=True, text=True)
+    except FileNotFoundError:
+        sys.stderr.write("tree: 'fd' not found on PATH\n")
+        return 127
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        return result.returncode
 
+    if null_mode:
+        paths = [p for p in result.stdout.split("\0") if p]
+    else:
+        paths = result.stdout.splitlines()
 
-def _build_fd_args(args: object, fd_args: list[str] | None = None) -> list[str]:
-    """Build the fd command args from parsed tree args + pass-through."""
-    fd_command: list[str] = []
-
-    if args.glob:
-        fd_command.append("--glob")
-    if args.type:
-        fd_command.extend(["--type", args.type])
-    if args.extension:
-        fd_command.extend(["--extension", args.extension])
-    if args.color:
-        fd_command.extend(["--color", args.color])
-    if args.hidden:
-        fd_command.append("--hidden")
-    if args.max_depth is not None:
-        fd_command.extend(["--max-depth", str(args.max_depth)])
-    if fd_args:
-        fd_command.extend(fd_args)
-
-    return fd_command
-
-
-def _resolve_pattern(args: object) -> str:
-    """Determine the fd search pattern."""
-    return args.glob or "."
-
-
-def run(args: object, fd_args: list[str] | None = None) -> int:
-    """Run the tree command."""
-    fd_command = _build_fd_args(args, fd_args)
-    pattern = _resolve_pattern(args)
-
-    output = render_directory(
-        args.path,
-        ascii_mode=args.ascii,
-        extra_args=fd_command,
-        pattern=pattern,
-        null_separated=args.null,
-    )
+    output = treeify_paths(paths, ascii_mode=ascii_mode)
     if output:
         sys.stdout.write(output + "\n")
     return 0
@@ -150,20 +76,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Main entry point."""
     if argv is None:
         argv = sys.argv[1:]
-
-    # Split at -- separator: everything after -- goes to fd
-    fd_args: list[str] = []
-    if "--" in argv:
-        idx = argv.index("--")
-        tree_argv = list(argv[:idx])
-        fd_args = list(argv[idx + 1:])
-    else:
-        tree_argv = list(argv)
-
-    parser = build_parser()
-    enable_argcomplete(parser)
-    args = parser.parse_args(tree_argv)
-    return run(args, fd_args)
+    return run(argv)
 
 
 if __name__ == "__main__":

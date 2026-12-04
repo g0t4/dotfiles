@@ -35,31 +35,19 @@ plain = render_tree(roots[0], ascii_mode=True)
 
 ## wes.tree
 
-Combine `fd` + `treeify` into a single `tree` command. Runs `fd` to list files
-(respecting ignore files, hidden settings, etc.) and renders the result as a
-tree.
+Combine `fd` + `treeify` into a single `tree` command. It is a thin wrapper
+that runs `fd` and pipes its output through `treeify`. It behaves like `fd`:
+the first positional argument is the search pattern (regex by default, glob
+with `--glob`) and the second is the search path. Everything except `--ascii`
+is passed straight to `fd`.
 
 ```sh
-tree ~/project        # tree of a directory (pretty)
-tree .                # tree of the current directory
-tree --ascii ~/project # ascii branches
-tree --hidden ~/project # include hidden files
-tree --max-depth 2 ~/project # limit depth
-
-# Common fd options are accepted directly:
-tree --glob '*.py' ~/project       # glob filter
-tree --type f ~/project            # files only
-tree --extension py ~/project      # py files only
-tree --color always ~/project      # colorized fd output (ANSI stripped)
-
-# Any other fd option can be passed after --:
-tree ~/project -- --exclude node_modules
-```
-
-```python
-from wes.tree import render_directory
-
-output = render_directory("~/project")
+tree txt                    # regex search 'txt' in the current dir
+tree txt ~/project          # regex search 'txt' rooted at ~/project
+tree -g '*.py'              # glob search for python files
+tree -H --exclude node_modules ~/project
+tree --ascii txt            # ascii branch characters
+tree -0 txt | other         # NUL-separated output
 ```
 
 ## wes.syntax
