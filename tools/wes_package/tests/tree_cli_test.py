@@ -7,9 +7,29 @@ import sys
 from pathlib import Path
 
 from wes.treeify import FILE_ICONS, FOLDER_ICON
+from tools.tree.__main__ import _add_fd_options, _color_explicitly_set, _split_args
 
 
 WES_PACKAGE_DIR = Path(__file__).parents[1]
+
+
+def test_tree_flags_after_double_dash_are_forwarded() -> None:
+    assert _split_args(["--", "--icons", "--ascii", "-0"]) == (
+        False,
+        False,
+        False,
+        ["--", "--icons", "--ascii", "-0"],
+    )
+
+
+def test_generated_fd_options_go_before_double_dash() -> None:
+    fd_args = ["pattern", "--", "--icons"]
+    _add_fd_options(fd_args, "--print0")
+    assert fd_args == ["pattern", "--print0", "--", "--icons"]
+
+
+def test_color_filename_after_double_dash_is_not_an_option() -> None:
+    assert not _color_explicitly_set(["--", "--color"])
 
 
 def run_tree(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:

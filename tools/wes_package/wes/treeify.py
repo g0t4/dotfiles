@@ -14,6 +14,7 @@ behavior matches the original cargo ``treeify`` tool:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -114,6 +115,8 @@ FILE_ICONS: dict[str, str] = {
     "db": "",
 }
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
 
 @dataclass
 class Node:
@@ -130,7 +133,6 @@ def _path_components(path_str: str) -> list[str]:
     Keeps the leading ``.`` for ``./`` prefixed relative paths and the leading
     ``/`` for absolute paths so the root label matches the cargo treeify tool.
     """
-    path_str = path_str.strip()
     if not path_str:
         return []
 
@@ -172,12 +174,11 @@ def build_tree(paths: Iterable[str]) -> list[Node]:
     """Build a list of root nodes from a flat list of path strings.
 
     Duplicate path components are merged so each path contributes its
-    unique portion of the tree. Empty lines are ignored.
+    unique portion of the tree. Empty strings are ignored.
     """
     roots: list[Node] = []
 
     for path_str in paths:
-        path_str = path_str.strip()
         if not path_str:
             continue
         # fd emits directories with a trailing '/', which tells us the last
@@ -216,7 +217,9 @@ def build_tree(paths: Iterable[str]) -> list[Node]:
 
 def _extension(name: str) -> str:
     """Return the lowercase file extension of a name, or '' if none."""
-    base = name.rsplit("/", 1)[-1]
+    # ``tree`` may receive fd's colored output. Ignore terminal escapes when
+    # selecting an icon, while preserving them in the rendered name.
+    base = _ANSI_ESCAPE_RE.sub("", name).rsplit("/", 1)[-1]
     if "." in base and not base.startswith("."):
         return base.rsplit(".", 1)[1].lower()
     return ""

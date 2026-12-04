@@ -38,9 +38,15 @@ def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, list[str]]:
     null_mode = False
     icons = False
     fd_args: list[str] = []
+    fd_only = False
 
     for arg in argv:
-        if arg == "--ascii":
+        if fd_only:
+            fd_args.append(arg)
+        elif arg == "--":
+            fd_only = True
+            fd_args.append(arg)
+        elif arg == "--ascii":
             ascii_mode = True
         elif arg == "--icons":
             icons = True
@@ -60,11 +66,23 @@ def _color_explicitly_set(fd_args: list[str]) -> bool:
     already chose a color mode (always/never/auto), respect their choice.
     """
     for arg in fd_args:
+        if arg == "--":
+            break
         if arg == "--color" or arg == "-c":
             return True
         if arg.startswith("--color=") or (arg.startswith("-c") and len(arg) > 2):
             return True
     return False
+
+
+def _add_fd_options(fd_args: list[str], *options: str) -> None:
+    """Add generated fd options before the end-of-options delimiter."""
+    try:
+        index = fd_args.index("--")
+    except ValueError:
+        fd_args.extend(options)
+    else:
+        fd_args[index:index] = options
 
 
 def run(argv: Sequence[str]) -> int:
@@ -74,11 +92,11 @@ def run(argv: Sequence[str]) -> int:
     ascii_mode, null_mode, icons, fd_args = _split_args(argv)
 
     if null_mode:
-        fd_args.append("--print0")
+        _add_fd_options(fd_args, "--print0")
     # fd disables color when its output is captured; force it so file names
     # stay colored when we're writing to a terminal, unless the user chose.
     if sys.stdout.isatty() and not _color_explicitly_set(fd_args):
-        fd_args.extend(["--color", "always"])
+        _add_fd_options(fd_args, "--color", "always")
 
     try:
         result = subprocess.run(["fd", *fd_args], capture_output=True, text=True)

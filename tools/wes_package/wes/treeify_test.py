@@ -60,7 +60,7 @@ class TestBuildTree:
         assert _names(roots[0]) == ["a.txt", "subdir"]
 
     def test_empty_lines_ignored(self) -> None:
-        roots = build_tree(["./a.txt", "", "  ", "./b.txt"])
+        roots = build_tree(["./a.txt", "", "./b.txt"])
         assert len(roots) == 1
         assert _names(roots[0]) == ["a.txt", "b.txt"]
 
@@ -234,3 +234,9 @@ class TestIcons:
         assert _icon_for_filename("x.py") == FILE_ICONS["py"]
         assert _icon_for_filename("x.md") == FILE_ICONS["md"]
         assert _icon_for_filename("x.zzz") == FILE_ICON
+        assert _icon_for_filename("x.py\x1b[0m") == FILE_ICONS["py"]
+
+
+def test_path_whitespace_is_preserved() -> None:
+    output = treeify_paths([" leading.txt", "trailing.txt "])
+    assert output == " leading.txt\ntrailing.txt "
