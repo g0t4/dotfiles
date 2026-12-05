@@ -231,6 +231,7 @@ def render_side_by_side(
         color_system="truecolor" if colored else None,
     )
     output = Text()
+    has_hunk = False
     row_colors = {"-": colors["diff_delete"], "+": colors["diff_add"], " ": colors["comment"]}
     rail_text = ("  │ ", "   │ ") if colored else ("│ ", " │ ")
     rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
@@ -244,11 +245,14 @@ def render_side_by_side(
         output.append("\n")
 
     def append_file_metadata(lines):
+        nonlocal has_hunk
         if not lines:
             return
         heading = _file_header(lines, labels)
-        if output and (heading or lines[0].startswith("diff --git ")):
-            output.append("\n\n")
+        if heading or lines[0].startswith("diff --git "):
+            has_hunk = False
+            if output:
+                output.append("\n")
         if heading:
             append_metadata(*heading)
         for line in lines:
@@ -292,8 +296,9 @@ def render_side_by_side(
             continue
         append_file_metadata(metadata)
         metadata.clear()
-        if output:
+        if has_hunk:
             output.append("\n")
+        has_hunk = True
         _, _, context = section.header.partition(" @@")
         append_metadata(f" @@{context}", "diff_hunk")
         largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)

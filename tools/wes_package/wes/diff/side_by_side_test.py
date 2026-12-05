@@ -80,7 +80,17 @@ def test_same_path_header_shows_one_filename_and_keeps_mode_change():
     patch = (b'diff --git a/a file b/a file\nold mode 100644\nnew mode 100755\nindex 123..456\n'
              b'--- a/a file\t\n+++ b/a file\t\n@@ -1 +1 @@\n-old\n+new\n')
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", "", " @@"]
+    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", " @@"]
+
+
+def test_file_headings_group_with_the_first_hunk():
+    patch = (b"--- a/first\n+++ b/first\n@@ -1 +1 @@ begin\n-old\n+new\n"
+             b"@@ -5 +5 @@ later\n-old\n+new\n"
+             b"--- a/second\n+++ b/second\n@@ -2 +2 @@ begin\n-old\n+new\n")
+    rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
+    assert [row for row in rows if not row.startswith("│ ")] == [
+        "first", " @@ begin", "", " @@ later", "", "second", " @@ begin",
+    ]
 
 
 @pytest.mark.parametrize("score", [100, 78])
@@ -97,8 +107,8 @@ def test_rename_header_uses_git_similarity_and_palette(score):
     red, green, blue = bytes.fromhex(load_palette()["diff_rename"][1:])
     assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}mRenamed before name → after name ({score}% similar)\x1b[0m\n")
     rows = re.sub(r"\x1b\[[\d;]*m", "", rendered).splitlines()
-    assert rows[-5:] == ["", "", '"other\\tfile"', "old mode 100644", "new mode 100755"]
-    assert len(rows) == (6 if score == 100 else 9)
+    assert rows[-4:] == ["", '"other\\tfile"', "old mode 100644", "new mode 100755"]
+    assert len(rows) == (5 if score == 100 else 7)
 
 
 @pytest.mark.parametrize("old, new, expected", [
