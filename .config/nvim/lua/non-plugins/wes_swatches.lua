@@ -4,18 +4,42 @@ local ts = vim.treesitter
 local namespace = api.nvim_create_namespace("wes.rgb")
 M.priority = vim.hl.priorities.user
 
+local function scan(line, row, first, last, emit)
+    local text = line:sub(first + 1, last)
+    local pos = 1
+    while true do
+        local start, finish, hex = text:find("#(%x%x%x%x%x%x)", pos)
+        if not start then
+            return
+        end
+        local col = first + start - 1
+        local after = first + finish + 1
+        if (col == 0 or not line:sub(col, col):match("[%w_]")) and not line:sub(after, after):match("[%w_]") then
+            local red, green, blue = tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
+            local fg = 299 * red + 587 * green + 114 * blue >= 128000 and "#000000" or "#ffffff"
+            emit(row, col, fg, "#" .. hex:lower())
+        end
+        pos = finish + 1
+    end
+end
+
 function M.each(buf, tree, first, last, emit)
     local query = ts.query.get("yaml", "wes_swatches")
     if not query or not tree then
         return
     end
+    first = first or 0
+    local lines = api.nvim_buf_get_lines(buf, first, last or -1, false)
+    last = first + #lines
     for _, node in query:iter_captures(tree:root(), buf, first, last) do
-        local bg = node:byte_length() == 9 and ts.get_node_text(node, buf):match("^.#(%x%x%x%x%x%x).$")
-        if bg then
-            local red, green, blue = tonumber(bg:sub(1, 2), 16), tonumber(bg:sub(3, 4), 16), tonumber(bg:sub(5, 6), 16)
-            local fg = 299 * red + 587 * green + 114 * blue >= 128000 and "#000000" or "#ffffff"
-            local row, col = node:start()
-            emit(row, col + 1, fg, "#" .. bg:lower())
+        local start_row, start_col, end_row, end_col = node:range()
+        for row = math.max(start_row, first), math.min(end_row, last - 1) do
+            local line = lines[row - first + 1]
+            local from = row == start_row and start_col or 0
+            local to = row == end_row and end_col or #line
+            if to - from >= 7 then
+                scan(line, row, from, to, emit)
+            end
         end
     end
 end
