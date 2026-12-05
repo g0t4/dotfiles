@@ -80,7 +80,7 @@ def test_same_path_header_shows_one_filename_and_keeps_mode_change():
     patch = (b'diff --git a/a file b/a file\nold mode 100644\nnew mode 100755\nindex 123..456\n'
              b'--- a/a file\t\n+++ b/a file\t\n@@ -1 +1 @@\n-old\n+new\n')
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", " @@"]
+    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", "", " @@"]
 
 
 @pytest.mark.parametrize("score", [100, 78])
@@ -98,7 +98,7 @@ def test_rename_header_uses_git_similarity_and_palette(score):
     assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}mRenamed before name → after name ({score}% similar)\x1b[0m\n")
     rows = re.sub(r"\x1b\[[\d;]*m", "", rendered).splitlines()
     assert rows[-3:] == ['"other\\tfile"', "old mode 100644", "new mode 100755"]
-    assert len(rows) == (4 if score == 100 else 6)
+    assert len(rows) == (4 if score == 100 else 7)
 
 
 @pytest.mark.parametrize("old, new, expected", [
