@@ -5,6 +5,12 @@ problem: >
   row has no spaces for a whitespace-based word split to use.
 expect: >
   Make the new column easy to follow across the header, separator, and rows.
+future: >
+  Consider using the file type and the changed region to choose how to align
+  edits. For example, when a hunk in a Markdown file changes a table, compare
+  cells and align columns across the header, separator, and body. Then an
+  appended column can be shown as one addition, with shared cells and their
+  delimiters left unaccented. Use this replay to judge whether that helps.
 source: devtools.nvim lua/devtools/diff/examples/add-ratio-column.patch at 5acb6a4
 check:
   diff.hunk: "@@ -1,11 +1,12 @@"
