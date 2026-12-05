@@ -6,6 +6,13 @@ from pathlib import Path
 git_tail = runpy.run_path(str(Path(__file__).with_name("git-tail")))
 
 
+def test_diff_renderer_cycle_skips_unavailable_tools():
+    cycle = git_tail["next_renderer"]
+    installed = dict.fromkeys(("wes-diff", "delta", "icdiff"))
+    assert [cycle(installed, name) for name in installed] == ["delta", "icdiff", "wes-diff"]
+    assert cycle({"wes-diff": "wes-diff", "icdiff": "icdiff"}, "wes-diff") == "icdiff"
+
+
 def test_outgoing_after_rebase(tmp_path):
     git = ["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.com"]
 

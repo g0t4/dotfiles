@@ -1,5 +1,6 @@
 from test_support import REPO_ROOT
 
+import os
 import subprocess
 
 from wes_diff import (  # noqa: E402
@@ -159,3 +160,24 @@ def test_diff_command_capture_removes_one_final_newline(tmp_path):
     )
 
     assert completed.returncode == 0, completed.stderr
+
+
+def test_diff_two_commands_passes_labeled_outputs_to_wes(tmp_path):
+    executable = tmp_path / "wes-diff"
+    executable.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$1" "$4" "$5"\n'
+        'printf "before=%s\\nafter=%s\\n" "$(cat "$6")" "$(cat "$7")"\n'
+    )
+    executable.chmod(0o755)
+    lib = REPO_ROOT / ".config/xonsh/lib"
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "PYTHONPATH": str(lib)}
+    rc = REPO_ROOT / ".config/xonsh/rc.d/diff-specific.py"
+    abbrevs = REPO_ROOT / ".config/xonsh/rc.d/abbreviations.xsh"
+    completed = subprocess.run(
+        ["xonsh", "--no-rc", "-c", f"source {abbrevs}; source {rc}; diff_two_commands 'printf old' 'printf new'"],
+        env=env, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.splitlines() == [
+        "--side-by-side", "--label-before=printf old", "--label-after=printf new", "before=old", "after=new",
+    ]

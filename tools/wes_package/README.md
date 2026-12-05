@@ -486,12 +486,26 @@ git diff --no-color --cached | wes-diff
 wes-diff changes.patch
 wes-diff --algorithm histogram before.lua after.lua
 wes-diff --replay markdown-table-column
+wes-diff -y --replay indent-extract
 ```
 
 Color defaults to terminal output, and `--color always` also works through a
-pager. A redirected patch stays byte-for-byte intact. Color uses the same
-Neovim queries as `highlight` and displays the original patch if those queries
-are unavailable.
+pager. Redirected unified output preserves the patch bytes. Unified color uses
+the same Neovim queries as `highlight` and displays the original patch if those
+queries are unavailable.
+
+Use `-y` or `--side-by-side` for numbered, wrapped columns. Git defines the
+files and hunks. Within a hunk, Wes pairs lines by text with leading spaces and
+tabs removed, then displays the original indentation on both sides. Paired
+changed lines get intra-line word and punctuation emphasis. Use
+`--no-word-diff` to color whole lines instead. `--width` sets the combined
+terminal width. A view narrower than 30 columns falls back to unified.
+
+In `git tail`, `f` opens the patch with Wes side by side. `i` cycles **Wes →
+Delta → icdiff → Wes**, skipping tools that are unavailable. `Tab` switches the
+Wes and Delta layouts. `w` toggles word emphasis for the Wes columns. The
+Xonsh `diff_last_two_commands` family and F6 use the same columns and label
+them with the commands being compared.
 
 ### Capture troublesome patches
 
@@ -517,8 +531,37 @@ colors. Keep the original before and after files when the case is about how an
 algorithm chose hunk boundaries or paired lines. A patch may omit needed
 context.
 
+### Reindent and extract cases
+
+The catalog includes `indent-few`, `indent-grouped`, and `indent-extract`.
+They use the real `rn` function from the Xonsh config. The last two include
+50 reindented lines with blank lines between groups. The extraction also
+inserts a nested function signature and a call below the body.
+
+On the extraction, Git with the local patience setting emitted **54 additions
+and 51 deletions**. Myers produced 57/54 and histogram 58/55. Git `-w`
+isolated three additions, including the blank line, but also suppressed the
+indentation edits. Delta 0.19.2 paired the old usage message on line 31 with
+the new error handler on line 53. icdiff 2.0.10 avoided several such pairings
+but split much of the middle into separate deletion and addition rows. Wes
+pairs all 50 reindented lines within the same Git hunk and leaves the three
+new lines on the right.
+
+```sh
+wes-diff --replay indent-extract | delta --side-by-side --line-numbers --paging=never --width=200
+wes-diff -y --width 200 --replay indent-extract
+```
+
 ### Existing corpora
 
+- [Delta's side-by-side tests](https://github.com/dandavison/delta/blob/0.19.2/src/features/side_by_side.rs#L551)
+  are the base for wrapping, width, and Unicode layout cases.
+- [icdiff's golden tests](https://github.com/jeffkaufman/icdiff/blob/master/test.sh)
+  cover whitespace highlighting, truncation, line numbers, and multiple
+  widths. The `show-spaces` case borrows that whitespace coverage.
+- [Difftastic's snapshots](https://github.com/Wilfred/difftastic/blob/master/sample_files/compare.expected)
+  exercise side-by-side alignment. The `align-footer` case adapts an example
+  with a one-sided block above shared context.
 - [Git's diff output tests](https://code.googlesource.com/git/+/466a3a1afdd82bb2b0e24e5cbed1ff3b35c19abd/t/t4013-diff-various.sh)
   cover patch formats and options. Use them for renderer compatibility.
 - [The GumTree diff dataset](https://github.com/monperrus/dataset-diff-gumtree)

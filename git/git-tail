@@ -37,6 +37,22 @@ def delta_patch(delta, repo, patch, width, side_by_side):
     )
 
 
+def render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff):
+    if renderer == "delta":
+        return delta_patch(executable, repo, patch, width, side_by_side)
+    command = [executable, "--color=always"]
+    if side_by_side:
+        command.extend(("--side-by-side", f"--width={width}"))
+        if not word_diff:
+            command.append("--no-word-diff")
+    return subprocess.check_output(command, cwd=repo, input=patch)
+
+
+def next_renderer(renderers, current):
+    order = tuple(renderers)
+    return order[(order.index(current) + 1) % len(order)]
+
+
 def region_units(patch):
     header, *files = re.split(rb"(?m)(?=^diff --git )", patch)
     units = []
@@ -114,15 +130,18 @@ def propose_regions(git, commit, function_context):
     return header, grouped
 
 
-def render_regions(delta, repo, regions, width, side_by_side):
+def render_regions(renderer, executable, repo, regions, width, side_by_side, word_diff):
+    def format_patch(patch):
+        return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff).rstrip(b"\n")
+
     header, groups = regions
     parts = []
     for title, patch in groups:
         label = f"\033[1;36m{title}\033[0m".encode()
-        parts.append(label + b"\n" + delta_patch(delta, repo, patch, width, side_by_side).rstrip(b"\n"))
+        parts.append(label + b"\n" + format_patch(patch))
     body = (b"\n" * 7).join(parts)
     if header:
-        body = delta_patch(delta, repo, header, width, side_by_side).rstrip(b"\n") + b"\n\n" + body
+        body = format_patch(header) + b"\n\n" + body
     return body
 
 
@@ -222,23 +241,24 @@ def worktree_git(git, directory):
     return snapshot_git
 
 
-def render(git, repo, delta, commit, width, side_by_side, files_only, function_context, icdiff, worktree=None):
+def render(git, repo, renderer, executable, commit, width, side_by_side, files_only, function_context,
+           word_diff, worktree=None):
     show = commit_show(git)
     if worktree:
         show = [*worktree, "diff", "--cached", "--no-ext-diff", "--no-textconv"]
     revision = [commit, "--"] if commit else ["--"]
     if files_only:
         return subprocess.check_output([*show, f"--stat={width}", "--color=always", *revision])
-    if icdiff and worktree:
+    if renderer == "icdiff" and worktree:
         return subprocess.check_output([*worktree, "difftool", "--cached", "--no-prompt",
-                                        f"--extcmd={icdiff_command(git, icdiff, width)}",
+                                        f"--extcmd={icdiff_command(git, executable, width)}",
                                         "--no-textconv", "--"])
-    if icdiff:
-        return render_icdiff(git, show, icdiff, commit, width)
+    if renderer == "icdiff":
+        return render_icdiff(git, show, executable, commit, width)
     if function_context:
         show.append("--function-context")
     patch = subprocess.check_output([*show, "--patch", "--no-color", *revision])
-    return delta_patch(delta, repo, patch, width, side_by_side)
+    return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff)
 
 
 def clear():
@@ -454,7 +474,7 @@ def push_oldest(git, ref, commit, terminal, settings):
     return result.returncode == 0
 
 
-def review(git, repo, ref, delta, revision, follow_latest):
+def review(git, repo, ref, renderers, revision, follow_latest):
     follow = follow_latest or revision is None
 
     def resolve(spec):
@@ -485,7 +505,8 @@ def review(git, repo, ref, delta, revision, follow_latest):
     side_by_side = True
     files_only = True
     function_context = False
-    icdiff = None
+    renderer = next(iter(renderers))
+    word_diff = True
     overview_open = True
     detail_top = 1
     detail_size = None
@@ -529,13 +550,19 @@ def review(git, repo, ref, delta, revision, follow_latest):
         size = os.get_terminal_size(sys.stdout.fileno())
         width = (detail_size if worktree_poll else size).columns or 80
         lines = [intro.encode()] if intro else []
+        if not files_only and (selected >= 0 or dirty):
+            layout = "side by side (Tab)" if side_by_side else "unified (Tab)"
+            if renderer == "icdiff":
+                layout = "side by side"
+            words = f"  ·  word diff {'on' if word_diff else 'off'} (w)" if renderer == "wes-diff" and side_by_side else ""
+            lines.append(f"{renderer}  ·  {layout}  ·  cycle viewer (i){words}".encode())
         if dirty and selected == len(commits):
             lines.append(b"Worktree (WIP) compared with HEAD")
             try:
                 with tempfile.TemporaryDirectory(prefix="git-tail-") as directory:
                     snapshot = worktree_git(git, directory)
-                    patch = render(git, repo, delta, None, width, side_by_side, files_only,
-                                   function_context, icdiff, worktree=snapshot)
+                    patch = render(git, repo, renderer, renderers[renderer], None, width, side_by_side, files_only,
+                                   function_context, word_diff, worktree=snapshot)
                 lines.extend(patch.removesuffix(b"\n").split(b"\n") if patch else
                              [b"No net file changes against HEAD."])
             except (OSError, subprocess.CalledProcessError):
@@ -546,11 +573,11 @@ def review(git, repo, ref, delta, revision, follow_latest):
                 lines.append(b"Grouping review regions...")
             if key in grouping_errors:
                 lines.append(grouping_errors[key].encode())
-            if key in grouping_enabled and not files_only:
-                patch = render_regions(delta, repo, grouped[key], width, side_by_side)
+            if key in grouping_enabled and not files_only and renderer != "icdiff":
+                patch = render_regions(renderer, renderers[renderer], repo, grouped[key], width, side_by_side, word_diff)
             else:
-                patch = render(git, repo, delta, commits[selected], width,
-                               side_by_side, files_only, function_context, icdiff)
+                patch = render(git, repo, renderer, renderers[renderer], commits[selected], width,
+                               side_by_side, files_only, function_context, word_diff)
             if patch:
                 lines.extend(patch.removesuffix(b"\n").split(b"\n"))
         if worktree_poll:
@@ -572,7 +599,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i icdiff/delta  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i cycle viewer  ·  w word diff  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -716,7 +743,7 @@ def review(git, repo, ref, delta, revision, follow_latest):
                         redraw()
                         if not commits and not dirty:
                             print("Review queue is empty.", flush=True)
-                elif key in b"\tfWijkr":
+                elif key in b"\tfWwijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
                     elif key == b"f":
@@ -724,17 +751,12 @@ def review(git, repo, ref, delta, revision, follow_latest):
                         offset = 0
                     elif key == b"W":
                         function_context = not function_context
+                    elif key == b"w":
+                        word_diff = not word_diff
                     elif key == b"i":
-                        if group_key() in grouping_enabled:
-                            grouping_enabled.discard(group_key())
-                            icdiff = None
-                        if icdiff:
-                            icdiff = None
-                        else:
-                            icdiff = shutil.which("icdiff")
-                            if not icdiff:
-                                print("icdiff is unavailable on PATH.", flush=True)
-                                continue
+                        renderer = next_renderer(renderers, renderer)
+                        files_only = False
+                        offset = 0
                     elif key == b"k" and selected + 1 < len(commits) + dirty:
                         selected += 1
                         offset = 0
@@ -827,9 +849,9 @@ def main():
     args = parser.parse_args()
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("run in an interactive terminal")
-    delta = shutil.which("delta")
-    if not delta:
-        parser.error("delta is required")
+    renderers = {name: executable for name in ("wes-diff", "delta", "icdiff") if (executable := shutil.which(name))}
+    if not renderers:
+        parser.error("install wes-diff, delta, or icdiff")
 
     repo, revision, follow = args.repo, args.revision, args.follow
     while repo:
@@ -837,7 +859,7 @@ def main():
         subprocess.run([*git, "rev-parse", "--git-dir"], stdout=subprocess.DEVNULL, check=True)
         branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
                                 capture_output=True, text=True)
-        repo = review(git, repo, branch.stdout.strip() or "HEAD", delta, revision, follow)
+        repo = review(git, repo, branch.stdout.strip() or "HEAD", renderers, revision, follow)
         revision, follow = None, True
 
 

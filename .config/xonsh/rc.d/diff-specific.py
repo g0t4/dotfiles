@@ -1,5 +1,6 @@
 """Pure-Python diff helpers, including Xonsh command-output substitution."""
 
+from shutil import get_terminal_size
 import subprocess
 import sys
 
@@ -14,7 +15,6 @@ from wes_diff import (
     diff_expansion,
     psub,
     restore_quoted_newline_escapes,
-    sanitize_icdiff_label,
 )
 
 
@@ -96,34 +96,48 @@ def _write_xonsh_command_output(command, path):
     path.write_text((output or "").removesuffix("\n"))
 
 
-def _diff_two_commands(args, stdout=None, stderr=None, **_):
+def _wes_side_by_side(args, stdout=None, stderr=None, spec=None):
+    executable = XSH.commands_cache.locate_binary("wes-diff")
+    if executable is None:
+        print("wes-diff: executable not found in Xonsh $PATH", file=stderr or sys.stderr)
+        return 127
+    terminal = (stdout or sys.stdout).isatty() if spec is None else (
+        spec.last_in_pipeline and spec.captured == "hiddenobject" and spec.captured_stdout is not None
+    )
+    color = "always" if terminal and "NO_COLOR" not in XSH.env else "never"
+    return subprocess.run(
+        [executable, "--side-by-side", f"--width={get_terminal_size().columns}", f"--color={color}", *args],
+        stdout=stdout, stderr=stderr,
+    ).returncode
+
+
+def _diff_two_commands(args, stdin=None, stdout=None, stderr=None, spec=None):
     if len(args) < 2:
         print(
-            "usage: diff_two_commands <command-a> <command-b> [icdiff options]",
+            "usage: diff_two_commands <command-a> <command-b> [wes-diff options]",
             file=stderr or sys.stderr,
         )
         return 2
-    command_a, command_b, *icdiff_args = args
+    command_a, command_b, *diff_args = args
     with psub((command_a, command_b), _write_xonsh_command_output) as paths:
-        return _icdiff(
+        return _wes_side_by_side(
             [
-                *icdiff_args,
-                "-L",
-                sanitize_icdiff_label(command_a),
+                *diff_args,
+                f"--label-before={command_a}",
+                f"--label-after={command_b}",
                 str(paths[0]),
-                "-L",
-                sanitize_icdiff_label(command_b),
                 str(paths[1]),
             ],
             stdout=stdout,
             stderr=stderr,
+            spec=spec,
         )
 
 
 aliases["diff_two_commands"] = _diff_two_commands
 
 
-def _diff_copied_patch(_args, stdout=None, stderr=None, **_):
+def _diff_copied_patch(args, stdin=None, stdout=None, stderr=None, spec=None):
     pasted = subprocess.run(["pbpaste"], capture_output=True, text=True)
     if pasted.returncode:
         print(pasted.stderr, end="", file=stderr or sys.stderr)
@@ -133,9 +147,10 @@ def _diff_copied_patch(_args, stdout=None, stderr=None, **_):
     def write_side(name, path):
         path.write_text(sides[name])
 
-    with psub(("after", "before"), write_side) as paths:
-        return _icdiff(
-            [str(paths[0]), str(paths[1])], stdout=stdout, stderr=stderr
+    with psub(("before", "after"), write_side) as paths:
+        return _wes_side_by_side(
+            [*args, "--label-before=Before", "--label-after=After", *map(str, paths)],
+            stdout=stdout, stderr=stderr, spec=spec,
         )
 
 
