@@ -24,15 +24,6 @@ return {
     --     end,
     -- },
 
-    {
-        "norcalli/nvim-colorizer.lua", -- colorize hex codes, etc
-        enabled = true,
-        event = { "BufRead", "InsertEnter" },
-        config = function()
-            require("colorizer").setup({ "*", "!yaml", "!python", "!lua" })
-        end,
-    },
-
     -- maybe:
     --  tjdevries/colorbuddy.nvim -- make it easier to define new color schemes
 
