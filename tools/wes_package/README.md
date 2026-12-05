@@ -89,7 +89,8 @@ Each named palette supplies all color roles. Quote hex values such as `'#82b0df'
 YAML can distinguish them from comments.
 `--palette PATH` accepts a YAML file or an existing JSON variant. No terminal preferences are changed. Output uses truecolor
 foreground escapes. Six-digit RGB codes in YAML, Python, and Lua strings and
-comments get the same background swatches in Neovim and in the terminal.
+comments, and in CSS color values and comments, get the same background
+swatches in Neovim and in the terminal.
 Redirected output is plain unless `--force-color` is supplied.
 `NO_COLOR` is respected unless forced.
 
@@ -175,8 +176,9 @@ compare the same specimen in Neovim and `highlight`.
   separately because Neovim detects it as a distinct filetype.
 - [ ] Xonsh. Start with `.config/xonsh/rc.d/voice-intent.xsh` and check
   strings and comments before extending coverage to subprocess syntax.
-- [ ] CSS and HTML. Cover CSS color values, then test CSS embedded in HTML.
-  SVG is another candidate for a later review.
+- [x] CSS RGB swatches in color values and comments.
+- [ ] HTML. Test CSS embedded in HTML. SVG is another candidate for a later
+  review.
 - [ ] TOML and unified diffs. Check TOML strings and comments, and keep
   addition and deletion colors visible around any swatch in a diff.
 - [ ] Fish, Zsh, and Bash/sh. Reuse the string and comment approach after

@@ -84,4 +84,18 @@ describe("Wes RGB swatches", function()
             "]]",
         }))
     end)
+
+    it("paints CSS hex colors and comments while skipping ID selectors and other lengths", function()
+        assert.same({
+            { 0, 7, "#000000", "#abcdef" },
+            { 2, 9, "#000000", "#7181f4" },
+        }, collect("css", {
+            "/* old #ABCDEF */",
+            "#abcdef {",
+            "  color: #7181f4;",
+            "  background: #123;",
+            "  border-color: #12345678;",
+            "}",
+        }))
+    end)
 end)
