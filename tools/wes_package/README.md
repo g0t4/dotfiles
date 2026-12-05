@@ -88,9 +88,10 @@ Preview any theme with `highlight -l md --theme NAME`.
 Each named palette supplies all color roles. Quote hex values such as `'#82b0df'` so
 YAML can distinguish them from comments.
 `--palette PATH` accepts a YAML file or an existing JSON variant. No terminal preferences are changed. Output uses truecolor
-foreground escapes. Six-digit RGB codes in YAML strings and comments get the
-same background swatches in Neovim and in the terminal. Redirected output is plain unless
-`--force-color` is supplied. `NO_COLOR` is respected unless forced.
+foreground escapes. Six-digit RGB codes in YAML, Python, and Lua strings and
+comments get the same background swatches in Neovim and in the terminal.
+Redirected output is plain unless `--force-color` is supplied.
+`NO_COLOR` is respected unless forced.
 
 The starting palette aims for visible comments, clear structure, and restrained
 punctuation, without bold or italics. Docstrings use the comment color. Definitions
