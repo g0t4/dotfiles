@@ -4,6 +4,11 @@ problem: An insert beside a changed condition can steal its row in a straight po
   pairing.
 expect: Pair both logic checks with their original lines while showing the logging
   line and the wrapper additions on the right.
+review: >
+  Both indentation styles read well. Highlighting the full leading indentation
+  on each side makes the old and new nesting levels easy to see. Highlighting
+  just the added or removed whitespace makes the size of the shift precise.
+  Keep this case handy for comparing both styles.
 source: Adapted from the real rn function used in indent-extract. Extra indentation
   is four spaces throughout the extracted body.
 side_by_side:
