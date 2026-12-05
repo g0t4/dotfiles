@@ -513,6 +513,10 @@ Wes and Delta layouts. `w` toggles word emphasis for the Wes columns. The
 Xonsh `diff_last_two_commands` family and F6 use the same columns and label
 them with the commands being compared.
 
+`W` toggles whole-function context. In the Wes and Delta views, `D` toggles
+Git's built-in Python diff driver for the current review session. Repository
+attributes take precedence.
+
 ### Capture troublesome patches
 
 ```sh

@@ -26,6 +26,18 @@ def commit_show(git):
             "--no-ext-diff", "--no-textconv"]
 
 
+def python_diff_git(git, repo_root, directory):
+    global_path = subprocess.check_output([*git, "var", "GIT_ATTR_GLOBAL"], text=True).removesuffix("\n")
+    try:
+        attributes = (Path(repo_root) / global_path).read_bytes() if global_path else b""
+    except FileNotFoundError:
+        attributes = b""
+    path = Path(directory) / "attributes"
+    separator = b"\n" if attributes and not attributes.endswith(b"\n") else b""
+    path.write_bytes(attributes + separator + b"*.py diff=python\n")
+    return [*git, "-c", f"core.attributesFile={path}"]
+
+
 def delta_patch(delta, repo, patch, width, side_by_side):
     env = os.environ.copy()
     layout = "true" if side_by_side else "false"
@@ -505,6 +517,9 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     side_by_side = True
     files_only = True
     function_context = False
+    python_driver = False
+    python_git = None
+    driver_directory = None
     renderer = next(iter(renderers))
     word_diff = True
     overview_open = True
@@ -536,11 +551,13 @@ def review(git, repo, ref, renderers, revision, follow_latest):
 
     def group_key():
         if 0 <= selected < len(commits):
-            return commits[selected], function_context
+            return commits[selected], function_context, python_driver
 
     def group_in_background(key):
+        commit, whole_function, use_python = key
         try:
-            grouping_results.put((key, propose_regions(git, *key), None))
+            regions = propose_regions(python_git if use_python else git, commit, whole_function)
+            grouping_results.put((key, regions, None))
         except Exception as error:
             message = str(error) if type(error) is ValueError else "Could not get valid regions from the model."
             grouping_results.put((key, None, message))
@@ -550,18 +567,21 @@ def review(git, repo, ref, renderers, revision, follow_latest):
         size = os.get_terminal_size(sys.stdout.fileno())
         width = (detail_size if worktree_poll else size).columns or 80
         lines = [intro.encode()] if intro else []
+        patch_git = python_git if python_driver else git
         if not files_only and (selected >= 0 or dirty):
             layout = "side by side (Tab)" if side_by_side else "unified (Tab)"
+            driver = f"  ·  {'Python' if python_driver else 'repo'} diff (D)"
             if renderer == "icdiff":
                 layout = "side by side"
+                driver = ""
             words = f"  ·  word diff {'on' if word_diff else 'off'} (w)" if renderer == "wes-diff" and side_by_side else ""
-            lines.append(f"{renderer}  ·  {layout}  ·  cycle viewer (i){words}".encode())
+            lines.append(f"{renderer}  ·  {layout}  ·  cycle viewer (i){driver}{words}".encode())
         if dirty and selected == len(commits):
             lines.append(b"Worktree (WIP) compared with HEAD")
             try:
                 with tempfile.TemporaryDirectory(prefix="git-tail-") as directory:
-                    snapshot = worktree_git(git, directory)
-                    patch = render(git, repo, renderer, renderers[renderer], None, width, side_by_side, files_only,
+                    snapshot = worktree_git(patch_git, directory)
+                    patch = render(patch_git, repo, renderer, renderers[renderer], None, width, side_by_side, files_only,
                                    function_context, word_diff, worktree=snapshot)
                 lines.extend(patch.removesuffix(b"\n").split(b"\n") if patch else
                              [b"No net file changes against HEAD."])
@@ -576,7 +596,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
             if key in grouping_enabled and not files_only and renderer != "icdiff":
                 patch = render_regions(renderer, renderers[renderer], repo, grouped[key], width, side_by_side, word_diff)
             else:
-                patch = render(git, repo, renderer, renderers[renderer], commits[selected], width,
+                patch = render(patch_git, repo, renderer, renderers[renderer], commits[selected], width,
                                side_by_side, files_only, function_context, word_diff)
             if patch:
                 lines.extend(patch.removesuffix(b"\n").split(b"\n"))
@@ -599,7 +619,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  i cycle viewer  ·  w word diff  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  D Python diff  ·  i cycle viewer  ·  w word diff  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest"
@@ -743,7 +763,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                         redraw()
                         if not commits and not dirty:
                             print("Review queue is empty.", flush=True)
-                elif key in b"\tfWwijkr":
+                elif key in b"\tfWDwijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
                     elif key == b"f":
@@ -751,6 +771,21 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                         offset = 0
                     elif key == b"W":
                         function_context = not function_context
+                    elif key == b"D":
+                        if renderer == "icdiff":
+                            redraw("Python diff is available in Wes and Delta.")
+                            continue
+                        if python_git is None:
+                            try:
+                                if driver_directory is None:
+                                    driver_directory = tempfile.TemporaryDirectory(prefix="git-tail-driver-")
+                                python_git = python_diff_git(git, repo_root, driver_directory.name)
+                            except (OSError, subprocess.CalledProcessError):
+                                redraw("Could not prepare the Python diff driver.")
+                                continue
+                        python_driver = not python_driver
+                        files_only = False
+                        offset = 0
                     elif key == b"w":
                         word_diff = not word_diff
                     elif key == b"i":
@@ -839,6 +874,8 @@ def review(git, repo, ref, renderers, revision, follow_latest):
         os.close(resize_write)
         termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
         print("\033[r\033[999;1H", flush=True)
+        if driver_directory is not None:
+            driver_directory.cleanup()
 
 
 def main():
