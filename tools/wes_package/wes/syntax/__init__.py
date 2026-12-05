@@ -62,18 +62,30 @@ def grayscale_color(color):
     return f"#{channel:02x}{channel:02x}{channel:02x}"
 
 
-def load_palette(path=None, *, theme=None, grayscale=False):
-    path = Path(path) if path is not None else DEFAULT_PALETTE
+class PaletteColorError(ValueError):
+    def __init__(self, role, path):
+        self.role = role
+        super().__init__(f"{role}: expected a six-digit RGB hex color in {path}")
+
+
+def _read_palette(path, data=None):
     try:
-        data = path.read_text(encoding="utf-8")
+        if data is None:
+            data = path.read_text(encoding="utf-8")
         if path.suffix.lower() in (".yaml", ".yml"):
             # Palette scalars are strings, including all-digit RGB values.
-            colors = yaml.load(data, Loader=yaml.BaseLoader)
-        else:
-            colors = json.loads(data)
+            return yaml.load(data, Loader=yaml.BaseLoader)
+        return json.loads(data)
     except yaml.YAMLError as error:
         raise ValueError(f"Invalid palette YAML in {path}: {error}") from error
 
+
+def load_palette(path=None, *, theme=None, grayscale=False):
+    path = Path(path) if path is not None else DEFAULT_PALETTE
+    return _palette_colors(_read_palette(path), path, theme=theme, grayscale=grayscale)
+
+
+def _palette_colors(colors, path, *, theme=None, grayscale=False):
     if isinstance(colors, dict) and "themes" in colors:
         if theme is None:
             theme = colors.get("default_theme", "default")
@@ -92,7 +104,7 @@ def load_palette(path=None, *, theme=None, grayscale=False):
     for key in dict.fromkeys((*PALETTE_ROLES, *colors)):
         color = colors.get(key)
         if not isinstance(color, str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", color):
-            raise ValueError(f"{key}: expected a six-digit RGB hex color in {path}")
+            raise PaletteColorError(key, path)
         normalized[key] = "#" + color.removeprefix("#")
     colors = normalized
     if grayscale:
