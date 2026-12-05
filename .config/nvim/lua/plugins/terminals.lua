@@ -1,5 +1,4 @@
--- TERMINAL CONFIG
-
+--
 -- ** esc to normal mode
 -- one reason this may be a problem is using esc keymaps (binds) in fish shell (etc)
 --    one workaround is to switch to using alt+* so alt effectively becomes my meta key instead of esc (I think this will work out just fine)
@@ -9,7 +8,6 @@
 vim.keymap.set('t', '<esc>', "<C-\\><C-n>", { desc = 'exit terminal' }) -- that way Esc in terminal mode allows exiting to normal mode, I hate doing ctrl-\,ctrl-n to do that
 
 -- *** switch windows (leave terminal window)
--- TODO figure out if I wanna do smth besides click out of a terminal...
 --   honestly with iron.nvim I think I shouldn't need to spend much time (if any) in the terminal
 --   I should be sending commands is about it from scripts that I always create in files anyways!
 --   that said when building cmds, tab completion in fish shell is important
@@ -23,7 +21,6 @@ vim.keymap.set('t', '<esc>', "<C-\\><C-n>", { desc = 'exit terminal' }) -- that 
 --     -- CRAP Ctrl-W is not good to hijack :) as i use it to clear a word back
 -- end
 
-
 -- ** pros/cons of terminal in nvim
 -- pros:
 -- - sending lines and executing lines right out of a script so I don't have to switch tabs/panes as I build out scripts
@@ -31,7 +28,6 @@ vim.keymap.set('t', '<esc>', "<C-\\><C-n>", { desc = 'exit terminal' }) -- that 
 -- cons:
 -- - scrollback clearing is problematic, but can likely be fixed with a bit more keymap customizations
 -- - accidentally forget and use Cmd+K, which I do often enough for just nvim/vim itself :)
-
 
 -- -- FEELS MUCH BETTER:
 -- --  switch to terminal buffer => starts in terminal mode (not normal mode which is default)
@@ -65,108 +61,7 @@ vim.keymap.set('t', '<esc>', "<C-\\><C-n>", { desc = 'exit terminal' }) -- that 
 
 return {
 
-
-    -- *** JUPYTER / REPLs ***
-    --  HONESTLY, I just wanna be able to run python code like a notebook but I hate the NB interface (esp VSCode)..
-    --    want to keep a session open
-    --    - ** not re-run a script every time I change it
-    --    - saves load times (esp w/ datasets/models that are huge)
-    --    - * REPL integration so I don't have to copy/paste
-    --      - ipython REPL (color / tab completion)
-    --    - maybe: cell deliniation
-    --      - actually, just an easy selection mechanism (maybe just use vim motions)
-    --      - maybe setup a shortcut <leader>c or w/e and have it grep for a start/end marker I pick? selects between cell border comments
-    --
-    --  - *first, try w/o jupyter notebook?
-    --     this will be superior in some ways b/c I can run adhoc code too (in the REPL) and don't have to put it in a cell for quick testing
-    --     also, REPL route supports other languages  (conjure, iron.nvim)
-    --
-    -- CONSIDERING:
-    --   REPL integration:
-    --   "Olical/conjure"
-    --   "Vigemus/iron.nvim"
-    --
-    --   JUPYTER notebook support:
-    --   "kiyoon/jupynium.nvim", -- probably best option if I wanna try full jupyter integration (drives a separate, synchronized nb instance)
-    --   "jupyter-vim/jupyter-vim"
     {
-        -- FYI! this works fine, I will leave it off until I have achance to use it more
-        -- a few things: make sure to install requirements: firefox (not chrome), geckodriver
-        -- uv add ipykernel jupynium jupytext nbclassic notebook selenium
-        --   FYI I had to add selenium to my dotfiles repo, whereas the rest worked in my venv for the examples I was trying, in a diff repo.... it is possible at first I had wrong venv activated (or none) and it defautled to my dotfiles .venv
-        -- :JupyniumStartAndAttachToServer # to start server (open firefox)
-        -- :JupyniumStartSync # start sync process (mirror changes in nvim to browser)
-        --   by the way changes in browser don't get synced to neovim... for that you can save and then reopen file in neovim (b/c behind scenes it is using jupytext and auto syncing on changes
-        --
-        "kiyoon/jupynium.nvim",
-        enabled = false,
-        config = function()
-            require("jupynium").setup({
-                notify = {
-                    ignore = {
-                        "download_ipynb",
-                        -- "error_download_ipynb",
-                        "attach_and_init",
-                        -- "error_close_main_page",
-                        "notebook_closed",
-                    },
-                },
-            })
-        end,
-    },
-
-    --
-    -- TODO later resume trying molten w/ images
-    --   TODO OR, can I just get iron.nvim to work with images instead?
-    --   TODO or better yet use a full blown jupyter notebook sync plugin cuz why not?
-    --     iron.nvim can be great for non-gui examples
-    -- {
-    --     -- https://github.com/benlubas/molten-nvim molten supposedly supports inline images
-    --     "benlubas/molten-nvim",
-    --     enabled = false,
-    --     build = ":UpdateRemotePlugins",
-    --     init = function()
-    --         -- FYI need a few deps added to the venv used by neovim:
-    --         -- first, run :UpdateRemotePlugins and if there are missing modules, it will report those
-    --         -- venv for:   vim.g.python3_host_prog
-    --         --    uv add pynvim ipykernel
-    --         -- then manually run :UpdateRemotePlugins (test that no more missing deps)
-    --         -- check remote plugin definitions:
-    --         --    cat ~/.local/share/nvim/rplugin.vim
-    --         --    should find lots of :Molten* commands
-    --         -- restart nvim
-    --         -- check :Molten* command!
-    --         -- profit
-    --         -- :MoltenInfo " shows kernels and activation status
-    --         --    check path of the given project's venv here
-    --         -- :MoltenInit " pick kernel
-    --         --
-    --         -- ok so this works but for images... need:
-    --         --   https://github.com/3rd/image.nvim?tab=readme-ov-file
-    --         --   and this seems to be kitty only...
-    --         --   sixel support is WIP...  could try that
-    --         --   or can I use imgcat?
-    --         --   or https://github.com/ueber-devel/ueberzug
-    --         --     but I cannot find the package ... so gotta manually build?
-    --         -- TODO RESUME LATER... gotta find a way to get image support to evaluate what I think about that
-    --         --   OR could I wire up images support with ipython REPL and iron.nvim?
-    --
-    --         -- vim.g.molten_output_win_max_height = 12
-    --     end,
-    --     -- config = function()
-    --     --     -- TODO any settings I wanna configure?
-    --     --     require('???').setup({
-    --     --     });
-    --     -- end
-    --     dependencies = {
-    --         -- https://github.com/3rd/image.nvim
-    --     }
-    -- },
-
-    --
-    -- *** WIP iron.nvim ***
-    {
-        -- FULLY EVALUATE iron.nvim before touching anything else
         --  Likes => all the keymaps make 100% sense, esp `isb` for block (cell deliniator)
         --    multiple languages (i.e. python, lua, shell)
         --  Actually using terminal windows makes sense as most of the time I am not gonna be using that terminal, just sending commands with keymaps
