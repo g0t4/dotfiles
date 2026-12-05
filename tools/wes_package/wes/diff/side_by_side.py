@@ -13,7 +13,7 @@ from rich.text import Text
 from wes.syntax import load_palette
 
 
-_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_HUNK = re.compile(r"^@@ (?P<old>-\d+(?:,\d+)?) (?P<new>\+\d+(?:,\d+)?) @@")
 _WORDS = re.compile(r"\w+|[=!<>]=|[^\w\s]|\s+")
 _CONTROLS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 _NO_NEWLINE = r"\ No newline at end of file"
@@ -42,9 +42,9 @@ def patch_sections(patch: str):
         if match:
             if hunk is not None:
                 yield hunk
-            old_number, old_count, new_number, new_count = match.groups()
-            numbers = [int(old_number), int(new_number)]
-            remaining = [int(old_count or "1"), int(new_count or "1")]
+            ranges = [value[1:].partition(",") for value in match.groups()]
+            numbers = [int(start) for start, _, _ in ranges]
+            remaining = [int(count or "1") for _, _, count in ranges]
             hunk = Hunk(text, [], [])
             previous = ()
             continue
@@ -197,6 +197,9 @@ def render_side_by_side(
 
     def append_metadata(text, role):
         display = Text(_visible(text), style=colors[role])
+        if role == "diff_hunk" and (match := _HUNK.match(text)):
+            display.stylize(colors["diff_delete"], *match.span("old"))
+            display.stylize(colors["diff_add"], *match.span("new"))
         output.append(Text("\n").join(display.wrap(console, width, overflow="fold")))
         output.append("\n")
 

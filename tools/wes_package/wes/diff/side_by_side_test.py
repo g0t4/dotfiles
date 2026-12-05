@@ -64,6 +64,18 @@ def test_hunk_counts_distinguish_file_headers_from_changed_text():
     assert (hunk.new[0].number, hunk.new[0].text, hunk.new[0].no_newline) == (4, "++ actual content", True)
 
 
+@pytest.mark.parametrize("old, new", [("-1,59", "+1,62"), ("-15", "+18,0")])
+def test_side_by_side_hunk_header_colors_match_the_columns(old, new):
+    from wes.syntax import load_palette
+
+    header = f"@@ {old} {new} @@ rename"
+    rendered = render_side_by_side((header + "\n").encode(), width=80)
+    palette = load_palette()
+    for text, role in ((old, "diff_delete"), (new, "diff_add"), (" @@ rename", "diff_hunk")):
+        red, green, blue = bytes.fromhex(palette[role][1:])
+        assert f"\x1b[38;2;{red};{green};{blue}m{text}".encode() in rendered
+
+
 def test_shifted_logic_edit_has_separate_word_and_whitespace_spans():
     from wes.syntax import load_palette
 
