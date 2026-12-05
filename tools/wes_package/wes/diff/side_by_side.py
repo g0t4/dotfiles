@@ -17,6 +17,7 @@ _HUNK = re.compile(r"^@@ (?P<old>-\d+(?:,\d+)?) (?P<new>\+\d+(?:,\d+)?) @@")
 _WORDS = re.compile(r"\w+|[=!<>]=|[^\w\s]|\s+")
 _CONTROLS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 _NO_NEWLINE = r"\ No newline at end of file"
+_SAME_GIT_PATH = re.compile(r'diff --git (?P<quote>"?)a/(?P<path>.+)(?P=quote) (?P=quote)b/(?P=path)(?P=quote)')
 MIN_WIDTH = 30
 
 
@@ -164,6 +165,43 @@ def _panels(old, new, colors, word_diff):
     return Text(old_text, style=colors["diff_delete"]), Text(new_text, style=colors["diff_add"])
 
 
+def _without_git_prefix(path: str, prefix: str) -> str:
+    if path.startswith(f'"{prefix}'):
+        return '"' + path[len(prefix) + 1:]
+    return path.removeprefix(prefix)
+
+
+def _file_header(lines: list[str], labels: tuple[str, str] | None):
+    """Build a display heading from Git rename metadata or the unified path pair."""
+    prefixes = ("rename from ", "rename to ", "similarity index ", "--- ", "+++ ")
+    fields = {prefix.rstrip(): line[len(prefix):] for line in lines
+              for prefix in prefixes if line.startswith(prefix)}
+    if "rename from" in fields and "rename to" in fields:
+        score = fields.get("similarity index")
+        suffix = f" ({score} similar)" if score else ""
+        return f"Renamed {fields['rename from']} → {fields['rename to']}{suffix}", "diff_rename"
+    if "---" in fields and "+++" in fields:
+        old, new = (fields[marker].split("\t", 1)[0] for marker in ("---", "+++"))
+        old = _without_git_prefix(old, "a/")
+        new = _without_git_prefix(new, "b/")
+        if old == "/dev/null":
+            return f"Added {labels[1] if labels else new}", "diff_add"
+        if new == "/dev/null":
+            return f"Deleted {labels[0] if labels else old}", "diff_delete"
+        old, new = labels or (old, new)
+        return (old if old == new else f"{old} → {new}"), "diff_header"
+    for line in lines:
+        if match := _SAME_GIT_PATH.fullmatch(line):
+            quote, path = match.groups()
+            path = f"{quote}{path}{quote}"
+            if any(line.startswith("new file mode ") for line in lines):
+                return f"Added {path}", "diff_add"
+            if any(line.startswith("deleted file mode ") for line in lines):
+                return f"Deleted {path}", "diff_delete"
+            return path, "diff_header"
+    return None
+
+
 def render_side_by_side(
     patch: bytes,
     *,
@@ -185,6 +223,7 @@ def render_side_by_side(
         "diff_delete": palette.get("diff_delete", palette["error"]),
         "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
         "diff_header": palette.get("diff_header", palette["function"]),
+        "diff_rename": palette.get("diff_rename", palette["number"]),
     }
     stream = StringIO()
     console = Console(
@@ -203,6 +242,18 @@ def render_side_by_side(
         output.append(Text("\n").join(display.wrap(console, width, overflow="fold")))
         output.append("\n")
 
+    def append_file_metadata(lines):
+        heading = _file_header(lines, labels)
+        if heading:
+            append_metadata(*heading)
+        for line in lines:
+            if heading and line.startswith(("diff --git ", "index ", "--- ", "+++ ")):
+                continue
+            if heading and heading[1] == "diff_rename" and line.startswith(("rename ", "similarity index ")):
+                continue
+            role = "diff_header" if line.startswith(("diff --", "--- ", "+++ ", "index ")) else "text"
+            append_metadata(line, role)
+
     def append_row(line_pair, panels, number_width, markers):
         fragments = [
             panel.wrap(console, pane_width - number_width - 3, overflow="fold", tab_size=4)
@@ -215,7 +266,7 @@ def render_side_by_side(
                 render = Text()
                 if not index and line is not None:
                     role = {"-": "diff_delete", "+": "diff_add", " ": "comment"}[markers[side]]
-                    render.append(f"{line.number:>{number_width}} {markers[side]} ", style=colors[role])
+                    render.append(f"{markers[side]} {line.number:>{number_width}} ", style=colors[role])
                 else:
                     render.append(" " * (number_width + 3))
                 if fragment is not None:
@@ -225,17 +276,16 @@ def render_side_by_side(
                 output.append(render)
             output.append("\n")
 
+    metadata = []
     for section in patch_sections(patch.decode("utf-8", errors="replace")):
         if isinstance(section, str):
-            role = "diff_header" if section.startswith(("diff --", "--- ", "+++ ", "index ")) else "text"
-            if labels is not None:
-                if section.startswith(("diff --git ", "index ")):
-                    continue
-                if section.startswith(("--- ", "+++ ")):
-                    side = int(section.startswith("+++ "))
-                    section = section[:4] + labels[side]
-            append_metadata(section, role)
+            if section.startswith("diff --git "):
+                append_file_metadata(metadata)
+                metadata.clear()
+            metadata.append(section)
             continue
+        append_file_metadata(metadata)
+        metadata.clear()
         append_metadata(section.header, "diff_hunk")
         largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
         number_width = len(str(largest))
@@ -250,5 +300,6 @@ def render_side_by_side(
                 notes = tuple(Text(_NO_NEWLINE, style=colors["comment"]) if line is not None and line.no_newline else Text()
                               for line in (old, new))
                 append_row((None, None), notes, number_width, (" ", " "))
+    append_file_metadata(metadata)
     console.print(output, end="", soft_wrap=True)
     return stream.getvalue().encode("utf-8")

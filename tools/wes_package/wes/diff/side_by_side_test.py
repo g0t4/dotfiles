@@ -75,6 +75,61 @@ def test_hunk_counts_distinguish_file_headers_from_changed_text():
     assert (hunk.new[0].number, hunk.new[0].text, hunk.new[0].no_newline) == (4, "++ actual content", True)
 
 
+def test_same_path_header_shows_one_filename_and_keeps_mode_change():
+    patch = (b'diff --git a/a file b/a file\nold mode 100644\nnew mode 100755\nindex 123..456\n'
+             b'--- a/a file\t\n+++ b/a file\t\n@@ -1 +1 @@\n-old\n+new\n')
+    rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
+    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", "@@ -1 +1 @@"]
+
+
+@pytest.mark.parametrize("score", [100, 78])
+def test_rename_header_uses_git_similarity_and_palette(score):
+    from wes.syntax import load_palette
+
+    patch = (f'diff --git a/before name b/after name\nsimilarity index {score}%\n'
+             'rename from before name\nrename to after name\n')
+    if score < 100:
+        patch += 'index 123..456 100644\n--- a/before name\t\n+++ b/after name\t\n@@ -1 +1 @@\n-old\n+new\n'
+    # A pure rename can come directly before another file, with no hunk to separate them.
+    patch += 'diff --git "a/other\\tfile" "b/other\\tfile"\nold mode 100644\nnew mode 100755\n'
+    rendered = render_side_by_side(patch.encode(), width=90).decode()
+    red, green, blue = bytes.fromhex(load_palette()["diff_rename"][1:])
+    assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}mRenamed before name → after name ({score}% similar)\x1b[0m\n")
+    rows = re.sub(r"\x1b\[[\d;]*m", "", rendered).splitlines()
+    assert rows[-3:] == ['"other\\tfile"', "old mode 100644", "new mode 100755"]
+    assert len(rows) == (4 if score == 100 else 6)
+
+
+@pytest.mark.parametrize("old, new, expected", [
+    ("a/before", "b/after", "before → after"),
+    ("/dev/null", "b/new file", "Added new file"),
+    ("a/old file", "/dev/null", "Deleted old file"),
+])
+def test_file_heading_distinguishes_comparisons_from_additions_and_deletions(old, new, expected):
+    patch = f"--- {old}\n+++ {new}\n".encode()
+    assert render_side_by_side(patch, width=80, colored=False).decode() == expected + "\n"
+
+
+def test_file_heading_uses_comparison_labels():
+    patch = b"--- a/before\n+++ b/after\n"
+    rendered = render_side_by_side(patch, width=80, colored=False, labels=("first command", "second command"))
+    assert rendered.decode() == "first command → second command\n"
+
+
+def test_binary_deletion_heading_uses_file_mode_when_path_pair_is_absent():
+    patch = (b"diff --git a/image.png b/image.png\ndeleted file mode 100644\n"
+             b"index 123..000\nBinary files a/image.png and /dev/null differ\n")
+    rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
+    assert rows == ["Deleted image.png", "deleted file mode 100644", "Binary files a/image.png and /dev/null differ"]
+
+
+def test_row_markers_precede_right_aligned_numbers_and_literal_signs():
+    patch = b"@@ -9,2 +99,2 @@\n context\n-- literal minus\n++ literal plus\n"
+    _, context, changed = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
+    assert [pane.rstrip() for pane in context.split(" │ ")] == ["    9 context", "   99 context"]
+    assert [pane.rstrip() for pane in changed.split(" │ ")] == ["-  10 - literal minus", "+ 100 + literal plus"]
+
+
 @pytest.mark.parametrize("old, new", [("-1,59", "+1,62"), ("-15", "+18,0")])
 def test_side_by_side_hunk_header_colors_match_the_columns(old, new):
     from wes.syntax import load_palette
@@ -112,5 +167,5 @@ def test_one_sided_file_keeps_the_other_gutter_empty(marker, header, populated):
     assert len(rows) == 2
     for index, (row, content) in enumerate(zip(rows, ("one", "123456789012345")), start=1):
         panes = row.split(" │ ")
-        assert panes[populated].rstrip() == f"{index} {marker} {content}"
+        assert panes[populated].rstrip() == f"{marker} {index} {content}"
         assert not panes[1 - populated].strip()

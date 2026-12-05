@@ -501,6 +501,11 @@ changed lines get intra-line word and punctuation emphasis. Use
 `--no-word-diff` to color whole lines instead. `--width` sets the combined
 terminal width. A view narrower than 30 columns falls back to unified.
 
+Each file heading shows the path once for an in-place edit. Renames use the
+palette's `diff_rename` color and display Git's similarity score. A rename with
+unchanged content shows `100% similar`. The `-` and `+` row markers sit before
+the right-aligned line numbers, separate from any signs in the code.
+
 In `git tail`, `f` opens the patch with Wes side by side. `i` cycles **Wes →
 Delta → icdiff → Wes**, skipping tools that are unavailable. `Tab` switches the
 Wes and Delta layouts. `w` toggles word emphasis for the Wes columns. The
