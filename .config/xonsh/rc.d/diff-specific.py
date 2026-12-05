@@ -50,6 +50,7 @@ abbr("icg", "git-icdiff")
 abbr("pba", "pbpaste > a")
 abbr("pbb", "pbpaste > b")
 abbr("icab", "icdiff a b")
+abbr("wd", "wes-diff -y")
 
 
 def _xonsh_history_inputs():

@@ -1,0 +1,22 @@
+tool: wes-diff
+command: wes-diff -y --replay indent-extract-with-edits
+problem: An insert beside a changed condition can steal its row in a straight positional
+  pairing.
+expect: Pair both logic checks with their original lines while showing the logging
+  line and the wrapper additions on the right.
+source: Adapted from the real rn function used in indent-extract. Extra indentation
+  is four spaces throughout the extracted body.
+side_by_side:
+  indent_pairs: 48
+  only_old: []
+  only_new:
+  - '    def rename_impl():'
+  - '        print("checking target", file=err)'
+  - ''
+  - '    return rename_impl()'
+  unrelated_pairs: 2
+paired_edits:
+- - '    if not source.exists():'
+  - '        if not source.is_file():'
+- - '    if len(positional) >= 2:'
+  - '        if len(positional) > 2:'

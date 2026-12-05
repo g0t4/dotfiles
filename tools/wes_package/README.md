@@ -523,6 +523,9 @@ Each case lives under `${XDG_STATE_HOME:-$HOME/.local/state}/wes/diff/cases`.
 It has the original `input.patch` and a `case.yaml` with the tool, command,
 problem, and optional expected presentation. The command is saved as text.
 You can use `--cases-dir` to point capture or replay at another folder.
+In Xonsh, press Tab after `wes-diff -y --replay ` to browse built-in and
+local cases. New captures appear on the next completion. `wd` expands to
+`wes-diff -y`.
 
 Copy cases you want to keep as regressions into `wes/diff/cases/` in this
 package. The tests replay every case and check that the patch survives rendering
@@ -550,7 +553,14 @@ new lines on the right.
 ```sh
 wes-diff --replay indent-extract | delta --side-by-side --line-numbers --paging=never --width=200
 wes-diff -y --width 200 --replay indent-extract
+wes-diff -y --replay indent-extract-with-edits
 ```
+
+The last case changes two checks inside the extracted body and adds a log line
+next to one of them. When the surrounding lines agree on the indentation
+shift, Wes compares the contents of the edited line with its nearby candidates.
+The realignments stay within the hunk. Word emphasis shows extra indentation
+separately from the changed checks.
 
 ### Existing corpora
 

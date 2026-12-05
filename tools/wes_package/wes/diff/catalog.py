@@ -5,10 +5,8 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-import yaml
-
-
 BUILTIN_CASES = Path(__file__).with_name("cases")
+_CASE_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 def local_cases() -> Path:
@@ -17,9 +15,19 @@ def local_cases() -> Path:
 
 
 def case_path(root: Path, name: str) -> Path:
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
+    if not _CASE_NAME.fullmatch(name):
         raise ValueError("case names use lowercase letters, numbers, and single hyphens")
     return root / name
+
+
+def replay_names(root: Path | None = None) -> list[str]:
+    roots = (root,) if root is not None else (local_cases(), BUILTIN_CASES)
+    return sorted({
+        patch.parent.name
+        for directory in roots
+        for patch in directory.glob("*/input.patch")
+        if _CASE_NAME.fullmatch(patch.parent.name) and patch.is_file()
+    })
 
 
 def capture_case(
@@ -32,6 +40,8 @@ def capture_case(
     problem: str,
     expect: str | None = None,
 ) -> Path:
+    import yaml
+
     if not patch:
         raise ValueError("the patch is empty")
     destination = case_path(root, name)

@@ -14,8 +14,8 @@ def _read_patch(path: str | None) -> bytes:
     return sys.stdin.buffer.read() if path in (None, "-") else Path(path).read_bytes()
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="wes-diff", description=__doc__)
     parser.add_argument("paths", nargs="*", metavar="PATH", help="a patch, or two paths to compare")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
@@ -33,6 +33,11 @@ def main(argv=None):
     parser.add_argument("--command", help="command that reproduced the problem, recorded as text")
     parser.add_argument("--problem", help="what was hard to read or wrong")
     parser.add_argument("--expect", help="what a better view would show")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_intermixed_args(argv)
 
     if args.capture:

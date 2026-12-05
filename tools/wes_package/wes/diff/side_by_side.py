@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from io import StringIO
 from itertools import zip_longest
+from os.path import commonprefix
 import re
 
 from rich.console import Console
@@ -13,7 +14,7 @@ from wes.syntax import load_palette
 
 
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-_WORDS = re.compile(r"\w+|[^\w\s]|\s+")
+_WORDS = re.compile(r"\w+|[=!<>]=|[^\w\s]|\s+")
 _CONTROLS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 _NO_NEWLINE = r"\ No newline at end of file"
 MIN_WIDTH = 30
@@ -67,14 +68,65 @@ def patch_sections(patch: str):
         yield hunk
 
 
+def _indent(text: str) -> str:
+    return text[:len(text) - len(text.lstrip(" \t"))]
+
+
+def _indent_shift(old: Line, new: Line) -> int:
+    return len(_indent(new.text).expandtabs(4)) - len(_indent(old.text).expandtabs(4))
+
+
+def _anchor_shift(hunk: Hunk, opcode, *, reverse: bool = False) -> int | None:
+    change, start, end, new_start, _ = opcode
+    if change != "equal":
+        return None
+    offsets = range(end - start)
+    for offset in reversed(offsets) if reverse else offsets:
+        old = hunk.old[start + offset]
+        if old.text.strip():
+            return _indent_shift(old, hunk.new[new_start + offset])
+    return None
+
+
+def _shifted_edit(old: list[Line], new: list[Line], shift: int):
+    """Pair one changed line in a shifted block with its closest counterpart."""
+    single, choices = (old, new) if len(old) == 1 else (new, old)
+    reference = _WORDS.findall(single[0].text.lstrip(" \t"))
+    best_score, best_index = .6, None
+    for index, choice in enumerate(choices):
+        before, after = (single[0], choice) if len(old) == 1 else (choice, single[0])
+        if _indent_shift(before, after) != shift:
+            continue
+        candidate = _WORDS.findall(choice.text.lstrip(" \t"))
+        score = SequenceMatcher(None, reference, candidate).ratio()
+        if score > best_score:
+            best_score, best_index = score, index
+        elif score == best_score:
+            best_index = None
+    if best_index is None:
+        return zip_longest(old, new)
+    if len(old) == 1:
+        return ((single[0] if index == best_index else None, line) for index, line in enumerate(new))
+    return ((line, single[0] if index == best_index else None) for index, line in enumerate(old))
+
+
 def aligned_lines(hunk: Hunk):
     """Pair the two sides within a Git hunk using indentation-insensitive anchors."""
     old_text = [line.text.lstrip(" \t") for line in hunk.old]
     new_text = [line.text.lstrip(" \t") for line in hunk.new]
     large_hunk = len(old_text) * len(new_text) > 1_000_000
     matcher = SequenceMatcher(None, old_text, new_text, autojunk=large_hunk)
-    for _, start_old, end_old, start_new, end_new in matcher.get_opcodes():
-        yield from zip_longest(hunk.old[start_old:end_old], hunk.new[start_new:end_new])
+    opcodes = matcher.get_opcodes()
+    for index, (change, start_old, end_old, start_new, end_new) in enumerate(opcodes):
+        old, new = hunk.old[start_old:end_old], hunk.new[start_new:end_new]
+        ambiguous = min(len(old), len(new)) == 1 and 1 < max(len(old), len(new)) <= 32
+        if change == "replace" and ambiguous and 0 < index < len(opcodes) - 1:
+            before = _anchor_shift(hunk, opcodes[index - 1], reverse=True)
+            after = _anchor_shift(hunk, opcodes[index + 1])
+            if before and before == after:
+                yield from _shifted_edit(old, new, before)
+                continue
+        yield from zip_longest(old, new)
 
 
 def _visible(text):
@@ -83,7 +135,9 @@ def _visible(text):
 
 def _word_panels(old, new, colors):
     texts = [Text(style=colors["text"]), Text(style=colors["text"])]
-    old_words, new_words = _WORDS.findall(old), _WORDS.findall(new)
+    indents = (_indent(old), _indent(new))
+    shared = commonprefix(indents)
+    old_words, new_words = (_WORDS.findall(text[len(indent):]) for text, indent in zip((old, new), indents))
     matcher = SequenceMatcher(
         None, old_words, new_words, autojunk=len(old_words) * len(new_words) > 10_000,
     )
@@ -91,6 +145,9 @@ def _word_panels(old, new, colors):
         f'{colors["diff_delete"]} on {colors.get("diff_text_bg", "#2d474f")}',
         f'{colors["diff_add"]} on {colors.get("diff_text_bg", "#2d474f")}',
     ]
+    for text, indent, style in zip(texts, indents, styles):
+        text.append(shared)
+        text.append(indent[len(shared):], style)
     for change, lo, hi, start, end in matcher.get_opcodes():
         texts[0].append("".join(old_words[lo:hi]), styles[0] if change != "equal" else None)
         texts[1].append("".join(new_words[start:end]), styles[1] if change != "equal" else None)

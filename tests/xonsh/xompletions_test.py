@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import test_support  # noqa: F401  # load first
 from wes_xompletions import (  # noqa: E402
@@ -16,6 +17,35 @@ RC_DIR = Path(__file__).parents[2] / ".config/xonsh/rc.d"
 LIB = RC_DIR.parent / "lib"
 AUTO_VENV_RC = RC_DIR / "auto-venv-on-cd-specific.xsh"
 XOMPLETION_RC = RC_DIR / "auto-venv-xompletions.xsh"
+
+
+def test_wes_diff_replay_completion_sees_new_captures_and_custom_catalog(tmp_path, monkeypatch):
+    from wes.diff.catalog import capture_case, local_cases
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    loaded = load_xompletions([RC_DIR.parents[2] / "tools/wes_package"])
+    complete = loaded.completions["wes-diff"]
+
+    def suggestions(args, prefix):
+        command = ["wes-diff", "-y", *args]
+        return list(complete(SimpleNamespace(
+            args=[SimpleNamespace(value=arg) for arg in command],
+            arg_index=len(command), prefix=prefix,
+        )))
+
+    def save(root, name):
+        capture_case(root, name, b"patch", tool="wes-diff", command="git diff", problem="trial")
+
+    try:
+        assert suggestions(["--replay"], "indent-extract") == ["indent-extract", "indent-extract-with-edits"]
+        assert suggestions(["--replay"], "my-") == []
+        save(local_cases(), "my-new-case")
+        assert suggestions([], "--replay=my-") == ["--replay=my-new-case"]
+        custom = tmp_path / "my cases"
+        save(custom, "my-other-case")
+        assert suggestions(["--cases-dir", str(custom), "--replay"], "my-") == ["my-other-case"]
+    finally:
+        loaded.unload()
 
 
 def make_project(root, command, value, *, commands=None):

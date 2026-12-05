@@ -25,6 +25,7 @@ def test_catalog_side_by_side(case_path):
     pairs = [pair for section in patch_sections(patch.decode())
              if isinstance(section, Hunk) for pair in aligned_lines(section)]
     actual = {"indent_pairs": 0, "only_old": [], "only_new": [], "unrelated_pairs": 0}
+    paired_edits = []
     for old, new in pairs:
         if old is None:
             actual["only_new"].append(new.text)
@@ -33,7 +34,11 @@ def test_catalog_side_by_side(case_path):
         elif old.text != new.text:
             role = "indent_pairs" if old.text.lstrip(" \t") == new.text.lstrip(" \t") else "unrelated_pairs"
             actual[role] += 1
+            if role == "unrelated_pairs":
+                paired_edits.append([old.text, new.text])
     assert actual == notes["side_by_side"]
+    if "paired_edits" in notes:
+        assert paired_edits == notes["paired_edits"]
 
 
 def test_word_diff_uses_backgrounds_without_changing_text(monkeypatch):
@@ -57,6 +62,19 @@ def test_hunk_counts_distinguish_file_headers_from_changed_text():
     assert headers == ["--- old", "+++ new"]
     assert (hunk.old[0].number, hunk.old[0].text, hunk.old[0].no_newline) == (3, "-- actual content", False)
     assert (hunk.new[0].number, hunk.new[0].text, hunk.new[0].no_newline) == (4, "++ actual content", True)
+
+
+def test_shifted_logic_edit_has_separate_word_and_whitespace_spans():
+    from wes.syntax import load_palette
+
+    patch = (BUILTIN_CASES / "indent-extract-with-edits" / "input.patch").read_bytes()
+    row = next(line for line in render_side_by_side(patch, width=180).splitlines() if b"len(positional)" in line)
+    palette = load_palette()
+    for role, operator in (("diff_delete", b">="), ("diff_add", b">")):
+        color = bytes.fromhex(palette[role][1:])
+        foreground = b"38;2;" + b";".join(str(channel).encode() for channel in color)
+        assert re.search(rb"\x1b\[" + foreground + rb";48;2;[\d;]+m" + operator + rb"\x1b", row)
+    assert re.search(rb"\x1b\[38;2;[\d;]+;48;2;[\d;]+m {4}\x1b", row)
 
 
 @pytest.mark.parametrize("marker, header, populated", [

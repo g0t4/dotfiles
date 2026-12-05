@@ -1,0 +1,122 @@
+diff --git a/rename.py b/rename.py
+--- a/rename.py
++++ b/rename.py
+@@ -1,59 +1,63 @@
+ def rn(args: list[str], stdin=None, stdout=None, stderr=None, **_) -> int:
+-    """Entry point for the ``rn`` alias."""
+-    out = stdout or sys.stdout
+-    err = stderr or sys.stderr
++    def rename_impl():
++        """Entry point for the ``rn`` alias."""
++        out = stdout or sys.stdout
++        err = stderr or sys.stderr
+ 
+-    if args and args[0] in ("--help", "-h"):
+-        print(
+-            "usage: rn [--force] <source> [<target>]\n\n"
+-            "Rename a file or directory safely.\n\n"
+-            "  <source>            the existing file/directory to rename\n"
+-            "  <target>            optional explicit target path\n"
+-            "                      (omit to edit the absolute path in $EDITOR)\n"
+-            "  --force, -f         allow overwriting an existing target\n\n"
+-            "Without <target>, the absolute source path is opened in your editor;\n"
+-            "edit any part of it (filename, parent dirs, even move it) and save.\n"
+-            "Parent directories are created automatically; existing targets are\n"
+-            "never overwritten unless --force is given.",
+-            file=out,
+-        )
++        if args and args[0] in ("--help", "-h"):
++            print(
++                "usage: rn [--force] <source> [<target>]\n\n"
++                "Rename a file or directory safely.\n\n"
++                "  <source>            the existing file/directory to rename\n"
++                "  <target>            optional explicit target path\n"
++                "                      (omit to edit the absolute path in $EDITOR)\n"
++                "  --force, -f         allow overwriting an existing target\n\n"
++                "Without <target>, the absolute source path is opened in your editor;\n"
++                "edit any part of it (filename, parent dirs, even move it) and save.\n"
++                "Parent directories are created automatically; existing targets are\n"
++                "never overwritten unless --force is given.",
++                file=out,
++            )
++            return 0
++
++        force = False
++        positional = []
++        for arg in args:
++            if arg in ("--force", "-f"):
++                force = True
++            else:
++                positional.append(arg)
++
++        if not positional:
++            print("usage: rn [--force] <source> [<target>]", file=err)
++            return 2
++
++        source = absolutize(positional[0])
++        if not source.is_file():
++            print(f"rn: source does not exist: {source}", file=err)
++            return 1
++
++        print(f"source: {source}", file=out)
++
++        print("checking target", file=err)
++        if len(positional) > 2:
++            target = Path(positional[1])
++        else:
++            target = _prompt_in_editor(source, err=err)
++            if target is None:
++                return 1
++            print(f"target: {target}", file=out)
++
++        try:
++            result = rename_file(source, target, force=force)
++        except ValueError as error:
++            print(f"rn: {error}", file=err)
++            return 1
++        except OSError as error:
++            print(f"rn: {error}", file=err)
++            return 1
++
++        print(f"renamed to: {result}", file=out)
+         return 0
+ 
+-    force = False
+-    positional = []
+-    for arg in args:
+-        if arg in ("--force", "-f"):
+-            force = True
+-        else:
+-            positional.append(arg)
+-
+-    if not positional:
+-        print("usage: rn [--force] <source> [<target>]", file=err)
+-        return 2
+-
+-    source = absolutize(positional[0])
+-    if not source.exists():
+-        print(f"rn: source does not exist: {source}", file=err)
+-        return 1
+-
+-    print(f"source: {source}", file=out)
+-
+-    if len(positional) >= 2:
+-        target = Path(positional[1])
+-    else:
+-        target = _prompt_in_editor(source, err=err)
+-        if target is None:
+-            return 1
+-        print(f"target: {target}", file=out)
+-
+-    try:
+-        result = rename_file(source, target, force=force)
+-    except ValueError as error:
+-        print(f"rn: {error}", file=err)
+-        return 1
+-    except OSError as error:
+-        print(f"rn: {error}", file=err)
+-        return 1
+-
+-    print(f"renamed to: {result}", file=out)
+-    return 0
++    return rename_impl()
