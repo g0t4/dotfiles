@@ -240,9 +240,6 @@ def render_side_by_side(
 
     def append_metadata(text, role):
         display = Text(_visible(text), style=colors[role])
-        if role == "diff_hunk" and (match := _HUNK.match(text)):
-            display.stylize(colors["diff_delete"], *match.span("old"))
-            display.stylize(colors["diff_add"], *match.span("new"))
         output.append(Text("\n").join(display.wrap(console, width, overflow="fold")))
         output.append("\n")
 
@@ -291,7 +288,8 @@ def render_side_by_side(
             continue
         append_file_metadata(metadata)
         metadata.clear()
-        append_metadata(section.header, "diff_hunk")
+        _, _, context = section.header.partition(" @@")
+        append_metadata("@@" + context, "diff_hunk")
         largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
         number_width = len(str(largest))
         if pane_width <= number_width + number_spacing:
