@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from wes_interactive_cat import InteractiveCat  # noqa: E402
+from wes.syntax import neovim_highlight
 
 
 class Tty(io.StringIO):
@@ -32,7 +33,7 @@ def harness(tmp_path, monkeypatch):
     calls = []
     tools = tmp_path / "bin"
     tools.mkdir(parents=True)
-    for name in ("cat", "highlight", "eza", "file", "imgcat"):
+    for name in ("cat", "eza", "file", "imgcat"):
         executable = tools / name
         executable.touch()
         executable.chmod(0o755)
@@ -42,6 +43,18 @@ def harness(tmp_path, monkeypatch):
         stdout = "text/plain\n" if Path(argv[0]).name == "file" else ""
         return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
 
+    class Session:
+        def __init__(self, *, env):
+            calls.append((["start-neovim"], env))
+
+        def request(self, request):
+            calls.append((["neovim", request["filename"]], request))
+            return {"spans": [(0, 6, 100, "keyword", "#123456")]}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(neovim_highlight, "NeovimSession", Session)
     cat = InteractiveCat(env=Env(PATH=[str(tools)]), run=run)
     return cat, calls
 
@@ -72,11 +85,14 @@ def test_interactive_operands_dispatch_files_directories_and_images(
 
     cat._run = run
 
-    assert cat([str(source), str(text), str(directory), str(image)], stdin=Tty(), stdout=Tty()) == 0
+    output = Tty()
+    assert cat([str(source)], stdin=Tty(), stdout=output) == 0
+    assert cat([str(text), str(directory), str(image)], stdin=Tty(), stdout=output) == 0
     commands = [Path(argv[0]).name for argv, _ in calls]
-    assert commands == ["file", "highlight", "file", "highlight", "eza", "file", "imgcat"]
-    assert calls[1][0][1:] == ["--force-color", "--", str(source)]
-    assert calls[3][0][1:] == ["--force-color", "--", str(text)]
+    assert commands == ["file", "start-neovim", "neovim", "file", "neovim", "eza", "file", "imgcat"]
+    assert calls[2][0][1:] == [str(source)]
+    assert calls[4][0][1:] == [str(text)]
+    assert "\x1b[38;2;18;52;86mreturn" in output.getvalue()
 
 
 def test_source_files_use_plain_cat_when_output_is_piped(tmp_path, monkeypatch):
@@ -96,9 +112,8 @@ def test_xonsh_capture_model_distinguishes_terminal_pipeline_and_redirect(
     text.write_text("hello")
 
     terminal_cat, terminal_calls = harness(tmp_path / "terminal", monkeypatch)
-    assert terminal_cat([str(text)], stdin=Tty(), spec=Spec()) == 0
-    assert Path(terminal_calls[1][0][0]).name == "highlight"
-    assert terminal_calls[1][0][1] == "--force-color"
+    assert terminal_cat([str(text)], stdin=Tty(), stdout=Tty(), spec=Spec()) == 0
+    assert [Path(argv[0]).name for argv, _ in terminal_calls] == ["file", "start-neovim", "neovim"]
 
     pipeline_cat, pipeline_calls = harness(tmp_path / "pipeline", monkeypatch)
     assert pipeline_cat([str(text)], stdin=Tty(), spec=Spec(last=False)) == 0

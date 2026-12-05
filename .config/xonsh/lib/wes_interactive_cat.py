@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import atexit
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from threading import Lock
 
 
 class InteractiveCat:
@@ -16,6 +18,8 @@ class InteractiveCat:
         self._env = env
         self._run = run
         self._which = which
+        self._highlight_session = None
+        self._session_lock = Lock()
 
     def _environment(self):
         return self._env.detype()
@@ -71,12 +75,39 @@ class InteractiveCat:
         if self._is_terminal_output(stdout, spec):
             if self._is_image(path):
                 return self._show_image(path, stdin=stdin, stdout=stdout, stderr=stderr)
-            if "NO_COLOR" not in self._env and (executable := self._command("highlight")):
+            if "NO_COLOR" not in self._env:
+                return self._highlight_file(path, stdin=stdin, stdout=stdout, stderr=stderr)
+        return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)
+
+    def _highlight_file(self, path, *, stdin=None, stdout=None, stderr=None):
+        try:
+            from wes.syntax.highlighting import highlight_source
+            from wes.syntax.neovim_highlight import NeovimSession
+        except ImportError:
+            if executable := self._command("highlight"):
                 return self._execute(
                     [executable, "--force-color", "--", str(path)],
                     stdin=stdin, stdout=stdout, stderr=stderr,
                 ).returncode
-        return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)
+            return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)
+
+        with self._session_lock:
+            if self._highlight_session is None:
+                self._highlight_session = NeovimSession(env=self._environment())
+                atexit.register(self._highlight_session.close)
+            session = self._highlight_session
+
+        output = sys.stdout if stdout is None else stdout
+        errors = sys.stderr if stderr is None else stderr
+        try:
+            view = highlight_source(path.read_text(), filename=path.absolute(), session=session)
+            output.write(view.ansi())
+            return view.report_fallback(force_color=True, stdout=output, stderr=errors)
+        except BrokenPipeError:
+            return 0
+        except (OSError, ValueError) as error:
+            print(f"highlight: error: {error}", file=errors)
+            return 2
 
     def _is_image(self, path):
         file_command = self._command("file") or "/usr/bin/file"

@@ -19,9 +19,9 @@ COMMAND = [
 TIMEOUT = 10
 
 
-def bridge_environment(*, session=False):
+def bridge_environment(*, session=False, env=None):
     return {
-        **os.environ,
+        **(os.environ if env is None else env),
         "WES_HIGHLIGHT_SCRIPT": str(Path(__file__).with_suffix(".lua")),
         "WES_HIGHLIGHT_SESSION": "1" if session else "0",
     }
@@ -63,19 +63,20 @@ def run_bridge(request: dict) -> dict:
 class NeovimSession:
     """Reuse one headless Neovim process for successive source blocks."""
 
-    def __init__(self):
+    def __init__(self, *, env=None):
+        self._env = env
         self._process = None
-        self._error = None
         self._lock = Lock()
 
     def request(self, request: dict) -> dict:
         with self._lock:
-            if self._error:
-                return {"reason": self._error, "query_files": []}
             try:
+                if self._process is not None and self._process.poll() is not None:
+                    self._close()
                 if self._process is None:
                     self._process = subprocess.Popen(
-                        COMMAND, env=bridge_environment(session=True), text=True, encoding="utf-8",
+                        COMMAND, env=bridge_environment(session=True, env=self._env),
+                        text=True, encoding="utf-8", start_new_session=True,
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     )
                 process = self._process
@@ -85,11 +86,14 @@ class NeovimSession:
                     raise TimeoutError("Neovim startup or highlighting timed out")
                 return json.loads(process.stdout.readline())
             except FileNotFoundError:
-                self._error = "Neovim executable unavailable"
+                reason = "Neovim executable unavailable"
             except (OSError, ValueError) as error:
-                self._error = f"Neovim highlighting session failed: {error}"
+                reason = f"Neovim highlighting session failed: {error}"
+            except KeyboardInterrupt:
+                self._close()
+                raise
             self._close()
-            return {"reason": self._error, "query_files": []}
+            return {"reason": reason, "query_files": []}
 
     def _close(self):
         if (process := self._process) is None:

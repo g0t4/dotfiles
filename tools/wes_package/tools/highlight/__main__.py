@@ -299,27 +299,7 @@ def run(args: argparse.Namespace) -> int:
         console.print(view.rich(line_numbers=args.line_numbers, word_wrap=False))
     else:
         sys.stdout.write(view.ansi(line_numbers=args.line_numbers))
-    if fallback:
-        used = "plain text" if view.backend == "plain" else "Pygments"
-        return report_fallback(fallback, view.language, args.force_color, used=used, detail=view.lexer_error)
-    return 0
-
-
-def report_fallback(fallback, language, force_color, *, used="Pygments", detail=None) -> int:
-    import os
-    import sys
-
-    sys.stdout.flush()
-    message = (
-        f"🍑🍆 highlight: Neovim could not highlight {language}: {fallback['reason']}\n"
-        f"Used {used} instead."
-    )
-    if detail:
-        message += f" {detail}"
-    if force_color or (sys.stderr.isatty() and "NO_COLOR" not in os.environ):
-        message = f"\x1b[1;91m{message}\x1b[0m"
-    print(message, file=sys.stderr)
-    return 2
+    return view.report_fallback(force_color=args.force_color)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

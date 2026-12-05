@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
+import sys
 
 from . import load_palette, make_style, neovim_highlight, source_lexer, style_for_lexer
 
@@ -43,6 +45,26 @@ class HighlightedSource:
 
         style = style_for_lexer(self.lexer, self.colors, make_style(self.colors))
         return highlight(self.source, self.lexer, TerminalTrueColorFormatter(style=style, linenos=line_numbers))
+
+    def report_fallback(self, *, force_color=False, stdout=None, stderr=None) -> int:
+        """Report a failed Neovim attempt after writing the fallback output."""
+        if self.neovim is None or "reason" not in self.neovim:
+            return 0
+
+        stdout = sys.stdout if stdout is None else stdout
+        stderr = sys.stderr if stderr is None else stderr
+        stdout.flush()
+        used = "plain text" if self.backend == "plain" else "Pygments"
+        message = (
+            f"🍑🍆 highlight: Neovim could not highlight {self.language}: {self.neovim['reason']}\n"
+            f"Used {used} instead."
+        )
+        if self.lexer_error:
+            message += f" {self.lexer_error}"
+        if force_color or (stderr.isatty() and "NO_COLOR" not in os.environ):
+            message = f"\x1b[1;91m{message}\x1b[0m"
+        print(message, file=stderr)
+        return 2
 
     def rich(self, *, word_wrap: bool = True, line_numbers: bool = False):
         from rich.text import Text
