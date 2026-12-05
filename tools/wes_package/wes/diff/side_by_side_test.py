@@ -97,8 +97,8 @@ def test_rename_header_uses_git_similarity_and_palette(score):
     red, green, blue = bytes.fromhex(load_palette()["diff_rename"][1:])
     assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}mRenamed before name → after name ({score}% similar)\x1b[0m\n")
     rows = re.sub(r"\x1b\[[\d;]*m", "", rendered).splitlines()
-    assert rows[-3:] == ['"other\\tfile"', "old mode 100644", "new mode 100755"]
-    assert len(rows) == (4 if score == 100 else 7)
+    assert rows[-5:] == ["", "", '"other\\tfile"', "old mode 100644", "new mode 100755"]
+    assert len(rows) == (6 if score == 100 else 9)
 
 
 @pytest.mark.parametrize("old, new, expected", [

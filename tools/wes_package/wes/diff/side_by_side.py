@@ -244,7 +244,11 @@ def render_side_by_side(
         output.append("\n")
 
     def append_file_metadata(lines):
+        if not lines:
+            return
         heading = _file_header(lines, labels)
+        if output and (heading or lines[0].startswith("diff --git ")):
+            output.append("\n\n")
         if heading:
             append_metadata(*heading)
         for line in lines:
