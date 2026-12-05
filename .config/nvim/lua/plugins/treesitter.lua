@@ -114,7 +114,7 @@ return {
                 -- "csv", -- is this one useful?
                 -- "dockerfile", -- add?
                 -- "dtd", -- add?
-                -- "diff", -- add?
+                "diff",
                 "editorconfig",
                 "gitcommit",  -- i.e. .git/COMMIT_EDITMSG (syntax highlighting works fine too)
                 "git_config", -- (syntax highlighting works fine too)

@@ -159,14 +159,20 @@ def test_xonsh_python_tokens_match_python_after_imports():
 
 def test_diff_tokens_use_palette_and_preserve_context():
     from rich.console import Console
-    from wes.syntax import syntax
+    from wes.syntax import load_palette, syntax
 
     source = 'diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n context\n'
     stream = io.StringIO()
     Console(file=stream, force_terminal=True, color_system='truecolor', no_color=False, width=100).print(syntax(source, 'diff'))
     ansi = stream.getvalue()
-    assert re.search(r'38;2;172;208;149(?:;49)?m\+new', ansi)
-    assert re.search(r'38;2;238;126;120(?:;49)?m-old', ansi)
-    assert re.search(r'38;2;130;176;223(?:;49)?mdiff --git', ansi)
+    colors = load_palette()
+    for role, line in (
+        ('diff_add', '+new'),
+        ('diff_delete', '-old'),
+        ('diff_header', 'diff --git'),
+        ('diff_hunk', '@@'),
+    ):
+        rgb = ';'.join(map(str, bytes.fromhex(colors[role][1:])))
+        assert re.search(rf'\x1b\[38;2;{rgb}(?:;49)?m{re.escape(line)}', ansi)
     assert not re.search(r'\x1b\[(?:1m|1;|3m|3;|48;)', ansi)
     assert ' context' in re.sub(r'\x1b\[[0-9;]*m', '', ansi)

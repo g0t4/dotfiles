@@ -22,6 +22,12 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    diff_add: '#a6e3a1'
+    diff_delete: '#f38ba8'
+    diff_header: '#82b0df'
+    diff_hunk: '#8ecbbb'
+    diff_change_bg: '#333231'
+    diff_text_bg: '#2d474f'
 
   keychron_player:
     background: '#1f2229'
@@ -47,6 +53,12 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    diff_add: '#a6e3a1'
+    diff_delete: '#f38ba8'
+    diff_header: '#82b0df'
+    diff_hunk: '#8ecbbb'
+    diff_change_bg: '#333231'
+    diff_text_bg: '#2d474f'
     #
     # FYI use your new color picker to quickly select a list of colors and paste them below
     #

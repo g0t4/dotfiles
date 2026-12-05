@@ -194,6 +194,21 @@ def style_for_markdown(colors, base_style):
     return WesMarkdown
 
 
+def style_for_diff(colors, base_style):
+    from pygments.token import Generic
+
+    class WesDiff(base_style):
+        styles = {
+            **base_style.styles,
+            Generic.Inserted: colors.get("diff_add", colors["string"]),
+            Generic.Deleted: colors.get("diff_delete", colors["error"]),
+            Generic.Heading: colors.get("diff_header", colors["function"]),
+            Generic.Subheading: colors.get("diff_hunk", colors["builtin"]),
+        }
+
+    return WesDiff
+
+
 def style_for_jinja(colors, base_style):
     class WesJinja(base_style):
         """ legacy pygment token to color mapping, prefer treesitter """
@@ -212,6 +227,8 @@ def style_for_lexer(lexer, colors, base_style):
 
     if lexer.name == "Markdown":
         return style_for_markdown(colors, base_style)
+    if lexer.name in ("Diff", "Apply Patch"):
+        return style_for_diff(colors, base_style)
 
     return base_style
 

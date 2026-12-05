@@ -68,10 +68,10 @@ local common = {
         "keyword.directive.define", "boolean", "markup.heading", "markup.heading.1", "markup.heading.2",
         "markup.heading.3", "markup.heading.4", "markup.heading.5", "markup.heading.6",
     },
-    ["function"] = { "function", "function.method", "markup.link", "markup.link.label", "diff.delta" },
+    ["function"] = { "function", "function.method", "markup.link", "markup.link.label" },
     function_call = { "function.call", "function.method.call" },
     type = { "type", "type.definition", "type.builtin", "constructor", "markup.strong", "tag" },
-    string = { "string", "string.regexp", "string.special", "string.special.path", "string.special.url", "diff.plus" },
+    string = { "string", "string.regexp", "string.special", "string.special.path", "string.special.url" },
     number = { "number", "number.float" },
     builtin = {
         "constant.builtin", "function.builtin", "module.builtin",
@@ -81,7 +81,19 @@ local common = {
     operator = { "operator" },
     punctuation = { "punctuation.bracket", "punctuation.delimiter", "markup.list", "tag.delimiter" },
     escape = { "string.escape", "string.special.symbol" },
-    error = { "error", "diff.minus" },
+    error = { "error" },
+    diff_add = { "diff.plus" },
+    diff_delete = { "diff.minus" },
+    diff_header = { "diff.header" },
+    diff_hunk = { "diff.delta" },
+}
+
+local fallback_roles = {
+    function_call = "function",
+    diff_add = "string",
+    diff_delete = "error",
+    diff_header = "function",
+    diff_hunk = "builtin",
 }
 
 local overrides = {
@@ -111,11 +123,8 @@ function M.apply(colors, languages)
         local language_overrides = overrides[language] or {}
         for _, mapping in ipairs({ common, language_overrides }) do
             for role, captures in pairs(mapping) do
+                local color = colors[role] or colors[fallback_roles[role]]
                 for _, capture in ipairs(captures) do
-                    local color = colors[role]
-                    if role == "function_call" then
-                        color = color or colors["function"]
-                    end
                     api.nvim_set_hl(0, "@" .. capture .. "." .. language, { fg = color })
                 end
             end

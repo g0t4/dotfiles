@@ -399,11 +399,12 @@ The CLI and library use the same packaged `wes/syntax/palette.yaml` by default.
 Editable installs read palette edits on
 each new renderable. Library calls do not invoke the explorer or image renderer.
 
-Pygments' `diff` lexer uses our green for inserted lines, red for deleted lines,
-blue for file headers, teal for hunk headers, and neutral context. Use
-`syntax(patch_text, "diff")` or pass a `.diff`/`.patch` file to the preview tool.
-This colors an existing diff; it does not compute differences or syntax-highlight
-the source language within changed lines.
+Neovim and `highlight` use the repository's `queries/diff/highlights.scm`
+for unified diffs. The palette's `diff_add`, `diff_delete`, `diff_header`,
+and `diff_hunk` roles also drive `syntax(patch_text, "diff")` and
+`highlight --pygments`. Context lines use the normal text color. Neovim's
+side-by-side diff uses `diff_change_bg` for changed lines and `diff_text_bg`
+for the changed span within a line.
 
 `syntax(patch_text, "apply-patch")` extends those diff rules for tool patches:
 Add File is green, Delete File red, Update File blue, Move to teal, and
