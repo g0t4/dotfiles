@@ -112,6 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--renderer", choices=("pygments", "rich"), help="use a Pygments-based renderer")
     parser.add_argument("--diagnostics", action="store_true", help="show the backend and its query or lexer files")
+    parser.add_argument("--refresh-cache", action="store_true", help="recompute and replace cached Neovim spans")
     parser.add_argument("--list-languages", action="store_true", help="list Neovim parsers and highlight query files")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--neovim", "--tree-sitter", action="store_true", help="use Neovim's queries (default)")
@@ -171,7 +172,9 @@ def run(args: argparse.Namespace) -> int:
         document = yaml.safe_dump(report, sort_keys=False, allow_unicode=True)
         if colored:
             colors = load_palette(palette, theme=args.theme, grayscale=args.grayscale)
-            document = highlight_source(document, "yaml", colors=colors, grayscale=args.grayscale).ansi()
+            document = highlight_source(
+                document, "yaml", colors=colors, grayscale=args.grayscale, refresh_cache=args.refresh_cache,
+            ).ansi()
         sys.stdout.write(document)
 
     if args.list_languages:
@@ -257,7 +260,7 @@ def run(args: argparse.Namespace) -> int:
     filename = path if args.file != "-" or use_pygments else "-"
     view = highlight_source(
         code, args.language, filename=filename, colors=colors, grayscale=args.grayscale,
-        use_neovim=not use_pygments,
+        use_neovim=not use_pygments, refresh_cache=args.refresh_cache,
     )
     fallback = view.neovim if view.neovim and "reason" in view.neovim else None
     if args.diagnostics:

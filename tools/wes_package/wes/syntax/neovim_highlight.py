@@ -11,6 +11,8 @@ import select
 import subprocess
 from threading import Lock
 
+from .span_cache import SpanCache
+
 
 COMMAND = [
     "nvim", "--headless", "-i", "NONE", "-n",
@@ -28,11 +30,26 @@ def bridge_environment(*, session=False, env=None):
 
 
 def inspect_source(source: str, language: str | None, colors: dict[str, str], *, filename: Path,
-                   session: NeovimSession | None = None) -> dict:
+                   session: NeovimSession | None = None, refresh_cache: bool = False) -> dict:
     request = {"source": source, "colors": colors, "filename": str(filename)}
     if language is not None:
         request["language"] = language.lower()
-    return session.request(request) if session is not None else run_bridge(request)
+    if session is None:
+        return _inspect_with_cache(request, run_bridge, SpanCache(os.environ), refresh_cache)
+    return _inspect_with_cache(request, session.request, session.span_cache, refresh_cache)
+
+
+def _inspect_with_cache(request, run, cache, refresh):
+    entry = cache.entry(request) if cache is not None else None
+    if entry is None:
+        return run(request)
+    if not refresh and (result := cache.read(entry)) is not None:
+        return result
+    result = run({**request, "cache_dependencies": True})
+    dependencies = result.pop("cache_dependencies", None)
+    if dependencies is not None and "spans" in result:
+        cache.write(entry, result, dependencies)
+    return result
 
 
 def inventory() -> dict:
@@ -63,10 +80,11 @@ def run_bridge(request: dict) -> dict:
 class NeovimSession:
     """Reuse one headless Neovim process for successive source blocks."""
 
-    def __init__(self, *, env=None):
+    def __init__(self, *, env=None, cache_spans=False):
         self._env = env
         self._process = None
         self._lock = Lock()
+        self.span_cache = SpanCache(os.environ if env is None else env) if cache_spans else None
 
     def request(self, request: dict) -> dict:
         with self._lock:

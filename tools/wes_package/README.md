@@ -140,6 +140,13 @@ reports the failure on stderr and exits with status 2. `--pygments` selects
 Pygments explicitly. Palette explorer views and explicit `--renderer` choices
 also use Pygments.
 
+Successful Neovim results are cached under `$XDG_CACHE_HOME/wes/highlight-v1`
+(`~/.cache/wes/highlight-v1` by default). Repeated input can reuse the
+highlight ranges without starting Neovim. Source text, the palette, and
+changes to tracked Neovim configuration, query files, and parsers invalidate
+cached results. Use `highlight --refresh-cache FILE` to recompute the entry
+immediately, including after changes to external inputs your config reads.
+
 ### Python API
 
 ```python
@@ -155,6 +162,9 @@ with NeovimSession() as session:
 Omit the session for one-off calls. Reuse it for multiple snippets. Use
 `source.ansi()` for terminal output and `source.backend` to see which backend
 handled the snippet.
+One-off calls use the span cache by default. Pass `cache_spans=True` to
+`NeovimSession` to opt in for a batch. Use `refresh_cache=True` to replace
+cached spans. Start a new session to pick up edits to already-loaded queries.
 
 ### Wes colors in Neovim
 

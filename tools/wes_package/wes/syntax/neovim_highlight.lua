@@ -1,6 +1,28 @@
 local api = vim.api
 local ts = vim.treesitter
 
+local function cache_dependencies(query_files)
+    local files = {}
+    local languages = vim.fn.sort(vim.tbl_keys(query_files))
+    for _, lang in ipairs(languages) do
+        vim.list_extend(files, query_files[lang])
+        vim.list_extend(files, ts.query.get_files(lang, "injections"))
+        vim.list_extend(files, api.nvim_get_runtime_file("parser/" .. lang .. ".*", false))
+    end
+    for _, script in ipairs(vim.fn.getscriptinfo()) do
+        if script.name ~= "" then
+            files[#files + 1] = script.name
+        end
+    end
+    vim.fn.sort(files)
+    return {
+        files = files,
+        languages = languages,
+        runtime = api.nvim_list_runtime_paths(),
+        config = vim.list_extend({ vim.fn.stdpath("config") }, vim.fn.stdpath("config_dirs")),
+    }
+end
+
 local function query_for(language)
     local files = ts.query.get_files(language, "highlights")
     local loaded, parser = pcall(ts.language.add, language)
@@ -133,7 +155,20 @@ local function inspect(input, buf)
     end)
     local injected = vim.deepcopy(query_files)
     injected[language] = nil
-    return { language = language, query_files = files, injected_query_files = injected, spans = spans }
+    local dependencies
+    if input.cache_dependencies then
+        local collected, result = pcall(cache_dependencies, query_files)
+        if collected then
+            dependencies = result
+        end
+    end
+    return {
+        language = language,
+        query_files = files,
+        injected_query_files = injected,
+        spans = spans,
+        cache_dependencies = dependencies,
+    }
 end
 
 local function response(request)

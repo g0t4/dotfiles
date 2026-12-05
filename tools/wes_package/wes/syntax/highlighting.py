@@ -97,6 +97,7 @@ def highlight_source(
     grayscale: bool = False,
     use_neovim: bool = True,
     session: neovim_highlight.NeovimSession | None = None,
+    refresh_cache: bool = False,
 ) -> HighlightedSource:
     """Resolve highlights for source text without reading or writing streams."""
     if colors is None:
@@ -106,6 +107,8 @@ def highlight_source(
     result = HighlightedSource(source, label, colors, grayscale)
     if use_neovim:
         options = {"session": session} if session is not None else {}
+        if refresh_cache:
+            options["refresh_cache"] = True
         result.neovim = neovim_highlight.inspect_source(source, language, colors, filename=path, **options)
         result.language = result.neovim.get("language", label)
         if "spans" in result.neovim:

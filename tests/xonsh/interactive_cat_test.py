@@ -44,6 +44,8 @@ def harness(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
 
     class Session:
+        span_cache = None
+
         def __init__(self, *, env):
             calls.append((["start-neovim"], env))
 
