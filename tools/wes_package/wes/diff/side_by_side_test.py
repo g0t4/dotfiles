@@ -15,10 +15,11 @@ def test_catalog_side_by_side(case_path):
     columns = render_side_by_side(patch, width=41, colored=False).decode().splitlines()
     assert any(" │ " in line for line in columns)
     assert all(cell_len(line) <= 41 for line in columns)
+    assert all(line.startswith("│ ") for line in columns if " │ " in line)
     assert {
         cell_len(line.split(" │ ", 1)[0])
         for line in columns if " │ " in line
-    } == {19}
+    } == {20}
     if "side_by_side" not in notes:
         return
 
@@ -126,8 +127,8 @@ def test_binary_deletion_heading_uses_file_mode_when_path_pair_is_absent():
 def test_row_markers_precede_right_aligned_numbers_and_literal_signs():
     patch = b"@@ -9,2 +99,2 @@\n context\n-- literal minus\n++ literal plus\n"
     _, context, changed = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert [pane.rstrip() for pane in context.split(" │ ")] == ["    9 context", "   99 context"]
-    assert [pane.rstrip() for pane in changed.split(" │ ")] == ["-  10 - literal minus", "+ 100 + literal plus"]
+    assert [pane.rstrip() for pane in context.split(" │ ")] == ["│     9 context", "   99 context"]
+    assert [pane.rstrip() for pane in changed.split(" │ ")] == ["│ -  10 - literal minus", "+ 100 + literal plus"]
 
 
 @pytest.mark.parametrize("old, new", [("-1,59", "+1,62"), ("-15", "+18,0")])
@@ -161,11 +162,11 @@ def test_shifted_logic_edit_has_separate_word_and_whitespace_spans():
 ])
 def test_one_sided_file_keeps_the_other_gutter_empty(marker, header, populated):
     # Adapted from Delta's fitting one-sided line tests. The second line
-    # exactly fills the 15 content cells in a 19-cell pane.
-    patch = f"{header}\n{marker}one\n{marker}123456789012345\n".encode()
+    # exactly fills the 14 content cells in an 18-cell pane.
+    patch = f"{header}\n{marker}one\n{marker}12345678901234\n".encode()
     rows = render_side_by_side(patch, width=41, colored=False).decode().splitlines()[1:]
     assert len(rows) == 2
-    for index, (row, content) in enumerate(zip(rows, ("one", "123456789012345")), start=1):
-        panes = row.split(" │ ")
+    for index, (row, content) in enumerate(zip(rows, ("one", "12345678901234")), start=1):
+        panes = row.removeprefix("│ ").split(" │ ")
         assert panes[populated].rstrip() == f"{marker} {index} {content}"
         assert not panes[1 - populated].strip()

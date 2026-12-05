@@ -231,8 +231,9 @@ def render_side_by_side(
         color_system="truecolor" if colored else None,
     )
     output = Text()
-    pane_width = (width - 3) // 2
+    left_rail = Text("│ ", style=colors["comment"])
     divider = Text(" │ ", style=colors["comment"])
+    pane_width = (width - left_rail.cell_len - divider.cell_len) // 2
 
     def append_metadata(text, role):
         display = Text(_visible(text), style=colors[role])
@@ -260,6 +261,7 @@ def render_side_by_side(
             for panel in panels
         ]
         for index, pair in enumerate(zip_longest(*fragments, fillvalue=None)):
+            output.append(left_rail)
             for side, (line, fragment) in enumerate(zip(line_pair, pair)):
                 if side:
                     output.append(divider)
