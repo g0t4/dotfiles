@@ -1,0 +1,14 @@
+tool: Delta 0.19.2, icdiff 2.0.10, wes-diff
+command: wes-diff -y --width 220 --replay generated-abbreviation-offsets
+source: dotfiles 512e5a68b^..512e5a68b, .config/xonsh/lib/wes_git_abbreviations.py
+problem: >
+  Two new abbreviations and one command edit shift generated Fish line references.
+  The commit explicitly records that this was readable in icdiff and hard to read
+  in Delta. With the current local config, Delta puts old gg next to new gd_stat.
+  Wes pairs by position through the changed block, starting with gdlcu next to
+  gdlc_icdiff. icdiff on the original files aligns gd_stat, gdlcu, and the rest
+  of the named abbreviations by identity.
+expect: >
+  Pair entries with their original abbreviations. Show the two new entries on
+  the right and keep the HEAD~1 to HEAD~2 change easy to distinguish from the
+  updated source-line references.

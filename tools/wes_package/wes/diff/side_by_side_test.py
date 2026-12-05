@@ -41,6 +41,17 @@ def test_catalog_side_by_side(case_path):
         assert paired_edits == notes["paired_edits"]
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Generated line references hide the abbreviation anchors")
+def test_generated_abbreviations_align_by_name():
+    patch = (BUILTIN_CASES / "generated-abbreviation-offsets" / "input.patch").read_text()
+    pairs = [pair for section in patch_sections(patch)
+             if isinstance(section, Hunk) for pair in aligned_lines(section)]
+    for name in ("gdlcu", "gd_stat", "grb", "ggf"):
+        prefix = f"    abbr('{name}',"
+        _, new = next((old, new) for old, new in pairs if old and old.text.startswith(prefix))
+        assert new is not None and new.text.startswith(prefix), name
+
+
 def test_word_diff_uses_backgrounds_without_changing_text(monkeypatch):
     from wes.syntax import load_palette
 

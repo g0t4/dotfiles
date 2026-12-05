@@ -1,0 +1,18 @@
+tool: wes-diff
+command: wes-diff -y --replay python-moved-guard
+source: ask-openai.nvim bb83a1fbb^..bb83a1fbb, tools/chat_viewer/timings.py
+problem: >
+  An early return moves a condition above another check and dedents a long body
+  with repeated return statements, nested branches, and multiline calls.
+expect: >
+  Pair all 51 dedented lines. Show the guard at both locations and the early
+  return on the right. The nearby repeated returns retain their original pairs.
+side_by_side:
+  indent_pairs: 51
+  only_old:
+  - '        if not timings or not isinstance(timings, dict):'
+  only_new:
+  - '        if not timings or not isinstance(timings, dict):'
+  - '            return None'
+  - ''
+  unrelated_pairs: 0

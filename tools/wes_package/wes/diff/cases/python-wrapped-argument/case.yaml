@@ -1,0 +1,18 @@
+tool: wes-diff
+command: wes-diff -y --replay python-wrapped-argument
+source: ask-openai.nvim 90a3ce486^..90a3ce486, tools/chat_viewer/__main__.py
+problem: >
+  A call argument was nested in Padding, alongside a new blank-line print.
+  This is a small example where a new wrapper can steal the row for existing code.
+expect: Pair the original argument with its indented counterpart and leave the wrapper additions on the right.
+side_by_side:
+  indent_pairs: 1
+  only_old: []
+  only_new:
+  - '            Padding('
+  - '                (0, 0, 0, 2),  # top, right, bottom, left'
+  - '            ),'
+  - '            # PRN "dim" style would work too, instead of bright_black (only works b/c my theme has that as a white-ish)'
+  - '        # btw nothing wrong with going back to no blank line between reasoning and content... given text style differences:'
+  - '        print()'
+  unrelated_pairs: 0

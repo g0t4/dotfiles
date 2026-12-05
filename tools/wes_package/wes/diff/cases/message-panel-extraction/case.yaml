@@ -1,0 +1,13 @@
+tool: wes-diff
+command: wes-diff -y --replay message-panel-extraction
+source: >
+  ask-openai.nvim b41810e89^..e79f27844, restricted to
+  tools/chat_viewer/__main__.py and tools/chat_viewer/message_panel.py.
+problem: >
+  The initial extraction in b41810e89 intentionally left the code incomplete
+  so the move could be reviewed on its own. The range through the integration
+  in e79f27844 includes follow-up edits. Wes displays each file independently,
+  so the shared body has to be matched by eye across the deletion and addition.
+expect: >
+  A future move view could link print_message_panel across both paths and make
+  the signature, imports, and caller edits easy to find while retaining file locations.

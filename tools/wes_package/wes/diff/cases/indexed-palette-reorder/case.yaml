@@ -1,0 +1,11 @@
+tool: wes-diff
+command: wes-diff -y --replay indexed-palette-reorder
+source: dotfiles 5e31151bb^..5e31151bb, .config/xonsh/apps/hex.py
+problem: >
+  The same 16 colors were reordered by hue. Their index comments were updated
+  at the same time. Wes shows 15 positional replacements, which can read as
+  newly chosen colors.
+expect: >
+  Preserve the slot-by-slot view for readers interested in changed indices.
+  A move-aware cue or summary could also show that the palette members stayed
+  the same.

@@ -1,0 +1,15 @@
+tool: wes-diff
+command: wes-diff -y --replay lua-guard-dedent
+source: ask-openai.nvim 5652513c9..bd8aa2524, lua/ask-openai/agents/frontend.lua
+problem: >
+  The redundant guard was removed in 58cefc1c6 and its body dedented in
+  bd8aa2524, explicitly to keep the Git diff readable. Combining the steps
+  should retain the same clear distinction between guard removal and body shift.
+expect: Pair all 20 dedented lines and show the opening and closing guard lines on the left.
+side_by_side:
+  indent_pairs: 20
+  only_old:
+  - '        if repo_root then'
+  - '        end'
+  only_new: []
+  unrelated_pairs: 0

@@ -562,6 +562,46 @@ shift, Wes compares the contents of the edited line with its nearby candidates.
 The realignments stay within the hunk. Word emphasis shows extra indentation
 separately from the changed checks.
 
+### Replay cases from repository history
+
+| Replay | What it exercises |
+| --- | --- |
+| `python-wrapped-argument` | An 8-line edit wraps an existing argument in `Padding`. The argument still pairs across the indent shift. |
+| `lua-guard-dedent` | Two commits split explicitly for review. The combined patch pairs all 20 dedented lines and shows just the two guard lines as removed. |
+| `python-moved-guard` | A 106-line patch moves a condition and dedents 51 lines. The body still pairs through nested branches and repeated returns. |
+| `generated-abbreviation-offsets` | Regeneration updates dozens of `# Fish line` comments alongside two insertions and one command edit. Current Wes loses the abbreviation alignment. |
+| `indexed-palette-reorder` | All 16 colors survive a reorder, but the changed index comments make the moves look like replacements. |
+| `message-panel-extraction` | A function moves between files and changes as it is wired back up. The current view shows two separate file diffs. |
+
+The generated abbreviation patch is the first candidate for improving alignment.
+The original commit `512e5a68b` calls out the difference between Delta and
+icdiff. On the saved patch, Wes pairs old `gdlcu` with new `gdlc_icdiff`, and
+Delta 0.19.2 with the local config pairs old `gg` with new `gd_stat`. Running
+icdiff 2.0.10 on the two original files pairs `gdlcu` and `gd_stat` with their
+counterparts. The Wes test records that expectation as a known failure. The
+same issue can arise with generated positions, updated counters, or reformatted
+lines that remove the exact anchors across an entire hunk.
+
+From the dotfiles root, compare the combined patch with each original step:
+
+```sh
+wes-diff -y --replay lua-guard-dedent
+git -C ../ask-openai.nvim show --format= --no-color 58cefc1c6 -- lua/ask-openai/agents/frontend.lua | wes-diff -y
+git -C ../ask-openai.nvim show --format= --no-color bd8aa2524 -- lua/ask-openai/agents/frontend.lua | wes-diff -y
+
+wes-diff -y --replay message-panel-extraction
+git -C ../ask-openai.nvim show --format= --no-color b41810e89 -- tools/chat_viewer/__main__.py tools/chat_viewer/message_panel.py | wes-diff -y
+git -C ../ask-openai.nvim show --format= --no-color e79f27844 -- tools/chat_viewer/__main__.py tools/chat_viewer/message_panel.py | wes-diff -y
+```
+
+For another history pass, look for `return early`, `separate commit`, `reorder`,
+and `regenerate` alongside diff-tool and refactor terms. Compare the same path
+across nearby commits and rank by per-file added plus deleted lines. Look at
+balanced delete/add counts separately. They can reveal moves or indentation
+shifts even when the subjects just say `cleanup`. In `devtools.nvim`,
+`32fec5b` and `3b66b77` form another guard-and-dedent sequence. Its Markdown
+separator complaint at `75076d2` is already covered by `markdown-table-column`.
+
 ### Existing corpora
 
 - [Delta's side-by-side tests](https://github.com/dandavison/delta/blob/0.19.2/src/features/side_by_side.rs#L551)
