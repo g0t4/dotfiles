@@ -80,7 +80,7 @@ def test_same_path_header_shows_one_filename_and_keeps_mode_change():
     patch = (b'diff --git a/a file b/a file\nold mode 100644\nnew mode 100755\nindex 123..456\n'
              b'--- a/a file\t\n+++ b/a file\t\n@@ -1 +1 @@\n-old\n+new\n')
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", " @@"]
+    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", "  @@"]
 
 
 def test_file_headings_group_with_the_first_hunk():
@@ -89,7 +89,7 @@ def test_file_headings_group_with_the_first_hunk():
              b"--- a/second\n+++ b/second\n@@ -2 +2 @@ begin\n-old\n+new\n")
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
     assert [row for row in rows if not row.startswith("│ ")] == [
-        "first", " @@ begin", "", " @@ later", "", "second", " @@ begin",
+        "first", "  @@ begin", "", "  @@ later", "", "second", "  @@ begin",
     ]
 
 
@@ -174,7 +174,7 @@ def test_side_by_side_hunk_header_shows_only_the_symbol():
     header = "@@ -15 +18,0 @@ def render_side_by_side("
     rendered = render_side_by_side((header + "\n").encode(), width=80)
     red, green, blue = bytes.fromhex(load_palette()["diff_hunk"][1:])
-    assert rendered == f"\x1b[38;2;{red};{green};{blue}m @@ def render_side_by_side(\x1b[0m\n".encode()
+    assert rendered == f"\x1b[38;2;{red};{green};{blue}m  @@ def render_side_by_side(\x1b[0m\n".encode()
 
 
 def test_shifted_logic_edit_has_separate_word_and_whitespace_spans():
