@@ -3,6 +3,13 @@
 Use Python mode for configuration. Treat Xonsh shell syntax as an interactive
 interface, not as the default configuration language.
 
+## Wes prompt colors
+
+The prompt's path, environment, and status accents use the Wes palette. Live
+input starts with Xonsh's native colors and adopts the Wes Tree-sitter spans
+after a short typing pause. It shares the lazy Neovim worker used by `cat`.
+Set `$WES_XONSH_LIVE_HIGHLIGHT = False` to use native Xonsh input colors.
+
 ## Variables and environment
 
 Use ordinary Python variables for state that exists only inside the shell

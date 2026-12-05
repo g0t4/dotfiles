@@ -24,6 +24,7 @@ from wes_files_abbreviations import register_files_abbreviations
 from wes_fish_bridge import FishFunctionError, fish_function_stream_tty_invoke
 from wes_fish_z import FishZ, FishZError
 from wes_interactive_cat import InteractiveCat
+from wes_shell_highlight import shell_highlight
 from wes_recent_directories import pick_recent_directory
 from wes_rename import rn
 from wes_logging import ensure_logger_is_setup, get_wes_logger
@@ -179,7 +180,7 @@ aliases["cd"] = _files_cd
 # This intentionally does not affect scripts or `xonsh -c`: the richer behavior
 # is a REPL affordance, while non-interactive callers retain the system cat.
 if bool(@.env.get("XONSH_INTERACTIVE", False)):
-    aliases["cat"] = InteractiveCat(env=@.env)
+    aliases["cat"] = InteractiveCat(env=@.env, highlight_worker=shell_highlight)
 
 
 def _files_cd_to_path(path, stdout=None, stderr=None):

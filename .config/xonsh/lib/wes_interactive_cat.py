@@ -2,24 +2,23 @@
 
 from __future__ import annotations
 
-import atexit
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from threading import Lock
+
+from wes_shell_highlight import HighlightWorker
 
 
 class InteractiveCat:
     """Keep cat semantics while making simple interactive operands richer."""
 
-    def __init__(self, *, env, run=subprocess.run, which=shutil.which):
+    def __init__(self, *, env, run=subprocess.run, which=shutil.which, highlight_worker=None):
         self._env = env
         self._run = run
         self._which = which
-        self._highlight_session = None
-        self._session_lock = Lock()
+        self._highlight_worker = highlight_worker if highlight_worker is not None else HighlightWorker()
 
     def _environment(self):
         return self._env.detype()
@@ -82,7 +81,7 @@ class InteractiveCat:
     def _highlight_file(self, path, *, stdin=None, stdout=None, stderr=None):
         try:
             from wes.syntax.highlighting import highlight_source
-            from wes.syntax.neovim_highlight import NeovimSession
+            session = self._highlight_worker.session(self._environment)
         except ImportError:
             if executable := self._command("highlight"):
                 return self._execute(
@@ -90,12 +89,6 @@ class InteractiveCat:
                     stdin=stdin, stdout=stdout, stderr=stderr,
                 ).returncode
             return self._stock_cat(["--", str(path)], stdin=stdin, stdout=stdout, stderr=stderr)
-
-        with self._session_lock:
-            if self._highlight_session is None:
-                self._highlight_session = NeovimSession(env=self._environment())
-                atexit.register(self._highlight_session.close)
-            session = self._highlight_session
 
         output = sys.stdout if stdout is None else stdout
         errors = sys.stderr if stderr is None else stderr

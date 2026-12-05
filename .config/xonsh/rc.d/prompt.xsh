@@ -2,6 +2,7 @@
 
 from xonsh.built_ins import XSH
 from xonsh.events import events
+from wes_shell_highlight import prompt_color
 
 import getpass
 import os
@@ -51,14 +52,14 @@ def _prompt_verbose_pwd(cwd):
         value = (
             "{RESET}"
             + match.group("host_dir")
-            + "/{CYAN}"
+            + "/" + prompt_color("builtin", "CYAN")
             + match.group("repo")
         )
     else:
         value = "{RESET}" + repo_root
 
     if prefix:
-        value += "/{YELLOW}" + prefix
+        value += "/" + prompt_color("number", "YELLOW") + prefix
     return value
 
 
@@ -71,7 +72,7 @@ def _prompt_login():
     parts = []
     virtual_env = @.env.get("VIRTUAL_ENV")
     if virtual_env:
-        parts.append("{CYAN}\ue73c")
+        parts.append(prompt_color("builtin", "CYAN") + "\ue73c")
         if _prompt_flag("show_verbose_prompt"):
             parent = os.path.basename(os.path.dirname(virtual_env))
             base = os.path.basename(virtual_env)
@@ -85,7 +86,7 @@ def _prompt_login():
 
     if hostname.startswith("mbp"):
         if @.env.get("SSH_CONNECTION"):
-            parts.append("{CYAN}󰌘 {RESET}")
+            parts.append(prompt_color("builtin", "CYAN") + "󰌘 {RESET}")
         parts.append("mac")
     else:
         parts.append(re.sub(r"\.(?:lan|local)$", "", hostname))
@@ -102,7 +103,7 @@ def _prompt_pwd():
     if _prompt_flag("show_verbose_prompt"):
         return _prompt_verbose_pwd(cwd)
 
-    color = "{RED}" if os.geteuid() == 0 else "{GREEN}"
+    color = prompt_color("error", "RED") if os.geteuid() == 0 else prompt_color("string", "GREEN")
 
     hf_base = os.path.join(home, "repos/huggingface.co")
     if cwd.startswith(hf_base + os.sep):
@@ -124,7 +125,7 @@ def _prompt_pwd():
     repo_root, prefix = _prompt_repo_info(cwd)
     if not prefix and re.match(r".*/(?:bitbucket|github|gitlab)/.+", repo_root):
         host_marker = re.search(r"/(?:bitbucket|github|gitlab)/", repo_root)
-        return "{CYAN}" + repo_root[host_marker.end():]
+        return prompt_color("builtin", "CYAN") + repo_root[host_marker.end():]
 
     if cwd == home:
         return color + "~"
@@ -145,12 +146,14 @@ def _prompt_status():
     if not _prompt_state["show_status"]:
         return ""
 
+    error = prompt_color("error", "RED")
+    bold_error = prompt_color("error", "RED", bold=True)
     rendered = []
     for status in _prompt_state["statuses"]:
         value = _prompt_signal_name(status) if status < 0 or status > 128 else str(status)
-        color = "{RED}" if status == 0 else "{BOLD_RED}"
+        color = error if status == 0 else bold_error
         rendered.append(color + value)
-    return "{RED}[" + "{RED}|".join(rendered) + "{RED}]{RESET}\n"
+    return error + "[" + (error + "|").join(rendered) + error + "]{RESET}\n"
 
 
 def _prompt_pipeline_status(rtn, cmd):
