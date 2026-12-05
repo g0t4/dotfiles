@@ -2,31 +2,58 @@ local M = {}
 local api = vim.api
 local source = debug.getinfo(1, "S").source:sub(2)
 
-function M.load_palette()
+local function yaml_mapping(node)
+    if node:type() == "block_mapping" or node:type() == "flow_mapping" then
+        return node
+    end
+    for child in node:iter_children() do
+        if child:named() and child:type() ~= "comment" then
+            return yaml_mapping(child)
+        end
+    end
+end
+
+local function yaml_scalar(node, contents)
+    local text = vim.treesitter.get_node_text(node, contents)
+    local quote = text:sub(1, 1)
+    if quote == "'" then
+        return (text:sub(2, -2):gsub("''", "'"))
+    end
+    if quote == '"' then
+        return text:sub(2, -2)
+    end
+    return text
+end
+
+local function yaml_entries(node, contents)
+    local entries = {}
+    for pair in yaml_mapping(node):iter_children() do
+        local key = pair:field("key")[1]
+        if key then
+            entries[yaml_scalar(key, contents)] = pair:field("value")[1]
+        end
+    end
+    return entries
+end
+
+function M.load_palette(theme)
     local root = vim.env.WES_DOTFILES
     if not root or root == "" then
         root = vim.fs.dirname(vim.uv.fs_realpath(source) or source) .. "/../../../.."
     end
-    local python = vim.fs.joinpath(root, ".venv/bin/python")
     local palette = vim.fs.joinpath(root, "tools/wes_package/wes/syntax/palette.yaml")
-    if vim.fn.executable(python) == 0 then
-        error("The wes colorscheme needs the dotfiles Python environment at " .. python, 0)
-    end
+    local contents = table.concat(vim.fn.readfile(palette), "\n")
+    local parser = vim.treesitter.get_string_parser(contents, "yaml")
+    local entries = yaml_entries(parser:parse()[1]:root(), contents)
+    theme = theme or yaml_scalar(entries.default_theme, contents)
+    local themes = yaml_entries(entries.themes, contents)
 
-    local result = vim.system({
-        python, "-c", [[
-import json
-import sys
-from wes.syntax import load_palette
-
-print(json.dumps(load_palette(sys.argv[1])))
-]],
-        palette,
-    }, { cwd = root, text = true }):wait()
-    if result.code ~= 0 then
-        error("Could not load the wes.syntax palette:\n" .. vim.trim(result.stderr), 0)
+    local colors = {}
+    local selected = assert(themes[theme], "Unknown Neovim palette theme: " .. theme)
+    for role, value in pairs(yaml_entries(selected, contents)) do
+        colors[role] = yaml_scalar(value, contents)
     end
-    return vim.json.decode(result.stdout)
+    return colors
 end
 
 local common = {
