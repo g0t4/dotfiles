@@ -1,0 +1,12 @@
+tool: wes-diff
+command: wes-diff -y --replay show-spaces
+problem: Retain visible spelling while marking changes to tabs, indentation, and trailing
+  spaces.
+expect: Retain visible spelling while marking changes to tabs, indentation, and trailing
+  spaces.
+source: Adapted from icdiff test.sh white-space golden-output cases.
+side_by_side:
+  indent_pairs: 1
+  only_old: []
+  only_new: []
+  unrelated_pairs: 1

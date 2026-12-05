@@ -1,0 +1,13 @@
+tool: delta 0.19.2 / icdiff 2.0.10
+command: delta --side-by-side --line-numbers --paging=never --width=200 < input.patch
+problem: Delta 0.19.2 pairs unrelated repeated code across blank-separated groups.
+  icdiff 2.0.10 pairs the matching text in this case.
+expect: Align the same code across the two panes and keep inserted lines on the right.
+source: Original body of rn in .config/xonsh/lib/wes_rename.py at d80918aeb. Indent
+  the whole body four extra spaces, retaining the eight blank lines. The patch includes
+  the complete snippet.
+side_by_side:
+  indent_pairs: 50
+  only_old: []
+  only_new: []
+  unrelated_pairs: 0

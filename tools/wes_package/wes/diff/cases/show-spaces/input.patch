@@ -1,0 +1,8 @@
+--- a/show-spaces.txt
++++ b/show-spaces.txt
+@@ -1,3 +1,3 @@
+-	alpha = 1
+-  beta = 2  
++    alpha = 1
++  beta = 2
+ footer

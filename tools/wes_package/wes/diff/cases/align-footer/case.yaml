@@ -1,0 +1,12 @@
+tool: wes-diff
+command: wes-diff -y --replay align-footer
+problem: Align the unchanged footer after a one-sided run.
+expect: Align the unchanged footer after a one-sided run.
+source: Difftastic align_footer_1.txt and align_footer_2.txt at 149c040c4, adapted.
+side_by_side:
+  indent_pairs: 0
+  only_old:
+  - '  prepare cache'
+  - '  prime cache'
+  only_new: []
+  unrelated_pairs: 0

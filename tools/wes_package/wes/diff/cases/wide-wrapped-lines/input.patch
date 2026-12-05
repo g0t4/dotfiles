@@ -1,0 +1,6 @@
+--- a/wide-wrapped-lines.txt
++++ b/wide-wrapped-lines.txt
+@@ -1,2 +1,2 @@
+-snow = 雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪
++snow = 雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雪雨
+ footer = done

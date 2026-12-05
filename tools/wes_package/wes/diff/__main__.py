@@ -3,6 +3,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import sys
 
 from . import ALGORITHMS, git_patch, render_patch
@@ -17,6 +18,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*", metavar="PATH", help="a patch, or two paths to compare")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
+    parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
+    parser.add_argument("--width", type=int, help="total terminal width of the two columns")
+    parser.add_argument("--word-diff", action=argparse.BooleanOptionalAction, default=True,
+                        help="emphasize changed words in paired lines (default: on)")
+    parser.add_argument("--label-before", help="display label for the first path")
+    parser.add_argument("--label-after", help="display label for the second path")
     parser.add_argument("--algorithm", choices=ALGORITHMS, help="Git algorithm for a new comparison")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
@@ -41,6 +48,13 @@ def main(argv=None):
         parser.error("provide one patch or two paths to compare")
 
     compare = len(args.paths) == 2
+    labels = None
+    if args.label_before is not None or args.label_after is not None:
+        if not (compare and args.side_by_side):
+            parser.error("path labels require a two-path side-by-side comparison")
+        labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
+    if args.width is not None and args.width <= 0:
+        parser.error("--width must be positive")
     working_tree = not args.paths and sys.stdin.isatty() and not (args.capture or args.replay)
     if args.algorithm and not (compare or working_tree):
         parser.error("--algorithm requires a new comparison")
@@ -63,7 +77,14 @@ def main(argv=None):
         colored = args.color == "always" or (
             args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
         )
-        sys.stdout.buffer.write(render_patch(patch) if colored else patch)
+        if args.side_by_side:
+            from .side_by_side import render_side_by_side
+
+            width = args.width or shutil.get_terminal_size().columns
+            output = render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff, labels=labels)
+        else:
+            output = render_patch(patch) if colored else patch
+        sys.stdout.buffer.write(output)
         sys.stdout.flush()
     except BrokenPipeError:
         with open(os.devnull, "wb") as sink:

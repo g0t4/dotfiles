@@ -1,0 +1,14 @@
+tool: delta 0.19.2 / icdiff 2.0.10
+command: delta --side-by-side --line-numbers --paging=never --width=200 < input.patch
+problem: Two lines in a short suite changed indentation. Both Delta and icdiff paired
+  the lines correctly.
+expect: Align the same code across the two panes and keep inserted lines on the right.
+source: >
+  Original body of rn in .config/xonsh/lib/wes_rename.py at d80918aeb. Indent
+  the usage print and return under `if not positional` by four extra spaces.
+  The patch includes the complete snippet.
+side_by_side:
+  indent_pairs: 2
+  only_old: []
+  only_new: []
+  unrelated_pairs: 0

@@ -1,0 +1,11 @@
+tool: wes-diff
+command: wes-diff -y --replay wide-wrapped-lines
+problem: Wrap wide characters and spaces without overrunning a pane or moving the
+  divider.
+expect: Wrap wide characters and spaces without overrunning a pane or moving the divider.
+source: Adapted from Delta 0.19.2 side-by-side Unicode and fitting-line tests.
+side_by_side:
+  indent_pairs: 0
+  only_old: []
+  only_new: []
+  unrelated_pairs: 1

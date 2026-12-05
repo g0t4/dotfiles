@@ -1,0 +1,17 @@
+tool: delta 0.19.2 / icdiff 2.0.10
+command: delta --side-by-side --line-numbers --paging=never --width=200 < input.patch
+problem: Delta 0.19.2 pairs the old line 31 usage message with the new line 53 error
+  message, and leaves much of the surrounding body on opposite sides. icdiff also
+  leaves a large middle section on one side, though it makes fewer unrelated pairs.
+expect: Align the same code across the two panes and keep inserted lines on the right.
+source: Original body of rn in .config/xonsh/lib/wes_rename.py at d80918aeb. Wrap
+  the body in rename_impl, indent it four spaces, and call it below the nested function.
+  The patch includes the complete snippet.
+side_by_side:
+  indent_pairs: 50
+  only_old: []
+  only_new:
+  - '    def rename_impl():'
+  - ''
+  - '    return rename_impl()'
+  unrelated_pairs: 0

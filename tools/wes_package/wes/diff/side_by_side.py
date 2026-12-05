@@ -1,0 +1,194 @@
+"""Lay out Git hunks with line numbers and optional intra-line emphasis."""
+
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from io import StringIO
+from itertools import zip_longest
+import re
+
+from rich.console import Console
+from rich.text import Text
+
+from wes.syntax import load_palette
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_WORDS = re.compile(r"\w+|[^\w\s]|\s+")
+_CONTROLS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
+_NO_NEWLINE = r"\ No newline at end of file"
+MIN_WIDTH = 30
+
+
+@dataclass
+class Line:
+    number: int
+    text: str
+    no_newline: bool = False
+
+
+@dataclass
+class Hunk:
+    header: str
+    old: list[Line]
+    new: list[Line]
+
+
+def patch_sections(patch: str):
+    """Yield metadata and hunks. Counts keep file markers out of hunk bodies."""
+    hunk = None
+    for text in patch.removesuffix("\n").split("\n"):
+        match = _HUNK.match(text)
+        if match:
+            if hunk is not None:
+                yield hunk
+            old_number, old_count, new_number, new_count = match.groups()
+            numbers = [int(old_number), int(new_number)]
+            remaining = [int(old_count or "1"), int(new_count or "1")]
+            hunk = Hunk(text, [], [])
+            previous = ()
+            continue
+        if hunk is not None:
+            if text == _NO_NEWLINE and previous:
+                for line in previous:
+                    line.no_newline = True
+                continue
+            sides = {" ": (0, 1), "-": (0,), "+": (1,)}.get(text[:1], ())
+            if sides and all(remaining[side] for side in sides):
+                previous = tuple(Line(numbers[side], text[1:]) for side in sides)
+                for side, line in zip(sides, previous):
+                    (hunk.old if side == 0 else hunk.new).append(line)
+                    remaining[side] -= 1
+                    numbers[side] += 1
+                continue
+            yield hunk
+            hunk = None
+        yield text
+    if hunk is not None:
+        yield hunk
+
+
+def aligned_lines(hunk: Hunk):
+    """Pair the two sides within a Git hunk using indentation-insensitive anchors."""
+    old_text = [line.text.lstrip(" \t") for line in hunk.old]
+    new_text = [line.text.lstrip(" \t") for line in hunk.new]
+    large_hunk = len(old_text) * len(new_text) > 1_000_000
+    matcher = SequenceMatcher(None, old_text, new_text, autojunk=large_hunk)
+    for _, start_old, end_old, start_new, end_new in matcher.get_opcodes():
+        yield from zip_longest(hunk.old[start_old:end_old], hunk.new[start_new:end_new])
+
+
+def _visible(text):
+    return _CONTROLS.sub(lambda match: f"\\x{ord(match[0]):02x}", text)
+
+
+def _word_panels(old, new, colors):
+    texts = [Text(style=colors["text"]), Text(style=colors["text"])]
+    old_words, new_words = _WORDS.findall(old), _WORDS.findall(new)
+    matcher = SequenceMatcher(
+        None, old_words, new_words, autojunk=len(old_words) * len(new_words) > 10_000,
+    )
+    styles = [
+        f'{colors["diff_delete"]} on {colors.get("diff_text_bg", "#2d474f")}',
+        f'{colors["diff_add"]} on {colors.get("diff_text_bg", "#2d474f")}',
+    ]
+    for change, lo, hi, start, end in matcher.get_opcodes():
+        texts[0].append("".join(old_words[lo:hi]), styles[0] if change != "equal" else None)
+        texts[1].append("".join(new_words[start:end]), styles[1] if change != "equal" else None)
+    return texts
+
+
+def _panels(old, new, colors, word_diff):
+    old_text = _visible(old.text) if old is not None else ""
+    new_text = _visible(new.text) if new is not None else ""
+    if old is not None and new is not None and old_text == new_text:
+        return Text(old_text, style=colors["text"]), Text(new_text, style=colors["text"])
+    if word_diff and old is not None and new is not None:
+        return _word_panels(old_text, new_text, colors)
+    return Text(old_text, style=colors["diff_delete"]), Text(new_text, style=colors["diff_add"])
+
+
+def render_side_by_side(
+    patch: bytes,
+    *,
+    width: int,
+    colored: bool = True,
+    word_diff: bool = True,
+    labels: tuple[str, str] | None = None,
+) -> bytes:
+    if not patch:
+        return patch
+    if width < MIN_WIDTH:
+        from . import render_patch
+        return render_patch(patch) if colored else patch
+
+    palette = load_palette()
+    colors = {
+        **palette,
+        "diff_add": palette.get("diff_add", palette["string"]),
+        "diff_delete": palette.get("diff_delete", palette["error"]),
+        "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
+        "diff_header": palette.get("diff_header", palette["function"]),
+    }
+    stream = StringIO()
+    console = Console(
+        file=stream, width=width, force_terminal=colored, no_color=not colored,
+        color_system="truecolor" if colored else None,
+    )
+    output = Text()
+    pane_width = (width - 3) // 2
+    divider = Text(" │ ", style=colors["comment"])
+
+    def append_metadata(text, role):
+        display = Text(_visible(text), style=colors[role])
+        output.append(Text("\n").join(display.wrap(console, width, overflow="fold")))
+        output.append("\n")
+
+    def append_row(line_pair, panels, number_width, markers):
+        fragments = [
+            panel.wrap(console, pane_width - number_width - 3, overflow="fold", tab_size=4)
+            for panel in panels
+        ]
+        for index, pair in enumerate(zip_longest(*fragments, fillvalue=None)):
+            for side, (line, fragment) in enumerate(zip(line_pair, pair)):
+                if side:
+                    output.append(divider)
+                render = Text()
+                if not index and line is not None:
+                    role = {"-": "diff_delete", "+": "diff_add", " ": "comment"}[markers[side]]
+                    render.append(f"{line.number:>{number_width}} {markers[side]} ", style=colors[role])
+                else:
+                    render.append(" " * (number_width + 3))
+                if fragment is not None:
+                    render.append(fragment)
+                if not side:
+                    render.pad_right(max(0, pane_width - render.cell_len))
+                output.append(render)
+            output.append("\n")
+
+    for section in patch_sections(patch.decode("utf-8", errors="replace")):
+        if isinstance(section, str):
+            role = "diff_header" if section.startswith(("diff --", "--- ", "+++ ", "index ")) else "text"
+            if labels is not None:
+                if section.startswith(("diff --git ", "index ")):
+                    continue
+                if section.startswith(("--- ", "+++ ")):
+                    side = int(section.startswith("+++ "))
+                    section = section[:4] + labels[side]
+            append_metadata(section, role)
+            continue
+        append_metadata(section.header, "diff_hunk")
+        largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
+        number_width = len(str(largest))
+        if pane_width <= number_width + 3:
+            from . import render_patch
+            return render_patch(patch) if colored else patch
+        for old, new in aligned_lines(section):
+            same = old is not None and new is not None and old.text == new.text
+            markers = (" ", " ") if same else ("-", "+")
+            append_row((old, new), _panels(old, new, colors, word_diff), number_width, markers)
+            if any(line is not None and line.no_newline for line in (old, new)):
+                notes = tuple(Text(_NO_NEWLINE, style=colors["comment"]) if line is not None and line.no_newline else Text()
+                              for line in (old, new))
+                append_row((None, None), notes, number_width, (" ", " "))
+    console.print(output, end="", soft_wrap=True)
+    return stream.getvalue().encode("utf-8")

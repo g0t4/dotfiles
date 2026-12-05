@@ -1,0 +1,8 @@
+--- a/align-footer.txt
++++ b/align-footer.txt
+@@ -1,5 +1,3 @@
+ session start
+-  prepare cache
+-  prime cache
+   ready
+ session end
