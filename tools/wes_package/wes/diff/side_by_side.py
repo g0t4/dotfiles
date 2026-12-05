@@ -289,7 +289,7 @@ def render_side_by_side(
         append_file_metadata(metadata)
         metadata.clear()
         _, _, context = section.header.partition(" @@")
-        append_metadata("@@" + context, "diff_hunk")
+        append_metadata(f" @@{context}", "diff_hunk")
         largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
         number_width = len(str(largest))
         if pane_width <= number_width + number_spacing:
