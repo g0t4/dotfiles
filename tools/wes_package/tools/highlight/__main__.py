@@ -267,6 +267,8 @@ def run(args: argparse.Namespace) -> int:
         diagnostic = {"backend": view.backend, "language": view.language}
         if view.backend == "neovim":
             diagnostic["query_files"] = view.neovim["query_files"]
+            if view.neovim.get("swatch_query_files"):
+                diagnostic["swatch_query_files"] = view.neovim["swatch_query_files"]
             if view.neovim.get("injected_query_files"):
                 diagnostic["injected_query_files"] = view.neovim["injected_query_files"]
         elif view.lexer is not None:

@@ -7,6 +7,9 @@ local function cache_dependencies(query_files)
     for _, lang in ipairs(languages) do
         vim.list_extend(files, query_files[lang])
         vim.list_extend(files, ts.query.get_files(lang, "injections"))
+        if lang == "yaml" then
+            vim.list_extend(files, ts.query.get_files(lang, "wes_swatches"))
+        end
         vim.list_extend(files, api.nvim_get_runtime_file("parser/" .. lang .. ".*", false))
     end
     for _, script in ipairs(vim.fn.getscriptinfo()) do
@@ -153,6 +156,17 @@ local function inspect(input, buf)
             end
         end
     end)
+    local swatch_query_files
+    if language == "yaml" then
+        local swatches_ok, swatches = pcall(require, "non-plugins.wes_swatches")
+        if swatches_ok then
+            swatch_query_files = ts.query.get_files(language, "wes_swatches")
+            swatches.each(buf, parser:trees()[1], nil, nil, function(row, col, fg, bg)
+                local start = offsets[row] + col
+                spans[#spans + 1] = { start, start + 7, swatches.priority, "rgb", fg, bg }
+            end)
+        end
+    end
     local injected = vim.deepcopy(query_files)
     injected[language] = nil
     local dependencies
@@ -165,6 +179,7 @@ local function inspect(input, buf)
     return {
         language = language,
         query_files = files,
+        swatch_query_files = swatch_query_files,
         injected_query_files = injected,
         spans = spans,
         cache_dependencies = dependencies,

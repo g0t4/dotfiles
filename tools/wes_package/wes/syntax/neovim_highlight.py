@@ -146,9 +146,9 @@ def highlighted_spans(source: str, colors: dict[str, str], result: dict, *, gray
     raw = source.encode()
     starts = {}
     boundaries = {0, len(raw)}
-    for order, (start, end, priority, capture, color) in enumerate(result["spans"]):
+    for order, (start, end, priority, capture, color, *background) in enumerate(result["spans"]):
         if start < end:
-            starts.setdefault(start, []).append((-priority, -order, end, capture, color))
+            starts.setdefault(start, []).append((-priority, -order, end, capture, color, *background))
             boundaries.update((start, end))
     active = []
     ordered = sorted(boundaries)
@@ -157,22 +157,31 @@ def highlighted_spans(source: str, colors: dict[str, str], result: dict, *, gray
             heappush(active, match)
         while active and active[0][2] <= start:
             heappop(active)
-        capture, color = active[0][3:] if active else ("text", colors["text"])
+        capture, color, *background = active[0][3:] if active else ("text", colors["text"])
         if grayscale:
-            color = to_gray(color)
-        yield capture, color, raw[start:end].decode("utf-8")
+            color, *background = map(to_gray, (color, *background))
+        style = f"{color} on {background[0]}" if background else color
+        yield capture, style, raw[start:end].decode("utf-8")
 
 
 def render_spans(spans, *, line_numbers: bool = False) -> str:
     @cache
-    def foreground(color: str) -> str:
-        red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
-        return f"\x1b[38;2;{red};{green};{blue}m"
+    def escapes(style: str) -> tuple[str, str]:
+        foreground, _, background = style.partition(" on ")
 
-    rendered = "".join(
-        "\n".join(f"{foreground(color)}{part}\x1b[39m" if part else "" for part in value.split("\n"))
-        for _, color, value in spans
-    )
+        def rgb(color: str) -> str:
+            return ";".join(str(int(color[i:i + 2], 16)) for i in (1, 3, 5))
+
+        start = f"\x1b[38;2;{rgb(foreground)}m"
+        if background:
+            return start + f"\x1b[48;2;{rgb(background)}m", "\x1b[39;49m"
+        return start, "\x1b[39m"
+
+    def render(style: str, value: str) -> str:
+        start, reset = escapes(style)
+        return "\n".join(f"{start}{part}{reset}" if part else "" for part in value.split("\n"))
+
+    rendered = "".join(render(style, value) for _, style, value in spans)
     if line_numbers and rendered:
         lines = rendered.removesuffix("\n").split("\n")
         width = len(str(len(lines)))

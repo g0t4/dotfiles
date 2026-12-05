@@ -29,7 +29,7 @@ return {
         enabled = true,
         event = { "BufRead", "InsertEnter" },
         config = function()
-            require("colorizer").setup()
+            require("colorizer").setup({ "*", "!yaml" })
         end,
     },
 

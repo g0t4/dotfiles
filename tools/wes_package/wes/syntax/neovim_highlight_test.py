@@ -19,6 +19,22 @@ def test_neovim_capture_priority_and_order():
     ]
 
 
+def test_rgb_background_renders_in_ansi_and_rich():
+    from wes.syntax.highlighting import HighlightedSource
+
+    source = "'#abcdef'\n"
+    view = HighlightedSource(source, "yaml", {"text": "#cecece"}, False, neovim={"spans": [
+        [0, 9, 100, "string", "#acd095"],
+        [1, 8, 200, "rgb", "#000000", "#abcdef"],
+    ]})
+    ansi = view.ansi()
+    assert "\x1b[48;2;171;205;239m#abcdef\x1b[39;49m" in ansi
+    assert re.sub(r"\x1b\[[0-9;]*m", "", ansi) == source
+    rich = view.rich()
+    assert rich.plain == source
+    assert (rich.spans[1].start, rich.spans[1].end, rich.spans[1].style) == (1, 8, "#000000 on #abcdef")
+
+
 @pytest.mark.parametrize("language", ["python", "go", "json"])
 def test_highlight_diagnostics_use_neovim_by_default(language, tmp_path, monkeypatch, capsys):
     from wes.syntax import neovim_highlight
