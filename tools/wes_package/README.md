@@ -503,8 +503,9 @@ terminal width. A view narrower than 30 columns falls back to unified.
 
 Each file heading shows the path once for an in-place edit. Renames use the
 palette's `diff_rename` color and display Git's similarity score. A rename with
-unchanged content shows `100% similar`. The `-` and `+` row markers sit before
-the right-aligned line numbers, separate from any signs in the code.
+unchanged content shows `100% similar`. The rails use the deletion and addition
+colors for changed rows. Plain output shows `-` and `+` before the right-aligned
+line numbers, separate from any signs in the code.
 
 In `git tail`, `f` opens the patch with Wes side by side. `i` cycles **Wes →
 Delta → icdiff → Wes**, skipping tools that are unavailable. `Tab` switches the

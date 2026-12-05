@@ -231,9 +231,10 @@ def render_side_by_side(
         color_system="truecolor" if colored else None,
     )
     output = Text()
-    left_rail = Text("│ ", style=colors["comment"])
-    divider = Text(" │ ", style=colors["comment"])
-    pane_width = (width - left_rail.cell_len - divider.cell_len) // 2
+    row_colors = {"-": colors["diff_delete"], "+": colors["diff_add"], " ": colors["comment"]}
+    rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
+             for rail in ("│ ", " │ ")]
+    pane_width = (width - sum(rail[" "].cell_len for rail in rails)) // 2
 
     def append_metadata(text, role):
         display = Text(_visible(text), style=colors[role])
@@ -261,14 +262,13 @@ def render_side_by_side(
             for panel in panels
         ]
         for index, pair in enumerate(zip_longest(*fragments, fillvalue=None)):
-            output.append(left_rail)
             for side, (line, fragment) in enumerate(zip(line_pair, pair)):
-                if side:
-                    output.append(divider)
+                marker = markers[side]
+                output.append(rails[side][marker if colored and line is not None else " "])
                 render = Text()
                 if not index and line is not None:
-                    role = {"-": "diff_delete", "+": "diff_add", " ": "comment"}[markers[side]]
-                    render.append(f"{markers[side]} {line.number:>{number_width}} ", style=colors[role])
+                    sign = " " if colored else marker
+                    render.append(f"{sign} {line.number:>{number_width}} ", style=row_colors[marker])
                 else:
                     render.append(" " * (number_width + 3))
                 if fragment is not None:
