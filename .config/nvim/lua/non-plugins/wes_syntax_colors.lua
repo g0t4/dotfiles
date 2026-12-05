@@ -84,24 +84,11 @@ local common = {
     error = { "error", "diff.minus" },
 }
 
--- Include the extra captures OneDark Pro adds to the installed queries.
 local overrides = {
     lua = {
-        text = { "odp.class" },
-        builtin = { "odp.plenary_function" },
         punctuation = { "constructor" },
     },
     python = {
-        text = { "odp.import_module", "odp.interpolation", "odp.keyword", "odp.variable.parameter" },
-        ["function"] = { "odp.base_constructor" },
-        builtin = { "odp.constructor", "odp.function.builtin" },
-        decorator = { "odp.decorator", "odp.decorator.function" },
-        keyword = { "odp.keyword.class" },
-        operator = { "odp.operator.splat" },
-        punctuation = {
-            "odp.punctuation.bracket", "odp.punctuation.special",
-            "odp.bracket.subscript.open", "odp.bracket.subscript.close",
-        },
         escape = { "punctuation.special", "function.macro" },
     },
     toml = {
@@ -134,27 +121,6 @@ function M.apply(colors, languages)
             end
         end
     end
-    -- OneDark uses this capture for both function definitions and calls on the
-    -- right side of assignments. The base Lua query already distinguishes them.
-    api.nvim_set_hl(0, "@odp.function_assignment.lua", {})
-end
-
-function M.setup()
-    local function apply_palette()
-        local ok, colors = pcall(M.load_palette)
-        if ok then
-            M.apply(colors)
-        else
-            vim.notify(colors, vim.log.levels.WARN)
-        end
-    end
-
-    api.nvim_create_autocmd("ColorScheme", {
-        group = api.nvim_create_augroup("WesSyntaxColors", { clear = true }),
-        pattern = "onedark",
-        callback = apply_palette,
-    })
-    apply_palette()
 end
 
 return M

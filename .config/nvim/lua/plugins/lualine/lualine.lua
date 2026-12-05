@@ -82,7 +82,7 @@ return {
                     -- separators waste space!
                     section_separators = "",
                     component_separators = "",
-                    theme = require("plugins.lualine.theme").theme(),
+                    theme = require("plugins.lualine.theme").theme,
                     -- always_show_tabline = false,
                     -- reduce flicker: don't refresh on every CursorMovedI, and slow down refresh rate
                     refresh = {

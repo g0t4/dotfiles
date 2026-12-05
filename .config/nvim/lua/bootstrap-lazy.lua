@@ -45,6 +45,16 @@ vim.g.mapleader = " "
 vim.keymap.set("n", "<Space>", "<Nop>", { silent = true }) -- disable space alone, so it doesn't move the cursor if I don't get my leader keymap all pressed in time...
 vim.g.maplocalleader = "\\"
 
+local function load_wes()
+    local ok, yaml = pcall(vim.treesitter.language.add, "yaml")
+    if ok and yaml then
+        vim.cmd.colorscheme("wes")
+        return true
+    end
+end
+
+load_wes()
+
 require("lazy").setup({
     -- FYI here is the core config logic: https://github.com/folke/lazy.nvim/blob/main/lua/lazy/core/config.lua#L179
 
@@ -97,3 +107,7 @@ require("lazy").setup({
         notify = false
     }
 })
+
+if vim.g.colors_name ~= "wes" and not load_wes() then
+    vim.notify("The Wes colorscheme needs the Tree-sitter YAML parser. Run :TSInstall yaml.", vim.log.levels.WARN)
+end

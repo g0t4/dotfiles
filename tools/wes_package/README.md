@@ -168,13 +168,11 @@ cached spans. Start a new session to pick up edits to already-loaded queries.
 
 ### Wes colors in Neovim
 
-With the dotfiles config and its Python `.venv`, OneDark automatically
-uses the Wes palette for standard Tree-sitter captures across installed
-languages. The editor UI uses OneDark. The colors follow the YAML's
-`default_theme`. Run
-`:colorscheme onedark` to reload them after editing the palette.
-Neovim finds the palette and Python environment through `$WES_DOTFILES`.
-When the variable is unset, it locates the repo through the config file.
+The dotfiles config loads `wes` at startup. Its editor colors and Tree-sitter
+foregrounds use the theme selected by `default_theme` in `palette.yaml`.
+Neovim reads the palette with the installed Tree-sitter YAML parser. It finds
+the palette through `$WES_DOTFILES` or relative to the config file.
+Run `:colorscheme wes` to reload the palette after editing it.
 
 Try the existing specimens side by side from the dotfiles root.
 
@@ -182,9 +180,6 @@ Try the existing specimens side by side from the dotfiles root.
 nvim -O tools/wes_package/examples/sample.{lua,py}
 ```
 
-Run `:colorscheme wes` to apply the Wes foreground and background
-throughout the editor and preview its Lua and Python syntax colors.
-`:colorscheme onedark` returns to the automatic syntax colors.
 Use `:Inspect` on a token to see its Tree-sitter captures. Tree-sitter
 and Pygments recognize different tokens, so some spans can differ.
 
@@ -196,8 +191,6 @@ build. The dotfiles setup uses these Lua query files:
 
 - `~/.local/share/nvim/site/queries/lua/highlights.scm` is the installed base query.
 - `~/.config/nvim/queries/lua/highlights.scm` extends it with dotfiles captures.
-- `~/.local/share/nvim/lazy/onedarkpro.nvim/after/queries/lua/highlights.scm`
-  adds OneDark Pro captures.
 
 List the files used by the current session. Use `"python"` in place of
 `"lua"` to inspect Python's queries.

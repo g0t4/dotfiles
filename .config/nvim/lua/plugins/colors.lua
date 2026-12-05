@@ -25,52 +25,6 @@ return {
     -- },
 
     {
-        -- enabled = false,
-        "olimorris/onedarkpro.nvim",
-        priority = 1000,
-        config = function()
-            require("onedarkpro").setup {
-                options = {
-                    highlight_inactive_windows = true, -- inactive windows are lighter => also, border mechanism w/o taking up space (for horiz splits)
-                    terminal_colors = false, -- use mine, close color wise but their black is nearly same as my bg
-                    cursorline = true, -- also highlights the line # in the gutter, makes easier to find that way too and find relative jump offsets
-                    -- transparency = true,
-                },
-                colors = {
-                    onedark_dark = {
-                        bg = "#1f2229", -- 282c34", -- this feels better (is my new terminal bg I made)
-                    },
-                    onedark_vivid = {
-                        bg = "#1f2229", -- 282c34", -- this feels better (is my new terminal bg I made)
-                    },
-                    onedark = {
-                        -- override bg to not be so washed out (bright) for a dark bg... felt glowing and like it conflicted with reading the code
-                        bg = "#1f2229", -- 282c34", -- this feels better (is my new terminal bg I made)
-                    },
-                },
-                highlights = {
-                    -- Keep closed folds de-emphasized, but make their text easier to scan.
-                    Folded = { fg = "#8b929e", bg = "#30333d" },
-                    diffAdded = { fg = "#a6e3a1" },
-                    DiffAdd = { fg = "#a6e3a1" },
-                    diffRemoved = { fg = "#f38ba8" },
-                    DiffDelete = { fg = "#f38ba8" },
-                },
-            }
-            -- FYI get colors =>    :lua print(vim.inspect(require("onedarkpro.helpers").get_colors()))
-            vim.cmd [[
-                colorscheme onedark " primary used
-                "colorscheme onelight " font on comments is yuck
-                "colorscheme vaporwave " blue-y yuck
-                "colorscheme onedark_vivid " FYI this looks ok actually
-                "colorscheme onedark_dark " too high contrast, but ok w/ my bg override (in fact almost looks same as vivid w/ new bg color)
-                set termguicolors
-            ]]
-            require("non-plugins.wes_syntax_colors").setup()
-        end,
-    },
-
-    {
         "norcalli/nvim-colorizer.lua", -- colorize hex codes, etc
         enabled = true,
         event = { "BufRead", "InsertEnter" },
