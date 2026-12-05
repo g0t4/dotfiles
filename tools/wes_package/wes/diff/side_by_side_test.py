@@ -138,14 +138,14 @@ def test_colored_rails_replace_signs_even_on_wrapped_rows():
     _, context, *changed = render_side_by_side(patch, width=41).decode().splitlines()
     palette = load_palette()
     red, green, blue = bytes.fromhex(palette["diff_delete"][1:])
-    deleted_rail = f"\x1b[38;2;{red};{green};{blue}m│ "
+    deleted_rail = f"\x1b[38;2;{red};{green};{blue}m  │ "
     red, green, blue = bytes.fromhex(palette["comment"][1:])
     neutral = f"\x1b[38;2;{red};{green};{blue}m"
-    assert context.startswith(neutral + "│ ")
+    assert context.startswith(neutral + "  │ ")
     assert len(changed) > 1
-    assert all(row.startswith(deleted_rail) and neutral + " │ " in row for row in changed)
+    assert all(row.startswith(deleted_rail) and neutral + "   │ " in row for row in changed)
     first = re.sub(r"\x1b\[[\d;]*m", "", changed[0])
-    assert first.startswith("│   10 - literal")
+    assert first.startswith("  │ 10 - literal")
 
 
 def test_added_rail_uses_addition_color():
@@ -154,8 +154,8 @@ def test_added_rail_uses_addition_color():
     patch = b"@@ -0,0 +1 @@\n++ literal plus\n"
     _, row = render_side_by_side(patch, width=60).decode().splitlines()
     red, green, blue = bytes.fromhex(load_palette()["diff_add"][1:])
-    assert f"\x1b[38;2;{red};{green};{blue}m │ " in row
-    assert re.sub(r"\x1b\[[\d;]*m", "", row).endswith(" │   1 + literal plus")
+    assert f"\x1b[38;2;{red};{green};{blue}m   │ " in row
+    assert re.sub(r"\x1b\[[\d;]*m", "", row).endswith("   │ 1 + literal plus")
 
 
 @pytest.mark.parametrize("old, new", [("-1,59", "+1,62"), ("-15", "+18,0")])

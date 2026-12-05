@@ -232,9 +232,11 @@ def render_side_by_side(
     )
     output = Text()
     row_colors = {"-": colors["diff_delete"], "+": colors["diff_add"], " ": colors["comment"]}
+    rail_text = ("  │ ", "   │ ") if colored else ("│ ", " │ ")
     rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
-             for rail in ("│ ", " │ ")]
+             for rail in rail_text]
     pane_width = (width - sum(rail[" "].cell_len for rail in rails)) // 2
+    number_spacing = 1 if colored else 3
 
     def append_metadata(text, role):
         display = Text(_visible(text), style=colors[role])
@@ -257,8 +259,9 @@ def render_side_by_side(
             append_metadata(line, role)
 
     def append_row(line_pair, panels, number_width, markers):
+        gutter_width = number_width + number_spacing
         fragments = [
-            panel.wrap(console, pane_width - number_width - 3, overflow="fold", tab_size=4)
+            panel.wrap(console, pane_width - gutter_width, overflow="fold", tab_size=4)
             for panel in panels
         ]
         for index, pair in enumerate(zip_longest(*fragments, fillvalue=None)):
@@ -267,10 +270,10 @@ def render_side_by_side(
                 output.append(rails[side][marker if colored and line is not None else " "])
                 render = Text()
                 if not index and line is not None:
-                    sign = " " if colored else marker
-                    render.append(f"{sign} {line.number:>{number_width}} ", style=row_colors[marker])
+                    sign = "" if colored else f"{marker} "
+                    render.append(f"{sign}{line.number:>{number_width}} ", style=row_colors[marker])
                 else:
-                    render.append(" " * (number_width + 3))
+                    render.append(" " * gutter_width)
                 if fragment is not None:
                     render.append(fragment)
                 if not side:
@@ -291,7 +294,7 @@ def render_side_by_side(
         append_metadata(section.header, "diff_hunk")
         largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
         number_width = len(str(largest))
-        if pane_width <= number_width + 3:
+        if pane_width <= number_width + number_spacing:
             from . import render_patch
             return render_patch(patch) if colored else patch
         for old, new in aligned_lines(section):
