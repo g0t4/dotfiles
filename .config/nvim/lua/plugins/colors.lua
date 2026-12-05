@@ -1,4 +1,5 @@
 return {
+
     -- {
     --     -- FYI this works good, color mappings need adjusted, I'd prefer it map to my terminal's 3bit/4bit colors and not 8bit color (IIUC it has a 256 color mapping table)... produces very dark colors currently but that can be adjusted
     --     -- idea is you have files / streams of text with CSI sequences (to color the text)
@@ -22,39 +23,6 @@ return {
     --         vim.api.nvim_create_user_command("BaleiaLogs", vim.g.baleia.logger.show, { bang = true })
     --     end,
     -- },
-    {
-        enabled = false,
-        "folke/tokyonight.nvim",
-        priority = 1000,
-        opts = {},
-        config = function()
-            require("tokyonight").setup({
-                on_colors = function(colors)
-                    -- vim.print(colors)
-                    colors.hint = colors.orange
-                    -- colors.error = "#ff0000"
-                    -- colors.bg = "#1f2229" (the color I have on onedarkpro's bg)
-                end
-            })
-            -- PRN would need to adjust lualine to use corresponding theme
-
-
-            vim.cmd [[
-                " see this is the issue, too many color schemes are over saturated (white washed) but when you alter the background then the contrast with text color is either:
-                "   way too little for grayed out text like comments
-                "   way too much versus bright colors
-
-                "colorscheme tokyonight " ok
-                "colorscheme tokyonight-night " ok (darkest, not ideal contrast ratios between text colors and background)
-                colorscheme tokyonight-storm " ok (blue, but honestly not terrible.. however it feels washed out)
-                "colorscheme tokyonight-day " light purple is hard to read on white background
-                "colorscheme tokyonight-moon " NO
-
-                set termguicolors
-            ]]
-        end,
-
-    },
 
     {
         -- enabled = false,
@@ -102,35 +70,6 @@ return {
         end,
     },
 
-    -- {
-    --     'Mofiqul/vscode.nvim'
-    -- }, -- use "vscode" ... I added this in neovim, though my other theme is fine too it seem
-
-    -- {
-    --     -- I like this theme, could modify it to my liking later when I figure out highlight issues
-    --     -- https://github.com/navarasu/onedark.nvim
-    --     enabled = false,
-    --     'navarasu/onedark.nvim',
-    --     config = function()
-    --         require('onedark').setup {
-    --             style = 'darker', -- or 'onelight'
-    --         }
-    --         require('onedark').load()
-    --     end
-    -- },
-
-    -- FYI PROVEN vscode scheme looks good enough:
-    -- {
-    --     'tomasiser/vim-code-dark', -- use "codedark" from my vimrc
-    --     priority = 1000,           -- highest to set this first, including termguicolors early too ( random errors tie back to race conditioon on setting termguicolors)
-    --     config = function()
-    --         vim.cmd [[
-    --             colorscheme codedark
-    --             set termguicolors
-    --             ]]
-    --     end
-    -- },
-
     {
         "norcalli/nvim-colorizer.lua", -- colorize hex codes, etc
         enabled = true,
@@ -139,7 +78,6 @@ return {
             require("colorizer").setup()
         end,
     },
-
 
     -- maybe:
     --  tjdevries/colorbuddy.nvim -- make it easier to define new color schemes
