@@ -16,15 +16,18 @@ end
 
 return {
 
-    {
-        'stevearc/dressing.nvim',
-        opts = {},
-        -- https://github.com/stevearc/dressing.nvim#configuration
-        -- TODO what do I think of this?
-        --   in nvim-tree r/a (rename/add) files are done right next to cursor position
-        --   good deal, ESC twice in float window cancels/closes it
-        --     also, in insert mode Ctrl=C closes
-    },
+    -- TODO 2026-12-05 remove if I like rename in commandline now
+    -- {
+    --     enabled = false
+    --     'stevearc/dressing.nvim',
+    --     opts = {},
+    --     -- https://github.com/stevearc/dressing.nvim#configuration
+    --     -- FYI I liked:
+    --     --   in nvim-tree r/a (rename/add) files are done right next to cursor position
+    --     --      vs in commandline (but the little boxes are really narrow and... command line gives plenty of room to see full filename when renaming and I hate narrow dressing boxes (yes I can prolly expand but lets just see if I can habituate commandline)
+    --     --   good deal, ESC twice in float window cancels/closes it
+    --     --     also, in insert mode Ctrl=C closes
+    -- },
 
     -- {
     --     "MunifTanjim/nui.nvim",
