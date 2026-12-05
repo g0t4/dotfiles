@@ -1,0 +1,12 @@
+diff --git a/math.lua b/math.lua
+--- a/math.lua
++++ b/math.lua
+@@ -1,5 +1,5 @@
+ local M = {}
+-function M.add(a, b )
++function M.add(a, b, c, d)
+     return a + b
+ end
+-return M
+\ No newline at end of file
++return N

@@ -181,10 +181,10 @@ compare the same specimen in Neovim and `highlight`.
   review.
 - [ ] TOML and unified diffs. Check TOML strings and comments, and keep
   addition and deletion colors visible around any swatch in a diff.
-- [ ] Build a custom diff viewer that uses the Wes palette for file headers,
-  hunks, additions, deletions, and changes within a line. Review the existing
-  Lua diff code with real edits and test which hunk boundaries and line
-  alignments make common changes easiest to read in editor and AI workflows.
+- [x] Build a unified diff viewer and capture real cases in [wes.diff](#wesdiff).
+- [ ] Review the existing Lua diff code with real edits and test which hunk
+  boundaries and line alignments make common changes easiest to read in editor
+  and AI workflows. Add emphasis for changes within a line.
 - [ ] Fish, Zsh, and Bash/sh. Reuse the string and comment approach after
   the Xonsh pass.
 
@@ -471,3 +471,59 @@ for the changed span within a line.
 Add File is green, Delete File red, Update File blue, Move to teal, and
 Begin/End Patch or End of File markers slate. Hunk bodies retain ordinary diff
 colors. This lexer only highlights text; it never applies a patch.
+
+## wes.diff
+
+`wes-diff` displays unified patches with the Wes diff colors. With no arguments
+it shows the current working-tree diff on a terminal and reads the patch when
+stdin is piped. Two paths are compared by Git. Choose an algorithm with
+`--algorithm myers|minimal|patience|histogram` when generating a comparison.
+Two-path comparisons exit with 1 when the paths differ and 2 on errors.
+
+```sh
+wes-diff
+git diff --no-color --cached | wes-diff
+wes-diff changes.patch
+wes-diff --algorithm histogram before.lua after.lua
+wes-diff --replay markdown-table-column
+```
+
+Color defaults to terminal output, and `--color always` also works through a
+pager. A redirected patch stays byte-for-byte intact. Color uses the same
+Neovim queries as `highlight` and displays the original patch if those queries
+are unavailable.
+
+### Capture troublesome patches
+
+```sh
+git diff --no-color | wes-diff --capture wrapped-table \
+    --tool delta \
+    --command 'git diff | delta' \
+    --problem 'Adding one column made the whole table look replaced.' \
+    --expect 'Make the new column easy to follow down the rows.'
+
+wes-diff --replay wrapped-table
+```
+
+Each case lives under `${XDG_STATE_HOME:-$HOME/.local/state}/wes/diff/cases`.
+It has the original `input.patch` and a `case.yaml` with the tool, command,
+problem, and optional expected presentation. The command is saved as text.
+You can use `--cases-dir` to point capture or replay at another folder.
+
+Copy cases you want to keep as regressions into `wes/diff/cases/` in this
+package. The tests replay every case and check that the patch survives rendering
+intact. Add a `check` mapping like the starter cases to assert specific diff
+colors. Keep the original before and after files when the case is about how an
+algorithm chose hunk boundaries or paired lines. A patch may omit needed
+context.
+
+### Existing corpora
+
+- [Git's diff output tests](https://code.googlesource.com/git/+/466a3a1afdd82bb2b0e24e5cbed1ff3b35c19abd/t/t4013-diff-various.sh)
+  cover patch formats and options. Use them for renderer compatibility.
+- [The GumTree diff dataset](https://github.com/monperrus/dataset-diff-gumtree)
+  has 144 before/after examples with unified, patience, and GumTree output.
+  Use it to compare how algorithms present the same edit.
+- [Diff-XYZ](https://huggingface.co/datasets/JetBrains-Research/diff-xyz)
+  has 1,000 real before/after/diff cases for patch understanding and generation.
+  Use it for IDE and AI experiments.

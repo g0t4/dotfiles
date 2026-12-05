@@ -1,0 +1,79 @@
+"""Show a unified diff, or capture and replay a troublesome patch."""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+from . import ALGORITHMS, git_patch, render_patch
+from .catalog import capture_case, local_cases, read_case
+
+
+def _read_patch(path: str | None) -> bytes:
+    return sys.stdin.buffer.read() if path in (None, "-") else Path(path).read_bytes()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", nargs="*", metavar="PATH", help="a patch, or two paths to compare")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
+    parser.add_argument("--algorithm", choices=ALGORITHMS, help="Git algorithm for a new comparison")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
+    mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
+    parser.add_argument("--cases-dir", type=Path, help="directory to capture or replay cases")
+    parser.add_argument("--tool", help="where the problem appeared")
+    parser.add_argument("--command", help="command that reproduced the problem, recorded as text")
+    parser.add_argument("--problem", help="what was hard to read or wrong")
+    parser.add_argument("--expect", help="what a better view would show")
+    args = parser.parse_intermixed_args(argv)
+
+    if args.capture:
+        if len(args.paths) > 1 or args.algorithm:
+            parser.error("--capture takes one patch path or stdin")
+        if not all((args.tool, args.command, args.problem)):
+            parser.error("--capture requires --tool, --command, and --problem")
+    elif any(value is not None for value in (args.tool, args.command, args.problem, args.expect)):
+        parser.error("repro notes require --capture")
+    if args.replay and (args.paths or args.algorithm):
+        parser.error("--replay takes only a case name")
+    if len(args.paths) > 2:
+        parser.error("provide one patch or two paths to compare")
+
+    compare = len(args.paths) == 2
+    working_tree = not args.paths and sys.stdin.isatty() and not (args.capture or args.replay)
+    if args.algorithm and not (compare or working_tree):
+        parser.error("--algorithm requires a new comparison")
+
+    try:
+        if args.capture:
+            path = capture_case(
+                args.cases_dir or local_cases(), args.capture, _read_patch(next(iter(args.paths), None)),
+                tool=args.tool, command=args.command, problem=args.problem, expect=args.expect,
+            )
+            print(path)
+            return 0
+        if args.replay:
+            patch = read_case(args.replay, args.cases_dir)
+        elif compare or working_tree:
+            patch = git_patch(args.paths, algorithm=args.algorithm)
+        else:
+            patch = _read_patch(next(iter(args.paths), None))
+
+        colored = args.color == "always" or (
+            args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
+        )
+        sys.stdout.buffer.write(render_patch(patch) if colored else patch)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        return 0
+    except (OSError, ValueError) as error:
+        print(f"wes-diff: {error}", file=sys.stderr)
+        return 2
+    return int(compare and bool(patch))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

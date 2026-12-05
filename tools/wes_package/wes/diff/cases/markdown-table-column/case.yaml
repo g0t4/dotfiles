@@ -1,0 +1,12 @@
+tool: devtools.nvim
+command: "wes-diff --replay markdown-table-column"
+problem: >
+  Adding a column makes the whole Markdown table look replaced. The separator
+  row has no spaces for a whitespace-based word split to use.
+expect: >
+  Make the new column easy to follow across the header, separator, and rows.
+source: devtools.nvim lua/devtools/diff/examples/add-ratio-column.patch at 5acb6a4
+check:
+  diff.hunk: "@@ -1,11 +1,12 @@"
+  diff.minus: "-|---------|---------------|---------------|"
+  diff.plus: "+|---------|---------------|---------------|--------------------|"

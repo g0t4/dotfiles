@@ -23,6 +23,7 @@ dependencies = [
 highlight = "tools.highlight.__main__:main"
 treeify = "tools.treeify.__main__:main"
 tree = "tools.tree.__main__:main"
+wes-diff = "wes.diff.__main__:main"
 
 [tool.setuptools]
 py-modules = ["explorer"]
@@ -32,3 +33,4 @@ include = ["tools*", "wes*"]
 
 [tool.setuptools.package-data]
 "wes.syntax" = ["palette.yaml", "neovim_highlight.lua"]
+"wes.diff" = ["cases/*/case.yaml", "cases/*/input.patch"]

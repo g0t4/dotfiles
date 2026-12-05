@@ -1,0 +1,13 @@
+tool: devtools.nvim
+command: "wes-diff --replay lua-args-and-eof"
+problem: >
+  The function call gains arguments, while a separate edit changes the return
+  value and adds a final newline. A view should make both edits easy to spot.
+expect: >
+  Keep the unchanged function body as context and preserve the missing-newline
+  marker. This is also a starter case for later word-level emphasis.
+source: devtools.nvim lua/devtools/diff/combined_test.lua at 5acb6a4
+check:
+  diff.hunk: "@@ -1,5 +1,5 @@"
+  diff.minus: "-function M.add(a, b )"
+  diff.plus: "+function M.add(a, b, c, d)"
