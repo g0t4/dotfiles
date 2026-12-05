@@ -345,6 +345,14 @@ abbr("cc", "colorcode")
 abbr("h", "highlight")
 
 # * nvim
+_nvim_timing = 'python3 "$WES_DOTFILES/tools/nvim_startup_profile.py"'
+reminder_abbr("nvim_timing", _nvim_timing + " --traces /tmp/nvim-timing2")
+reminder_abbr("nvim_timing_headless", _nvim_timing + " --mode headless")
+reminder_abbr("nvim_timing_highlight", _nvim_timing + " --mode highlight")
+reminder_abbr("nvim_timing_first_edit", _nvim_timing + " --mode interactive --delay-ms 1000")
+reminder_abbr("nvim_timing_no_config", _nvim_timing + " --config NONE")
+del _nvim_timing
+
 def test_nvim_headless(test_lua_file):
     test_path = Path(test_lua_file).expanduser().resolve()
     if not test_path.exists():
