@@ -149,6 +149,39 @@ changes to tracked Neovim configuration, query files, and parsers invalidate
 cached results. Use `highlight --refresh-cache FILE` to recompute the entry
 immediately, including after changes to external inputs your config reads.
 
+### Syntax highlighting review checklist
+
+The December 2026 inventory counted files visible to `fd --type file --hidden`
+that are also tracked in Git. The wider scan covered 165 local checkouts.
+Hex-code counts use six-digit RGB candidates at token boundaries, including
+fixtures and theme assets. Check an actual capture with `:InspectTree`, then
+compare the same specimen in Neovim and `highlight`.
+
+| File type | Files in dotfiles | Files in ask-openai.nvim | Files with hex codes across checkouts |
+| --- | ---: | ---: | ---: |
+| Markdown | 53 | 90 | 5 |
+| JSON / JSONC / JSON5 | 17 | 29 | 131 |
+| Xonsh | 32 | 3 | 1 |
+| CSS and related formats | 0 | 1 | 48 |
+| HTML | 1 | 4 | 27 |
+| Fish | 121 | 27 | 2 |
+| Zsh | 44 | 0 | 2 |
+| Bash / sh | 25 | 3 | 0 |
+
+- [x] YAML, Python, and Lua RGB swatches in strings and comments.
+- [ ] Markdown. Review prose and inline code, then verify that fences can
+  render swatches using the injected language's query.
+- [ ] JSON. Try the theme reference files in `.config/vim/ref`. Check JSONL
+  separately because Neovim detects it as a distinct filetype.
+- [ ] Xonsh. Start with `.config/xonsh/rc.d/voice-intent.xsh` and check
+  strings and comments before extending coverage to subprocess syntax.
+- [ ] CSS and HTML. Cover CSS color values, then test CSS embedded in HTML.
+  SVG is another candidate for a later review.
+- [ ] TOML and unified diffs. Check TOML strings and comments, and keep
+  addition and deletion colors visible around any swatch in a diff.
+- [ ] Fish, Zsh, and Bash/sh. Reuse the string and comment approach after
+  the Xonsh pass.
+
 ### Python API
 
 ```python
