@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+from subprocess import CompletedProcess
 
 import pytest
 import yaml
@@ -54,6 +55,37 @@ def test_capture_preserves_patch_and_records_repro(tmp_path, capsysbinary, monke
     assert b"already exists" in capsysbinary.readouterr().err
     assert main(["--replay", saved.name, "--color", "never"]) == 0
     assert capsysbinary.readouterr().out == patch
+
+
+def test_replay_all_compares_the_patch_and_saved_hunks(tmp_path, capsysbinary, monkeypatch):
+    from wes.diff import comparison
+
+    case = tmp_path / "demo"
+    case.mkdir()
+    patch = (b"--- a/demo\n+++ b/demo\n@@ -3 +5 @@ first\n-old\n+new\n"
+             b"@@ -20 +22 @@ second\n-x\n+y\n\\ No newline at end of file\n")
+    (case / "input.patch").write_bytes(patch)
+    excerpts = []
+
+    def run(command, **kwargs):
+        if command[0] == "/test/delta":
+            assert kwargs["input"] == patch
+            assert "--side-by-side" in command and "--width=80" in command
+            return CompletedProcess(command, 0, b"\x1b[32mDelta output\x1b[0m\n", b"")
+        assert command[0] == "/test/icdiff"
+        assert "--whole-file" in command and "--cols=80" in command
+        excerpts.append(tuple(path.read_bytes() for path in command[-2:]))
+        return CompletedProcess(command, 1, b"icdiff output\n", b"")
+
+    monkeypatch.setattr(comparison.shutil, "which", lambda name: f"/test/{name}")
+    monkeypatch.setattr(comparison.subprocess, "run", run)
+    assert main(["--replay-all", "demo", "--cases-dir", str(tmp_path), "--width", "80", "--color", "never"]) == 0
+    output = capsysbinary.readouterr().out
+    wes, delta, icdiff = output.split(("─" * 80).encode())
+    assert wes.startswith(b"=== Wes ===\n") and b"@@ first" in wes
+    assert delta.strip() == b"=== Delta ===\nDelta output"
+    assert icdiff.strip().startswith(b"=== icdiff (saved hunks) ===\n") and icdiff.count(b"icdiff output") == 2
+    assert excerpts == [(b"old\n", b"new\n"), (b"x\n", b"y")]
 
 
 def test_compare_paths_obeys_diff_exit_status(tmp_path, capsysbinary):

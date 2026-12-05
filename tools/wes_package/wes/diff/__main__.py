@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
+    mode.add_argument("--replay-all", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
     parser.add_argument("--cases-dir", type=Path, help="directory to capture or replay cases")
     parser.add_argument("--tool", help="where the problem appeared")
     parser.add_argument("--command", help="command that reproduced the problem, recorded as text")
@@ -47,8 +48,9 @@ def main(argv=None):
             parser.error("--capture requires --tool, --command, and --problem")
     elif any(value is not None for value in (args.tool, args.command, args.problem, args.expect)):
         parser.error("repro notes require --capture")
-    if args.replay and (args.paths or args.algorithm):
-        parser.error("--replay takes only a case name")
+    replay = args.replay if args.replay is not None else args.replay_all
+    if replay is not None and (args.paths or args.algorithm):
+        parser.error("replay takes only a case name")
     if len(args.paths) > 2:
         parser.error("provide one patch or two paths to compare")
 
@@ -60,7 +62,7 @@ def main(argv=None):
         labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
     if args.width is not None and args.width <= 0:
         parser.error("--width must be positive")
-    working_tree = not args.paths and sys.stdin.isatty() and not (args.capture or args.replay)
+    working_tree = not args.paths and sys.stdin.isatty() and not args.capture and replay is None
     if args.algorithm and not (compare or working_tree):
         parser.error("--algorithm requires a new comparison")
 
@@ -72,8 +74,8 @@ def main(argv=None):
             )
             print(path)
             return 0
-        if args.replay:
-            patch = read_case(args.replay, args.cases_dir)
+        if replay is not None:
+            patch = read_case(replay, args.cases_dir)
         elif compare or working_tree:
             patch = git_patch(args.paths, algorithm=args.algorithm)
         else:
@@ -82,7 +84,12 @@ def main(argv=None):
         colored = args.color == "always" or (
             args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
         )
-        if args.side_by_side:
+        if args.replay_all is not None:
+            from .comparison import render_comparison
+
+            width = args.width or shutil.get_terminal_size().columns
+            output = render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
+        elif args.side_by_side:
             from .side_by_side import render_side_by_side
 
             width = args.width or shutil.get_terminal_size().columns

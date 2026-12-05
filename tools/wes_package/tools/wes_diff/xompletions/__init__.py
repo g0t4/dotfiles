@@ -13,14 +13,15 @@ def xonsh_complete(ctx):
 
     args = [arg.value for arg in ctx.args[1:ctx.arg_index]]
     prefix = ctx.prefix
-    if prefix.startswith("--replay=") or (args and args[-1] == "--replay"):
+    replay_options = ("--replay", "--replay-all")
+    stem = next((option + "=" for option in replay_options if prefix.startswith(option + "=")), "")
+    if stem or (args and args[-1] in replay_options):
         root = None
         for index, arg in enumerate(args):
             if arg.startswith("--cases-dir="):
                 root = Path(arg.partition("=")[2]).expanduser()
             elif arg == "--cases-dir" and index + 1 < len(args):
                 root = Path(args[index + 1]).expanduser()
-        stem = "--replay=" if prefix.startswith("--replay=") else ""
         yield from (stem + name for name in replay_names(root) if (stem + name).startswith(prefix))
         return
     yield from ArgparseCompleter(build_parser(), command=ctx).complete()

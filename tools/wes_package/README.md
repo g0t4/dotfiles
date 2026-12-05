@@ -527,13 +527,19 @@ git diff --no-color | wes-diff --capture wrapped-table \
     --expect 'Make the new column easy to follow down the rows.'
 
 wes-diff --replay wrapped-table
+wes-diff --replay-all indexed-palette-reorder
 ```
+
+`--replay-all NAME` stacks Wes, Delta, and icdiff for a single case, with a
+rule between viewers. Delta gets the saved patch. icdiff compares the two
+excerpts from each saved hunk because a patch can omit parts of the file.
+Missing viewers are noted in the output.
 
 Each case lives under `${XDG_STATE_HOME:-$HOME/.local/state}/wes/diff/cases`.
 It has the original `input.patch` and a `case.yaml` with the tool, command,
 problem, and optional expected presentation. The command is saved as text.
 You can use `--cases-dir` to point capture or replay at another folder.
-In Xonsh, press Tab after `wes-diff -y --replay ` to browse built-in and
+In Xonsh, press Tab after `--replay` or `--replay-all` to browse built-in and
 local cases. New captures appear on the next completion. `wd` expands to
 `wes-diff -y`.
 
