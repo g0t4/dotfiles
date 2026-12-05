@@ -85,6 +85,20 @@ describe("Wes RGB swatches", function()
         }))
     end)
 
+    it("reuses the string and comment captures in Xonsh expressions and subprocesses", function()
+        assert.same({
+            { 0, 12, "#ffffff", "#202020" },
+            { 0, 20, "#000000", "#f8f8f2" },
+            { 1, 6, "#ffffff", "#123456" },
+            { 1, 21, "#000000", "#abcdef" },
+            { 2, 13, "#000000", "#aabbcc" },
+        }, collect("xonsh", {
+            [[style = "bg:#202020 #f8f8f2"]],
+            [[echo "#123456" # old #abcdef]],
+            [[$(echo "%s" "#AABBCC")]],
+        }))
+    end)
+
     it("paints CSS hex colors and comments while skipping ID selectors and other lengths", function()
         assert.same({
             { 0, 7, "#000000", "#abcdef" },
