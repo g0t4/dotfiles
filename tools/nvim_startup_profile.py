@@ -144,7 +144,7 @@ def read_trace(path, milestone):
         for line in lines
         if (match := SOURCE_TIMING.match(line))
     ]
-    return elapsed, sorted(costs, reverse=True)[:5]
+    return elapsed, sorted(costs, reverse=True)#[:10]
 
 
 def report(label, samples):
