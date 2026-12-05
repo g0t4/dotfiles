@@ -181,8 +181,32 @@ compare the same specimen in Neovim and `highlight`.
   review.
 - [ ] TOML and unified diffs. Check TOML strings and comments, and keep
   addition and deletion colors visible around any swatch in a diff.
+- [ ] Build a custom diff viewer that uses the Wes palette for file headers,
+  hunks, additions, deletions, and changes within a line. Review the existing
+  Lua diff code with real edits and test which hunk boundaries and line
+  alignments make common changes easiest to read in editor and AI workflows.
 - [ ] Fish, Zsh, and Bash/sh. Reuse the string and comment approach after
   the Xonsh pass.
+
+To find more real specimens, run this from any repo:
+
+```sh
+rg --hidden --glob '!.git' --count-matches --pcre2 \
+   '(?<![A-Za-z0-9_])#[0-9A-Fa-f]{6}(?![A-Za-z0-9_])' .
+```
+
+For the local repo collection, run the same search from each checkout:
+
+```sh
+for repo in ~/repos/github/g0t4/* ~/repos/wes-config/wes-bootstrap ~/repos/bitbucket/weshigbee/*; do
+    [ -e "$repo/.git" ] || continue
+    rg --hidden --glob '!.git' --with-filename --count-matches --pcre2 \
+       '(?<![A-Za-z0-9_])#[0-9A-Fa-f]{6}(?![A-Za-z0-9_])' "$repo"
+done
+```
+
+`rg` honors ignore files. This quick search also includes untracked files it
+can see. The inventory above counted only tracked files.
 
 ### Python API
 
