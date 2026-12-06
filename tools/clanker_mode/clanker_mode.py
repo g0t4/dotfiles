@@ -238,7 +238,16 @@ def make_shell_tool(xsh):
                     alias_scope(xsh.aliases, AGENT_ALIAS_OVERRIDES),
                     guard_recursive_commands(xsh),
                 ):
-                    xsh.execer.exec(code.rstrip() + "\n", glbs=xsh.ctx, locs=xsh.ctx)
+                    try:
+                        compiled = xsh.execer.compile(
+                            code.rstrip() + "\n", glbs=xsh.ctx, locs=xsh.ctx
+                        )
+                    except SyntaxError as exc:
+                        output.write("Xonsh could not parse the tool input:\n")
+                        output.writelines(traceback.format_exception_only(type(exc), exc))
+                    else:
+                        if compiled is not None:
+                            xsh.execer.exec(compiled, glbs=xsh.ctx, locs=xsh.ctx)
             except (Exception, SystemExit):
                 traceback.print_exc(file=output)
             output.flush()

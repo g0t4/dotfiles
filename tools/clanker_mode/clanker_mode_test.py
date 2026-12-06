@@ -878,6 +878,19 @@ def test_patch_validates_all_destinations_before_changing_files(tmp_path, monkey
         assert not (repo / "one").exists()
 
 
+def test_shell_tool_distinguishes_input_and_runtime_syntax_errors(shell):
+    tool = make_shell_tool(shell)
+    result = tool.invoke({"code": 'cd ~/repo && git commit -m "subject\nbody"'})
+    assert "Xonsh could not parse the tool input" in result
+    assert "line 1" in result and "git commit" in result and "^" in result
+    assert "SyntaxError" in result and "Traceback" not in result
+
+    result = tool.invoke({"code": """compile("x =", "generated.py", "exec")"""})
+    assert "Traceback" in result and "generated.py" in result
+    assert "Xonsh could not parse" not in result
+    assert tool.invoke({"code": "# just a comment"}) == "(completed with no output)"
+
+
 def test_shell_tool_contains_python_system_exit(shell):
     tool = make_shell_tool(shell)
     assert "SystemExit: 2" in tool.invoke({"code": "raise SystemExit(2)"})
