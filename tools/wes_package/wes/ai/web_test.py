@@ -56,6 +56,8 @@ def test_tool_python_handoff(site, monkeypatch):
     card = web.responses[result.split()[0]]
     assert card.url.endswith("/card") and card.raw.startswith(b"<main>")
     assert "effort" in result and "```" in card.markdown
+    assert f"## {card.url}:1-" in result
+    assert "\n````md\n" in result and result.endswith("\n````")
     count = len(calls)
     assert web.grep_docs(card, "configuration")[0].source == card.url
     assert len(calls) == count and paths == ["/redirect", "/card"]

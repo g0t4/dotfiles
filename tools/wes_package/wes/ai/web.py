@@ -179,6 +179,33 @@ def grep_docs(
     return sorted(ranked, key=lambda c: c.score, reverse=True)[:top_k]
 
 
+def _format_matches(matches, language):
+    blocks = [f"# Semantic Grep matches: {len(matches)}"]
+    remaining = OUTPUT_LIMIT - len(blocks[0])
+    for match in matches:
+        heading = f"## {match.source}:{match.start}-{match.end}"
+        if match.heading:
+            heading += f" — {match.heading}"
+        heading += f" [rerank: {match.score:.1%}]"
+        longest = max((len(run) for run in re.findall(r"`+", match.text)), default=0)
+        fence = "`" * max(3, longest + 1)
+        prefix = f"{heading}\n\n{fence}{language}\n"
+        suffix = f"\n{fence}"
+        room = remaining - len(prefix) - len(suffix) - 2
+        if room < len(match.text):
+            marker = "\n[truncated]"
+            if room > len(marker):
+                blocks.append(
+                    prefix + match.text[: room - len(marker)] + suffix + marker
+                )
+            else:
+                blocks.append("[truncated]")
+            break
+        blocks.append(prefix + match.text + suffix)
+        remaining -= len(blocks[-1]) + 2
+    return "\n\n".join(blocks)
+
+
 def preview(url, query=None):
     response = fetch(url)
     header = (
@@ -186,10 +213,8 @@ def preview(url, query=None):
     )
     try:
         if query:
-            body = "\n\n".join(
-                f"{m.source} lines {m.start}-{m.end} {m.heading}\n\n{m.text}"
-                for m in grep_docs(response, query)
-            )
+            language = "json" if "json" in response.content_type else "md"
+            return header + "\n" + _format_matches(grep_docs(response, query), language)
         else:
             body = response.markdown
     except Exception as error:
