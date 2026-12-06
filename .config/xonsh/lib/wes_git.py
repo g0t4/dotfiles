@@ -16,6 +16,12 @@ from wes_fish_bridge import (
 )
 
 
+def _expand_gdlc(_context, match):
+    offset = int(match[1]) - 1
+    ref = f"HEAD~{offset}" if offset else "HEAD"
+    return f"wes-diff -y --ref {ref}"
+
+
 def register_wes_git():
     fish_funcs = (
         '_abbr_git_short_to_long',
@@ -243,10 +249,11 @@ def register_wes_git():
     abbr('git_delta_no_line_numbers', 'git -c delta.line-numbers=false')
     abbr('git_ignore_space_changes', 'git diff --ignore-space-change')
     abbr('git_ignore_all_space', 'git diff --ignore-all-space')
-    abbr('gdlc', 'git log --patch HEAD~1..HEAD')
+    abbr('gdlc', 'wes-diff -y --ref HEAD')
     abbr('gdiclc', 'git-icdiff HEAD~1..HEAD')
     abbr('gdlcu', 'git -c delta.side-by-side=false log --patch HEAD~2..HEAD')
-    abbr(re.compile('gdlc[u]?\\d+'), abbr_from_fish_function('gdlcX'))
+    abbr(re.compile(r'gdlc0*([1-9][0-9]*)'), _expand_gdlc)
+    abbr(re.compile(r'gdlcu\d+'), abbr_from_fish_function('gdlcX'))
     abbr(re.compile('gdiclc\\d+'), abbr_from_fish_function('gdlcX'))
     abbr('gd_stat', "git diff --stat 'HEAD@{push}..HEAD'")
     abbr('glgrep', 'git log --grep="%"', cursor_marker="%")
