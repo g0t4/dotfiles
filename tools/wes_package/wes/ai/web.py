@@ -187,7 +187,7 @@ def preview(url, query=None):
     try:
         if query:
             body = "\n\n".join(
-                f"{m.source} lines {m.start}-{m.end} {m.heading}\n{m.text}"
+                f"{m.source} lines {m.start}-{m.end} {m.heading}\n\n{m.text}"
                 for m in grep_docs(response, query)
             )
         else:
