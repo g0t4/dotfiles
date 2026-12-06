@@ -59,7 +59,11 @@ def replace_commandline(command: str) -> str:
 
 
 # None means bypass this alias and resolve the executable through Xonsh's PATH.
-AGENT_ALIAS_OVERRIDES = {"cat": None}
+def find_use_fd():
+    raise RuntimeError("use fd instead")
+
+
+AGENT_ALIAS_OVERRIDES = {"cat": None, "find": find_use_fd}
 
 
 @contextmanager
