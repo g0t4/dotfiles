@@ -13,7 +13,7 @@ def xonsh_complete(ctx):
 
     args = [arg.value for arg in ctx.args[1:ctx.arg_index]]
     prefix = ctx.prefix
-    replay_options = ("--replay", "--compare-case-viewers", "--replay-all")
+    replay_options = ("--replay", "--compare-case-viewers")
     stem = next((option + "=" for option in replay_options if prefix.startswith(option + "=")), "")
     if stem or (args and args[-1] in replay_options):
         root = None

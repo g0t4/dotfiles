@@ -109,7 +109,6 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
     mode.add_argument("--compare-case-viewers", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
-    mode.add_argument("--replay-all", dest="compare_case_viewers", help=argparse.SUPPRESS)
     mode.add_argument("--ref", metavar="REF", help="show a Git commit or A..B range in Wes")
     mode.add_argument("--compare-ref", metavar="REF", help="show a Git commit or A..B range in Wes, Delta, and icdiff")
     mode.add_argument("--color-only", action="store_true", help="recolor stdin for Git's interactive patch filter")

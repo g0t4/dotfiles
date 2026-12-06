@@ -42,7 +42,6 @@ def test_wes_diff_replay_completion_sees_new_captures_and_custom_catalog(tmp_pat
         save(local_cases(), "my-new-case")
         assert suggestions([], "--replay=my-") == ["--replay=my-new-case"]
         assert suggestions([], "--compare-case-viewers=my-") == ["--compare-case-viewers=my-new-case"]
-        assert suggestions([], "--replay-all=my-") == ["--replay-all=my-new-case"]
         custom = tmp_path / "my cases"
         save(custom, "my-other-case")
         assert suggestions(["--cases-dir", str(custom), "--replay"], "my-") == ["my-other-case"]
