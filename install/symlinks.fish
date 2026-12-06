@@ -93,10 +93,6 @@ ln -f -s $dotfiles_dir/.config/git/hooks $HOME/.config/git/. # DIR symlink
 if string match --quiet Linux (uname -s)
     ln -f -s $dotfiles_dir/git/linux.gitconfig $HOME/.gitconfig
 end
-mkdir -p $HOME/bin
-ln -s $dotfiles_dir/git/git-commit-with-function-context $HOME/bin/.
-ln -s $dotfiles_dir/git/git-prune-unpushed-reflog $HOME/bin/.
-ln -s $dotfiles_dir/git/git-tail $HOME/bin/.
 
 # *** lesskey
 ln -f -s $dotfiles_dir/.config/lesskey $HOME/.config/.

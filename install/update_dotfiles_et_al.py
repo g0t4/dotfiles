@@ -7,6 +7,7 @@ from pathlib import Path
 import pwd
 import shutil
 import subprocess
+import sys
 
 
 DOTFILES = Path(__file__).resolve().parents[1]
@@ -67,6 +68,14 @@ def main():
             continue
         if args.mode == "update" and run(f"{repo.name} pull", ["git", "pull", "--ff-only"], cwd=repo):
             pulled.add(repo)
+
+    symlinks = (sys.executable, str(DOTFILES / "install" / "symlinks.py"))
+    if args.mode == "check":
+        run("Dotfiles symlinks", (*symlinks, "--check"))
+    elif DOTFILES in pulled:
+        run("Dotfiles symlinks", symlinks)
+    else:
+        print("Skipped dotfiles symlinks: dotfiles pull failed.", flush=True)
 
     if args.mode == "update":
         install_editable = ("uv", "tool", "install", "--force", "--editable", ".")
