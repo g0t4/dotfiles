@@ -11,6 +11,7 @@ from rich.pretty import Pretty
 from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
+from wes.diff.apply_patch import render_apply_patch
 from wes.printing.message_panel import MessagePanel
 from wes.syntax import syntax
 
@@ -52,35 +53,43 @@ def assistant_panel(answer, width, *, reasoning=""):
 
 
 def tool_panel(call, width, result=None):
+    shell = call["name"] == "execute_in_current_xonsh"
+    patch_call = call["name"] == "apply_patch" and isinstance(call["args"].get("patch"), str)
+    prompt = Text("🐚 >" if shell else ">", style="cyan")
+    lane = min(width, 160)
+    margin = (width - lane) // 2
+    inset = min(4, max(0, lane - (1 if patch_call else prompt.cell_len + 2)))
+
     arguments = []
     for name, value in call["args"].items():
         if name == "code" and isinstance(value, str):
             arguments.append(syntax(value, "xonsh", word_wrap=True))
-        elif name == "patch" and call["name"] == "apply_patch" and isinstance(value, str):
-            # Show apply_patch diffs as highlighted code, like the ask-openai.nvim
-            # viewer, instead of a Python repr with literal "\n" escapes.
-            arguments.append(syntax(value, "apply-patch", word_wrap=True))
+        elif name == "patch" and patch_call:
+            preview = render_apply_patch(value, width=lane - inset)
+            if preview is None:
+                arguments.append(syntax(value, "apply-patch", word_wrap=True))
+            else:
+                arguments.append(Text.from_ansi(preview.decode().removesuffix("\n"), overflow="fold"))
         else:
             node = ToolTree(Text(f"{name}:", style="blue"))
             node.add(Pretty(value))
             arguments.append(node)
-    command = Table.grid(padding=(0, 1))
-    shell = call["name"] == "execute_in_current_xonsh"
-    prompt = Text("🐚 >" if shell else ">", style="cyan")
-    command.add_column(width=prompt.cell_len)
-    command.add_column(overflow="fold" if shell else "ellipsis")
-    command.add_row(prompt, Group(*arguments) if arguments else Text("{}"))
-    if shell:
-        if result is not None:
-            command.add_row("", Text.from_ansi(str(result.content)))
-        lane = min(width, 160)
-        margin = (width - lane) // 2
-        inset = min(4, max(0, lane - prompt.cell_len - 2))
-        bottom = 1 if result is not None else 0
-        return Padding(command, (0, width - lane - margin, bottom, margin + inset), expand=False)
-    body = command
+    if patch_call:
+        body = Group(Text("apply_patch", style="cyan"), *arguments)
+    else:
+        command = Table.grid(padding=(0, 1))
+        command.add_column(width=prompt.cell_len)
+        command.add_column(overflow="fold" if shell else "ellipsis")
+        command.add_row(prompt, Group(*arguments) if arguments else Text("{}"))
+        body = command
     if result is not None:
-        body = Group(command, Text(), Text.from_ansi(str(result.content)))
+        if shell:
+            command.add_row("", Text.from_ansi(str(result.content)))
+        else:
+            body = Group(body, Text(), Text.from_ansi(str(result.content)))
+    if shell or patch_call:
+        bottom = 1 if result is not None else 0
+        return Padding(body, (0, width - lane - margin, bottom, margin + inset), expand=False)
     return MessagePanel(body, call["name"], "yellow", width, indent=4)
 
 

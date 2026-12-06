@@ -207,6 +207,9 @@ Edit `apply_patch.md` beside `clanker_mode.py` to change the patch tool's
 description. It is a local copy of ask-openai.nvim's instructions, loaded at the
 start of each turn. Edits take effect on the next prompt without restarting
 Xonsh, and changed definitions are recorded in the trace's `tools` events.
+Completed `apply_patch` calls show a borderless Wes diff preview with word
+emphasis. Update hunks have no line numbers because the patch omits offsets.
+Narrow panes or unrecognized patches show the literal patch with syntax colors.
 
 The experimental Clanker Code avatar font is documented in [FONT.md](FONT.md).
 The prompt uses ordinary emoji so iTerm can keep GPU rendering enabled.

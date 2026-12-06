@@ -36,6 +36,12 @@ class Hunk:
     new: list[Line]
 
 
+@dataclass(frozen=True)
+class FileHeading:
+    text: str
+    role: str = "diff_header"
+
+
 def patch_sections(patch: str):
     """Yield metadata and hunks. Counts keep file markers out of hunk bodies."""
     hunk = None
@@ -255,9 +261,20 @@ def render_side_by_side(
 ) -> bytes:
     if not patch:
         return patch
+    rendered = _render_sections(
+        patch_sections(patch.decode("utf-8", errors="replace")),
+        width=width, colored=colored, word_diff=word_diff, line_numbers=True, labels=labels,
+    )
+    if rendered is not None:
+        return rendered
+    from . import render_patch
+
+    return render_patch(patch) if colored else patch
+
+
+def _render_sections(sections, *, width, colored, word_diff, line_numbers, labels=None):
     if width < MIN_WIDTH:
-        from . import render_patch
-        return render_patch(patch) if colored else patch
+        return None
 
     colors = _diff_colors()
     stream = StringIO()
@@ -311,7 +328,8 @@ def render_side_by_side(
                 render = Text()
                 if not index and line is not None:
                     sign = "" if colored else f"{marker} "
-                    render.append(f"{sign}{line.number:>{number_width}} ", style=row_colors[marker])
+                    number = f"{line.number:>{number_width}}" if line_numbers else ""
+                    render.append(f"{sign}{number} ", style=row_colors[marker])
                 else:
                     render.append(" " * gutter_width)
                 if fragment is not None:
@@ -322,7 +340,7 @@ def render_side_by_side(
             output.append("\n")
 
     metadata = []
-    for section in patch_sections(patch.decode("utf-8", errors="replace")):
+    for section in sections:
         if isinstance(section, str):
             if section.startswith("diff --git "):
                 append_file_metadata(metadata)
@@ -331,16 +349,25 @@ def render_side_by_side(
             continue
         append_file_metadata(metadata)
         metadata.clear()
+        if isinstance(section, FileHeading):
+            if output:
+                output.append("\n")
+            append_metadata(section.text, section.role)
+            has_hunk = False
+            continue
         if has_hunk:
             output.append("\n")
         has_hunk = True
-        _, _, context = section.header.partition(" @@")
-        append_metadata(f"  @@{context}", "diff_hunk")
-        largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
-        number_width = len(str(largest))
+        if section.header:
+            match = _HUNK.match(section.header)
+            context = section.header[match.end() if match else 2:]
+            append_metadata(f"  @@{context}", "diff_hunk")
+        number_width = 0
+        if line_numbers:
+            largest = max(section.old[-1].number if section.old else 0, section.new[-1].number if section.new else 0)
+            number_width = len(str(largest))
         if pane_width <= number_width + number_spacing:
-            from . import render_patch
-            return render_patch(patch) if colored else patch
+            return None
         for old, new in aligned_lines(section):
             same = old is not None and new is not None and old.text == new.text
             markers = (" ", " ") if same else ("-", "+")

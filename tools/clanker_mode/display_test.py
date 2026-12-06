@@ -45,7 +45,7 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
     assert "# Heading" in render(assistant_panel("# Heading", 100))
 
 
-def test_apply_patch_args_render_as_literal_diff_not_repr():
+def test_apply_patch_call_embeds_a_borderless_wes_diff():
     call = {
         "name": "apply_patch",
         "args": {
@@ -53,16 +53,28 @@ def test_apply_patch_args_render_as_literal_diff_not_repr():
                 "*** Begin Patch\n"
                 "*** Add File: /tmp/test_clanker.txt\n"
                 "+Hello, Clanker Mode test file!\n"
+                "*** Update File: app.py\n"
+                "@@\n"
+                "-result = count >= 2\n"
+                "+result = count > 2\n"
                 "*** End Patch\n"
             )
         },
     }
-    rendered = render(tool_panel(call, 100))
-    # The patch must appear as literal lines, not a Python repr with "\n" escapes.
-    assert "\\n" not in rendered
-    assert "*** Begin Patch" in rendered
-    assert "+Hello, Clanker Mode test file!" in rendered
-    assert "*** End Patch" in rendered
+    result = ToolMessage(content="Updated app.py", name="apply_patch", tool_call_id="1")
+    rendered = render(tool_panel(call, 100, result))
+    assert rendered.splitlines()[0].rstrip() == "    apply_patch"
+    assert "╭" not in rendered and "\\n" not in rendered
+    assert "Added /tmp/test_clanker.txt" in rendered
+    assert "Hello, Clanker Mode test file!" in rendered
+    assert "Updated app.py" in rendered
+    old_and_new = next(line for line in rendered.splitlines() if "result = count >= 2" in line)
+    assert "result = count > 2" in old_and_new
+    assert all(len(line) <= 100 for line in rendered.splitlines())
+
+    narrow = render(tool_panel(call, 32), width=32)
+    assert "*** Begin Patch" in narrow and "*** End Patch" in narrow
+    assert "\\n" not in narrow
 
 
 def test_progress_precedes_execution_and_does_not_enter_tool_results(
