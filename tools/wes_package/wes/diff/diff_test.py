@@ -10,6 +10,20 @@ from wes.diff.__main__ import main
 from wes.diff.catalog import BUILTIN_CASES
 
 
+def test_examples_are_available_with_and_without_the_option_reference(capsys):
+    assert main(["--examples"]) == 0
+    examples = capsys.readouterr().out
+    assert examples.startswith("Wes diff examples")
+    assert "usage:" not in examples and "Save and replay cases" in examples
+    assert "Git integration examples" in examples
+    assert "git log --patch A..B" in examples and "git diff A B" in examples
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--help"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.endswith(examples)
+
+
 @pytest.mark.parametrize("case_file", sorted(BUILTIN_CASES.glob("*/case.yaml")), ids=lambda path: path.parent.name)
 def test_builtin_cases(case_file, capsysbinary):
     from wes.syntax import load_palette

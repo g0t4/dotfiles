@@ -124,6 +124,22 @@ def test_diff_rc_uses_xonsh_ptk_event_signature_and_live_command_cache():
     assert "AttributeError" not in completed.stderr
 
 
+def test_wes_diff_help_shortcuts():
+    rc = REPO_ROOT / ".config/xonsh/rc.d/diff-specific.py"
+    command = (
+        f"source {rc}; "
+        "from wes_abbreviations import XONSH_ABBREVIATIONS; "
+        "shortcuts = {entry.trigger: entry.replacement for entry in XONSH_ABBREVIATIONS.abbreviations "
+        "if entry.trigger in ('wdh', 'wde')}; "
+        "assert shortcuts == {'wdh': 'wes-diff --help', 'wde': 'wes-diff --examples'}"
+    )
+    completed = subprocess.run(
+        ["xonsh", "--no-rc", "-c", command], capture_output=True, text=True
+    )
+
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_diff_command_capture_keeps_output_from_nonzero_command(tmp_path):
     rc = REPO_ROOT / ".config/xonsh/rc.d/diff-specific.py"
     abbreviations = REPO_ROOT / ".config/xonsh/rc.d/abbreviations.xsh"

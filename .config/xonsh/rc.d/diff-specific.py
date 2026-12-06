@@ -51,6 +51,8 @@ abbr("pba", "pbpaste > a")
 abbr("pbb", "pbpaste > b")
 abbr("icab", "icdiff a b")
 abbr("wd", "wes-diff -y")
+abbr("wdh", "wes-diff --help")
+abbr("wde", "wes-diff --examples")
 
 
 def _xonsh_history_inputs():

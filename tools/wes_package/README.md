@@ -474,6 +474,9 @@ colors. This lexer only highlights text; it never applies a patch.
 
 ## wes.diff
 
+Run `wes-diff --examples` (`wde` in Xonsh) for copyable workflows and a guide to
+Git ranges. `wes-diff --help` (`wdh`) includes the same examples after the options.
+
 `wes-diff` displays unified patches with the Wes diff colors. With no arguments
 it shows the current working-tree diff on a terminal and reads the patch when
 stdin is piped. Two paths are compared by Git. Choose an algorithm with
