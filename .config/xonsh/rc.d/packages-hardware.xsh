@@ -3,6 +3,10 @@
 import platform
 import shutil
 import subprocess
+import textwrap
+
+from rich.console import Console
+from rich.text import Text
 
 from wes_packages_hardware import (
     register_wes_packages_hardware,
@@ -66,11 +70,33 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         pattern = " ".join(args)
         rows = [(p, m, c) for (p, m, c) in rows if pattern in c]
 
-    print(f"{'PID':>6}  {'MEM':>9}  GPU PROC / ARGS")
-    for pid, mem, proc in rows:
-        print(f"{pid:>6}  {mem:>9}  {proc}")
-    return 0
+    columns = shutil.get_terminal_size().columns or 80
+    console = Console(file=stdout, width=columns)
 
+    # Header aligned to rows: PID @ 0, MEM @ 8, args @ 19.
+    header = Text()
+    header.append("PID", style="bold cyan")
+    header.append(" " * 5)  # to col 8
+    header.append("MEM", style="bold magenta")
+    header.append(" " * 8)  # to col 19
+    header.append("GPU PROC / ARGS")
+    console.print(header)
+
+    body_width = columns - (6 + 2 + 9) - 2  # pid + gap + mem + gap
+    for pid, mem, proc in rows:
+        lines = textwrap.wrap(proc, width=body_width) or [""]
+        row = Text()
+        row.append(f"{pid:>6}", style="bold cyan")
+        row.append("  ")
+        row.append(f"{mem:>9}", style="bold magenta")
+        row.append("  ")
+        row.append(lines[0])
+        for line in lines[1:]:
+            row.append(chr(10))
+            row.append("    ↳ ", style="dim")
+            row.append(line, style="dim")
+        console.print(row)
+    return 0
 
 aliases["nsfull"] = nvidia_smi_full
 
