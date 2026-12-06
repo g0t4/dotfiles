@@ -6,7 +6,7 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
-from uuid import uuid4
+from itertools import count
 from pathlib import Path
 
 import httpx
@@ -17,6 +17,7 @@ DOWNLOAD_LIMIT = 64 * 1024**2
 INDEX_LIMIT = 2 * 1024**2
 OUTPUT_LIMIT = 16000
 responses = {}
+_response_numbers = count(1)
 last = None
 _store = tempfile.TemporaryDirectory(prefix="clanker-web-")
 client = QwenRetrieval()
@@ -59,7 +60,7 @@ class Response:
 
 def fetch(url):
     global last
-    identifier = f"web-{uuid4().hex}"
+    identifier = f"web-{next(_response_numbers)}"
     path = Path(_store.name) / identifier
     try:
         with httpx.stream("GET", url, follow_redirects=True, timeout=30) as reply:
