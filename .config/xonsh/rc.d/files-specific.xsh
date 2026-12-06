@@ -67,7 +67,6 @@ def _files_run(*args, **kwargs):
 
 
 for _files_fish_function in (
-    "_update_dotfile_et_al",
     "_update_os_lazy",
     "_update_completion",
     "touchp",

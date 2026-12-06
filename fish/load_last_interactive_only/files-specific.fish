@@ -69,32 +69,6 @@ abbr lns "ln -s"
 
 ## *** fish related
 
-function _update_dotfile_et_al
-
-    set repos \
-        ask-openai.nvim \
-        datasets \
-        devtools.nvim \
-        dotfiles \
-        iron.nvim \
-        langchain-llama-server \
-        mcp-servers \
-        mcp-server-commands \
-        tree-sitter-harmony \
-        tree-sitter-qwen-chatml \
-        streamdeck-wes \
-        auto-edit-suggests
-
-    for repo in $repos
-        set repo_path ~/repos/github/g0t4/$repo
-        if test -d $repo_path
-            echo
-            log_ --blue $repo
-            git -C $repo_path pull
-        end
-    end
-end
-
 function _update_os_lazy
 
     if command -q apt
