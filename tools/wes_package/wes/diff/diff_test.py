@@ -1,6 +1,8 @@
 from pathlib import Path
 import re
 from subprocess import CompletedProcess, run
+import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -22,6 +24,33 @@ def test_examples_are_available_with_and_without_the_option_reference(capsys):
         main(["--help"])
     assert exit_info.value.code == 0
     assert capsys.readouterr().out.endswith(examples)
+
+
+def test_examples_highlight_xonsh_commands_and_comments_only(capsys, monkeypatch):
+    from wes.syntax import highlighting
+
+    def highlight_source(source, language):
+        assert language == "xonsh"
+        assert "git log --patch A..B" in source
+        assert "# one older commit" in source
+        assert "A patch per commit" not in source
+        return SimpleNamespace(ansi=lambda: "".join(
+            f"\x1b[32m{line}\x1b[0m\n" for line in source.removesuffix("\n").split("\n")
+        ))
+
+    monkeypatch.setattr(highlighting, "highlight_source", highlight_source)
+    assert main(["--examples", "--color", "never"]) == 0
+    plain = capsys.readouterr().out
+    assert main(["--examples", "--color", "always"]) == 0
+    colored = capsys.readouterr().out
+    assert "\x1b[32mgit log --patch A..B\x1b[0m" in colored
+    assert re.sub(r"\x1b\[[\d;]*m", "", colored) == plain
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert capsys.readouterr().out.endswith(colored)
 
 
 @pytest.mark.parametrize("case_file", sorted(BUILTIN_CASES.glob("*/case.yaml")), ids=lambda path: path.parent.name)

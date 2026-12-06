@@ -15,24 +15,31 @@ EXAMPLES = dedent("""
     Wes diff examples
 
       Compare two paths
+    ```xonsh
         wes-diff -y before.py after.py
         wes-diff -y --algorithm histogram old-dir new-dir
         diff_two_commands 'printf before' 'printf after'  # Xonsh
+    ```
 
       View an existing patch
+    ```xonsh
         wes-diff -y changes.patch
         wes-diff --color always -y changes.patch | less -R
+    ```
 
       Save and replay cases
+    ```xonsh
         wes-diff --capture table-change --tool delta \\
           --command 'git diff | delta' \\
           --problem 'New column is hard to see' changes.patch
         wes-diff -y --replay table-change
         wes-diff --replay-all markdown-table-column
+    ```
 
     Git integration examples
 
       Review a repository
+    ```xonsh
         wes-diff -y                                   # unstaged, from a terminal
         wes-diff -y --staged                           # staged
         wes-diff -y --ref HEAD~2                       # one older commit
@@ -41,21 +48,24 @@ EXAMPLES = dedent("""
         wes-diff -y --ref HEAD~3..HEAD --view net      # net only
         wes-diff --compare-ref HEAD~3..HEAD            # Wes, Delta, and icdiff
         git diff --no-color -W HEAD~3 HEAD -- src/ | wes-diff -y
+    ```
 
       Choose what Git compares (capital letters are refs)
-        git diff A B                Net file changes between two snapshots
-        git diff --stat A B         One net summary
-        git diff A...B              Net changes from the merge base to B
-        git log --patch A..B        A patch per commit in B's history beyond A
-        git log --stat A..B         A summary per commit in that same set
-        git show B                  Inspect B, with its patch if B is a commit
-        git show B:path/to/file     Read the file as it was at B
-        git range-diff A..B C..D    Compare two versions of a patch series
+        `git diff A B`                Net file changes between two snapshots
+        `git diff --stat A B`         One net summary
+        `git diff A...B`              Net changes from the merge base to B
+        `git log --patch A..B`        A patch per commit in B's history beyond A
+        `git log --stat A..B`         A summary per commit in that same set
+        `git show B`                  Inspect B, with its patch if B is a commit
+        `git show B:path/to/file`     Read the file as it was at B
+        `git range-diff A..B C..D`    Compare two versions of a patch series
 
       Bring Wes into Git's patch prompt
+    ```xonsh
         git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers' \\
           add -p
-        Xonsh uses this filter in gap, grp, and grstp.
+    ```
+        Xonsh uses this filter in `gap`, `grp`, and `grstp`.
         Git Tail opens diffs in Wes. Press i to compare with Delta and icdiff.
     """).strip()
 
@@ -64,11 +74,25 @@ def _read_patch(path: str | None) -> bytes:
     return sys.stdin.buffer.read() if path in (None, "-") else Path(path).read_bytes()
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="wes-diff", description=__doc__, epilog=EXAMPLES,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+def _use_color(mode: str) -> bool:
+    return mode == "always" or (
+        mode == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
     )
+
+
+def _format_examples(color: str) -> str:
+    from wes.syntax.cli_help import render_shell_examples
+
+    return render_shell_examples(EXAMPLES, colored=_use_color(color))
+
+
+class _HelpParser(argparse.ArgumentParser):
+    def format_help(self) -> str:
+        return f"{super().format_help()}\n{_format_examples('auto')}\n"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = _HelpParser(prog="wes-diff", description=__doc__)
     parser.add_argument("--examples", action="store_true", help="show the usage examples and Git range guide")
     parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="a patch, two paths to compare, or path filters for --staged")
@@ -105,7 +129,7 @@ def main(argv=None):
     args = parser.parse_intermixed_args(argv)
 
     if args.examples:
-        print(EXAMPLES)
+        print(_format_examples(args.color))
         return 0
     if args.color_only and (args.paths or args.side_by_side or args.algorithm):
         parser.error("--color-only takes a unified patch on stdin")
@@ -144,9 +168,7 @@ def main(argv=None):
     if args.algorithm and not (args.staged or compare or working_tree or ref is not None):
         parser.error("--algorithm requires a new comparison")
 
-    colored = args.color == "always" or (
-        args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
-    )
+    colored = _use_color(args.color)
     width = args.width or shutil.get_terminal_size().columns
     try:
         if args.capture:
