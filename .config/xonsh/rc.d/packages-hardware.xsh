@@ -101,3 +101,5 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
 aliases["nsfull"] = nvidia_smi_full
 
 abbr("nsfa", "nsfull %", cursor_marker="%")  # nsfull with grep filter
+
+abbr("ns", "nsfull")  # override fish nvidia-smi to nsfull (full cmdline + args)
