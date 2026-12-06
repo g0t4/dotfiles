@@ -14,7 +14,8 @@ DOTFILES = Path(__file__).resolve().parents[1]
 LLAMA_SERVER = DOTFILES.parent / "langchain-llama-server"
 ASK_OPENAI = DOTFILES.parent / "ask-openai.nvim"
 DEVTOOLS = DOTFILES.parent / "devtools.nvim"
-WES_PACKAGE = DOTFILES / "tools" / "wes_package"
+DOTFILES_TOOLS = DOTFILES / "tools"
+WES_PACKAGE = DOTFILES_TOOLS / "wes_package"
 MCP_ADAPTERS = DOTFILES.parents[1] / "langchain-ai" / "langchain-mcp-adapters"
 REPOS = (DOTFILES, LLAMA_SERVER, ASK_OPENAI, DEVTOOLS)
 
@@ -78,13 +79,23 @@ def main():
         print("Skipped dotfiles symlinks: dotfiles pull failed.", flush=True)
 
     if args.mode == "update":
+        sync_locked = ("uv", "sync", "--locked")
+        # Preserve opt-in packages such as Slop Reel's macOS build dependencies.
+        sync_tools = (*sync_locked, "--inexact")
         install_editable = ("uv", "tool", "install", "--force", "--editable", ".")
         shared_sources = {DOTFILES, LLAMA_SERVER}
+        ask_sources = shared_sources | {ASK_OPENAI}
         steps = (
-            ("langchain-llama-server sync", LLAMA_SERVER, ("uv", "sync", "--locked"), {LLAMA_SERVER}),
+            ("langchain-llama-server sync", LLAMA_SERVER, sync_locked, {LLAMA_SERVER}),
+            ("clanker_mode sync", DOTFILES_TOOLS / "clanker_mode", sync_tools, shared_sources),
+            ("pip-rot sync", DOTFILES_TOOLS / "pip-rot", sync_tools, {DOTFILES}),
+            ("slop_reel sync", DOTFILES_TOOLS / "slop_reel", sync_tools, shared_sources),
+            ("wes_package sync", WES_PACKAGE, sync_tools, {DOTFILES}),
+            # clankerd, voiced, and the other Python tools share the repo's .venv.
+            ("ask-openai.nvim sync", ASK_OPENAI, sync_tools, ask_sources),
             ("dotfiles tool", DOTFILES, install_editable, shared_sources),
             ("wes_package tool", WES_PACKAGE, install_editable, shared_sources),
-            ("ask-openai.nvim tool", ASK_OPENAI, install_editable, shared_sources | {ASK_OPENAI}),
+            ("ask-openai.nvim tool", ASK_OPENAI, install_editable, ask_sources),
             (
                 "Xonsh tool", DOTFILES,
                 ("uv", "tool", "install", "--force", "xonsh[full]",
@@ -100,6 +111,11 @@ def main():
                 missing.append("langchain-mcp-adapters")
             if missing:
                 print(f"Skipped {label}: {', '.join(missing)} unavailable or pull failed.", flush=True)
+                failures.append(label)
+                continue
+            # Without this check, uv can discover a parent project instead.
+            if command[:2] == ("uv", "sync") and not (directory / "pyproject.toml").is_file():
+                print(f"Skipped {label}: missing {directory / 'pyproject.toml'}.", flush=True)
                 failures.append(label)
                 continue
             if label == "Xonsh tool" and not run(
