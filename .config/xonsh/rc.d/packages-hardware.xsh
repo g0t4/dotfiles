@@ -49,6 +49,13 @@ def _nvidia_cmdline(pid):
     return cmd
 
 
+def _fmt_mib(n):
+    """Format a MiB count as a human-readable amount (MiB or GiB)."""
+    if n >= 1024:
+        return f"{n / 1024:.1f} GiB"
+    return f"{n} MiB"
+
+
 def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     """nvidia-smi's process listing grouped by GPU, with full cmdline + args."""
     def _mib(s):
@@ -88,7 +95,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
             continue
         pid, name, mem, uuid = parts[0], parts[1], parts[2], parts[3]
         proc = _nvidia_cmdline(int(pid)) or name
-        rows.append((mem, pid, proc, uuid))
+        rows.append((_mib(mem), pid, proc, uuid))
 
     if args:
         pattern = " ".join(args)
@@ -131,11 +138,15 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         gpu = root.add(head)
 
         # VRAM usage line.
+        free = total - used
         vram = Text()
         vram.append("VRAM ", style=colors["comment"])
-        vram.append(f"{used}", style=f"bold {colors['function']}")
-        vram.append(f" / {total} MiB ", style=text_style)
+        vram.append(f"{_fmt_mib(used)}", style=f"bold {colors['function']}")
+        vram.append(f" / {_fmt_mib(total)} ", style=text_style)
         vram.append(f"({pct:.0f}%)", style=colors["comment"])
+        if free:
+            vram.append(" · ", style=sep_style)
+            vram.append(f"{_fmt_mib(free)} free", style=text_style)
         gpu.add(vram)
 
         if not dev["procs"]:
@@ -146,10 +157,10 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
             table = Table(box=None, show_edge=False, show_header=True,
                           header_style="bold", pad_edge=False, padding=(0, 2))
             table.add_column("PID", justify="right", style=pid_style, no_wrap=True)
-            table.add_column("MEM", justify="right", style=mem_style, no_wrap=True)
+            table.add_column("VRAM", justify="right", style=mem_style, no_wrap=True)
             table.add_column("GPU PROC / ARGS", style=text_style, overflow="fold")
             for pid, mem, proc in dev["procs"]:
-                table.add_row(pid, mem, proc)
+                table.add_row(pid, _fmt_mib(mem), proc)
             gpu.add(table)
 
         root.blank_line()
