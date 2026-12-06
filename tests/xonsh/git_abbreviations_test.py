@@ -76,6 +76,15 @@ def test_gdlc_reviews_one_commit_by_position():
         assert result.text == f"wes-diff -y --ref {ref}"
 
 
+def test_glp_renders_git_log_patches_in_wes():
+    git_abbreviations = registry()
+    for trigger, selection in (("glp", "'HEAD@{push}~1..HEAD'"), ("glp3", "-3")):
+        result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
+        git_command = f"git --no-pager log --patch --no-color {selection} "
+        assert result.text == f"{git_command}| wes-diff -y"
+        assert result.cursor == len(git_command)
+
+
 def test_git_author_is_command_scoped():
     git_abbreviations = registry()
 

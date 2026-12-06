@@ -22,6 +22,10 @@ def _expand_gdlc(_context, match):
     return f"wes-diff -y --ref {ref}"
 
 
+def _expand_glp(_context, match):
+    return f"git --no-pager log --patch --no-color -{match[1]} %| wes-diff -y"
+
+
 def register_wes_git():
     fish_funcs = (
         '_abbr_git_short_to_long',
@@ -235,9 +239,10 @@ def register_wes_git():
     abbr('gt', 'git tail --follow')
     abbr('gout', 'git_unpushed_commits')
     abbr('gin', 'git_unpulled_commits')
-    abbr('glp', "git log --patch 'HEAD@{push}~1..HEAD'")
+    abbr('glp', "git --no-pager log --patch --no-color 'HEAD@{push}~1..HEAD' %| wes-diff -y", cursor_marker="%")
     abbr('glpf', "git log --pretty=full --patch 'HEAD@{push}~1..HEAD'")
-    abbr(re.compile('glpf?\\d+'), abbr_from_fish_function('glp_x'))
+    abbr(re.compile(r'glp([0-9]+)'), _expand_glp, cursor_marker="%")
+    abbr(re.compile(r'glpf\d+'), abbr_from_fish_function('glp_x'))
     abbr('gls', "git log --stat 'HEAD@{push}..HEAD'")
     abbr('glsf', "git log --pretty=full --stat 'HEAD@{push}..HEAD'")
     abbr(re.compile('gls[f]{0,1}\\d+'), abbr_from_fish_function('glsX'))
