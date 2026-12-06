@@ -10,6 +10,7 @@ from rich.table import Table
 from rich.text import Text
 from wes.syntax import load_palette
 from wes.printing.tree_wrapper import TreeWrapper
+from wes_gpu_processes import highlight_cmdline, parse_process
 
 from wes_packages_hardware import (
     register_wes_packages_hardware,
@@ -56,6 +57,20 @@ def _fmt_mib(n):
     return f"{n} MiB"
 
 
+def _proc_text(proc, colors):
+    """Return a rich Text for a cmdline with extracted fields highlighted."""
+    _, spans = parse_process(proc)
+    if not spans:
+        return proc
+    field_style = {
+        "backend": f"bold {colors['keyword']}",
+        "model": f"bold {colors['string']}",
+        "host": f"bold {colors['number']}",
+        "port": f"bold {colors['number']}",
+    }
+    return highlight_cmdline(Text(proc), spans, field_style)
+
+
 def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     """nvidia-smi's process listing grouped by GPU, with full cmdline + args."""
     def _mib(s):
@@ -63,6 +78,9 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
             return int(s.split()[0])
         except Exception:
             return 0
+
+    short = "--short" in args
+    args = [a for a in args if a != "--short"]
 
     # 1. Per-device info (index, uuid, name, VRAM used/total).
     gpu_out = subprocess.run(
@@ -123,6 +141,32 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     mem_style = f"bold {colors['function']}"
     text_style = colors["text"]
 
+    if short:
+        summary = Table(box=None, show_edge=False, show_header=True,
+                        header_style="bold", pad_edge=False, padding=(0, 2))
+        summary.add_column("PID", justify="right", style=pid_style, no_wrap=True)
+        summary.add_column("MODEL", style=f"bold {colors['string']}", overflow="fold")
+        summary.add_column("BACKEND", style=f"bold {colors['keyword']}", no_wrap=True)
+        summary.add_column("HOST", style=text_style, no_wrap=True)
+        summary.add_column("PORT", style=text_style, no_wrap=True)
+        for uuid in shown:
+            for pid, _, proc in devices[uuid]["procs"]:
+                info, _ = parse_process(proc)
+                na = colors["comment"]
+                model = info["model"] or "n/a"
+                backend = info["backend"] or "n/a"
+                host = info["host"] or "n/a"
+                port = info["port"] or "n/a"
+                summary.add_row(
+                    pid,
+                    Text(model, style=f"bold {colors['string']}" if info["model"] else na),
+                    Text(backend, style=f"bold {colors['keyword']}" if info["backend"] else na),
+                    Text(host, style=text_style if info["host"] else na),
+                    Text(port, style=text_style if info["port"] else na),
+                )
+        console.print(summary)
+        return 0
+
     root = TreeWrapper.hidden_root()
 
     for uuid in shown:
@@ -160,7 +204,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
             table.add_column("VRAM", justify="right", style=mem_style, no_wrap=True)
             table.add_column("GPU PROC / ARGS", style=text_style, overflow="fold")
             for pid, mem, proc in dev["procs"]:
-                table.add_row(pid, _fmt_mib(mem), proc)
+                table.add_row(pid, _fmt_mib(mem), _proc_text(proc, colors))
             gpu.add(table)
 
         root.blank_line()
