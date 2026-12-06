@@ -8,15 +8,22 @@ uv tool install "xonsh[full]" \
     --python 3.12 \
         || exit 1
 
-# stop using homebrew to install xonsh
-
-# macos (requires old value to change to new value, hence `dscl -read UserShell`)
+# macOS (requires old value to change to new value, hence `dscl -read UserShell`)
 sudo dscl . -change /Users/$USER UserShell "$(dscl . -read /Users/$USER UserShell | awk '{print $2}')" "$HOME/.local/bin/xonsh"
 
-# linux (todo)
-
-# bypass `chsh` so you can use user installed xonsh and not need to modify /etc/shells to add it for every user
-# sudo usermod -s "$HOME/.local/bin/xonsh" "$USER"
+# Arch Linux (paxy and build21). Run the uv install above, then run these
+# commands in Bash on the host as the account whose login shell you're changing.
+# PAM checks /etc/shells, so register the exact uv launcher path before chsh.
+# xonsh_shell="$HOME/.local/bin/xonsh"
+# "$xonsh_shell" -lc 'import sys; print(sys.executable)' &&
+#     { grep -Fxq -- "$xonsh_shell" /etc/shells ||
+#         printf '%s\n' "$xonsh_shell" | sudo tee -a /etc/shells; } &&
+#     chsh -s "$xonsh_shell"
 #
-# FYI I am fine with xonsh via pacman for now... though it might be nice to use it via `uv` on linux machines too
-# TODO migrate to uv tool install on linux machines?
+# Keep the current SSH session open and verify from a fresh connection.
+# getent passwd wes  # The last field is the configured login shell.
+# ssh -o ControlPath=none paxy 'import sys; print(sys.executable); print($SHELL)'
+# ssh -o ControlPath=none build21 'import sys; print(sys.executable); print($SHELL)'
+# A reused SSH connection can report the old $SHELL. In the dotfiles repo,
+# the active .venv can also shadow bare xonsh, so check sys.executable in the
+# remote shell itself. It should point into ~/.local/share/uv/tools/xonsh/.
