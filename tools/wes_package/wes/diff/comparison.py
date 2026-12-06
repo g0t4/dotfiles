@@ -1,4 +1,4 @@
-"""Replay one saved patch through multiple side-by-side viewers."""
+"""Show a patch through multiple side-by-side viewers."""
 
 import os
 from pathlib import Path
@@ -54,7 +54,7 @@ def _icdiff(executable, patch, width):
 def render_comparison(patch: bytes, *, width: int, colored: bool, word_diff: bool) -> bytes:
     wes = render_side_by_side(patch, width=width, colored=colored, word_diff=word_diff)
     sections = [b"=== Wes ===\n" + wes.rstrip(b"\n")]
-    for name, command, render in (("Delta", "delta", _delta), ("icdiff (saved hunks)", "icdiff", _icdiff)):
+    for name, command, render in (("Delta", "delta", _delta), ("icdiff (patch hunks)", "icdiff", _icdiff)):
         executable = shutil.which(command)
         if executable is None:
             output = f"{command} is not installed.".encode()

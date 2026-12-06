@@ -535,6 +535,26 @@ rule between viewers. Delta gets the saved patch. icdiff compares the two
 excerpts from each saved hunk because a patch can omit parts of the file.
 Missing viewers are noted in the output.
 
+### Compare Git revisions
+
+```sh
+wes-diff --compare-ref HEAD
+wes-diff --compare-ref HEAD~3..HEAD
+wes-diff -y --ref main..feature --view commits
+wes-diff -y --ref main..feature --view net
+```
+
+Use a SHA, branch, tag, or other Git commit ref. `--compare-ref` uses the same
+three viewers as `--replay-all`. `--ref` uses Wes alone, with `-y` for
+side by side. Both accept `--algorithm`.
+
+For `A..B`, the commits view shows commits reachable from B but not A, oldest
+first in topological order. Each merge commit is compared with its first
+parent. The net view compares the snapshots at A and B directly. A range shows
+both views by default, with the net diff last.
+
+### Where cases are stored
+
 Each case lives under `${XDG_STATE_HOME:-$HOME/.local/state}/wes/diff/cases`.
 It has the original `input.patch` and a `case.yaml` with the tool, command,
 problem, and optional expected presentation. The command is saved as text.

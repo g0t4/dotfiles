@@ -84,7 +84,7 @@ def test_replay_all_compares_the_patch_and_saved_hunks(tmp_path, capsysbinary, m
     wes, delta, icdiff = output.split(("─" * 80).encode())
     assert wes.startswith(b"=== Wes ===\n") and b"@@ first" in wes
     assert delta.strip() == b"=== Delta ===\nDelta output"
-    assert icdiff.strip().startswith(b"=== icdiff (saved hunks) ===\n") and icdiff.count(b"icdiff output") == 2
+    assert icdiff.strip().startswith(b"=== icdiff (patch hunks) ===\n") and icdiff.count(b"icdiff output") == 2
     assert excerpts == [(b"old\n", b"new\n"), (b"x\n", b"y")]
 
 

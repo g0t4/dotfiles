@@ -6,11 +6,12 @@ import subprocess
 
 
 ALGORITHMS = ("myers", "minimal", "patience", "histogram")
+PATCH_OPTIONS = ("--no-color", "--no-ext-diff", "--no-textconv")
 
 
 def git_patch(paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None) -> bytes:
     """Ask Git for the working-tree diff or a comparison of two paths."""
-    command = ["git", "--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv"]
+    command = ["git", "--no-pager", "diff", *PATCH_OPTIONS]
     if algorithm is not None:
         command.append(f"--diff-algorithm={algorithm}")
     if paths:

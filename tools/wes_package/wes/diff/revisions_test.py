@@ -1,0 +1,86 @@
+import subprocess
+
+import pytest
+
+from wes.diff.__main__ import main
+
+
+@pytest.fixture
+def history(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args]).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    git("config", "commit.gpgsign", "false")
+    for label, content in (("initial", "base"), ("intermediate", "temporary"), ("final", "result")):
+        (tmp_path / "sample.txt").write_text(content + "\n")
+        git("add", "sample.txt")
+        git("commit", "-qm", label)
+    git("tag", "start", "HEAD~2")
+    git("tag", "-a", "--no-sign", "-m", "review", "review")
+    (tmp_path / "sample.txt").write_text("uncommitted\n")
+    return git
+
+
+def test_range_shows_granular_changes_then_net_diff(history, capsysbinary):
+    assert main(["--ref", "start..review", "--color", "never"]) == 0
+    output = capsysbinary.readouterr().out
+    commits, net = output.split(b"=== Net diff start..review ===\n")
+    assert commits.index(b" intermediate ===") < commits.index(b" final ===")
+    assert b"-base\n+temporary\n" in commits
+    assert b"-temporary\n+result\n" in commits
+    assert b"-base\n+result\n" in net
+    assert b"temporary" not in net and b"uncommitted" not in output
+
+    assert main(["--ref", "start..review", "--view", "net", "--color", "never"]) == 0
+    assert capsysbinary.readouterr().out == b"=== Net diff start..review ===\n" + net
+    assert main(["--ref", "start..review", "--view", "commits", "--color", "never"]) == 0
+    assert capsysbinary.readouterr().out.rstrip() == commits.rstrip()
+
+
+def test_compare_ref_uses_replay_rendering_for_a_root_commit_sha(history, monkeypatch, capsysbinary):
+    from wes.diff import comparison
+
+    renders = []
+
+    def render(patch, **options):
+        renders.append((patch, options))
+        return b"comparison output\n"
+
+    monkeypatch.setattr(comparison, "render_comparison", render)
+    sha = history("rev-parse", "start").decode()
+    assert main(["--compare-ref", sha, "--width", "100", "--color", "never", "--no-word-diff"]) == 0
+    assert b" initial ===\ncomparison output\n" in capsysbinary.readouterr().out
+    assert len(renders) == 1
+    patch, options = renders[0]
+    assert b"--- /dev/null\n+++ b/sample.txt\n" in patch and patch.endswith(b"+base\n")
+    assert options == {"width": 100, "colored": False, "word_diff": False}
+
+
+def test_range_with_no_changes_and_invalid_revisions(history, capsysbinary):
+    assert main(["--ref", "HEAD..HEAD"]) == 0
+    assert capsysbinary.readouterr().out.count(b"No changes.") == 2
+    assert main(["--ref", "missing-ref"]) == 2
+    assert capsysbinary.readouterr().err.startswith(b"wes-diff:")
+    assert main(["--ref", "start...HEAD"]) == 2
+    assert b"two-dot range" in capsysbinary.readouterr().err
+
+
+def test_merge_patch_uses_first_parent(history, capsysbinary):
+    history("restore", "sample.txt")
+    history("switch", "-qc", "topic", "start")
+    with open("topic.txt", "w") as source:
+        source.write("topic change\n")
+    history("add", "topic.txt")
+    history("commit", "-qm", "topic")
+    history("switch", "-qc", "integration", "review")
+    history("merge", "--no-edit", "--no-ff", "topic")
+
+    assert main(["--ref", "HEAD", "--color", "never"]) == 0
+    output = capsysbinary.readouterr().out
+    assert b"+++ b/topic.txt\n" in output and b"+topic change\n" in output
+    assert b"sample.txt" not in output

@@ -1,4 +1,4 @@
-"""Show a unified diff, or capture and replay a troublesome patch."""
+"""Show a diff, compare Git revisions, or capture and replay a troublesome patch."""
 
 import argparse
 import os
@@ -29,6 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
     mode.add_argument("--replay-all", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
+    mode.add_argument("--ref", metavar="REF", help="show a Git commit or A..B range in Wes")
+    mode.add_argument("--compare-ref", metavar="REF", help="show a Git commit or A..B range in Wes, Delta, and icdiff")
+    parser.add_argument("--view", choices=("commits", "net", "both"),
+                        help="what to show for a Git range (default: both)")
     parser.add_argument("--cases-dir", type=Path, help="directory to capture or replay cases")
     parser.add_argument("--tool", help="where the problem appeared")
     parser.add_argument("--command", help="command that reproduced the problem, recorded as text")
@@ -51,6 +55,11 @@ def main(argv=None):
     replay = args.replay if args.replay is not None else args.replay_all
     if replay is not None and (args.paths or args.algorithm):
         parser.error("replay takes only a case name")
+    ref = args.ref if args.ref is not None else args.compare_ref
+    if ref is not None and (args.paths or args.cases_dir is not None):
+        parser.error("Git revision modes take one ref or range")
+    if args.view is not None and (ref is None or ".." not in ref):
+        parser.error("--view requires a Git range")
     if len(args.paths) > 2:
         parser.error("provide one patch or two paths to compare")
 
@@ -62,10 +71,14 @@ def main(argv=None):
         labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
     if args.width is not None and args.width <= 0:
         parser.error("--width must be positive")
-    working_tree = not args.paths and sys.stdin.isatty() and not args.capture and replay is None
-    if args.algorithm and not (compare or working_tree):
+    working_tree = not args.paths and sys.stdin.isatty() and not args.capture and replay is None and ref is None
+    if args.algorithm and not (compare or working_tree or ref is not None):
         parser.error("--algorithm requires a new comparison")
 
+    colored = args.color == "always" or (
+        args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    )
+    width = args.width or shutil.get_terminal_size().columns
     try:
         if args.capture:
             path = capture_case(
@@ -74,6 +87,20 @@ def main(argv=None):
             )
             print(path)
             return 0
+        if ref is not None:
+            from .revisions import revision_patches
+
+            for index, (heading, patch) in enumerate(
+                revision_patches(ref, view=args.view or "both", algorithm=args.algorithm)
+            ):
+                heading = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in heading)
+                if index:
+                    sys.stdout.buffer.write(b"\n")
+                sys.stdout.buffer.write(f"=== {heading} ===\n".encode())
+                output = _render(patch, args, width, colored) if patch else b"No changes.\n"
+                sys.stdout.buffer.write(output)
+                sys.stdout.flush()
+            return 0
         if replay is not None:
             patch = read_case(replay, args.cases_dir)
         elif compare or working_tree:
@@ -81,22 +108,7 @@ def main(argv=None):
         else:
             patch = _read_patch(next(iter(args.paths), None))
 
-        colored = args.color == "always" or (
-            args.color == "auto" and sys.stdout.isatty() and "NO_COLOR" not in os.environ
-        )
-        if args.replay_all is not None:
-            from .comparison import render_comparison
-
-            width = args.width or shutil.get_terminal_size().columns
-            output = render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
-        elif args.side_by_side:
-            from .side_by_side import render_side_by_side
-
-            width = args.width or shutil.get_terminal_size().columns
-            output = render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff, labels=labels)
-        else:
-            output = render_patch(patch) if colored else patch
-        sys.stdout.buffer.write(output)
+        sys.stdout.buffer.write(_render(patch, args, width, colored, labels=labels))
         sys.stdout.flush()
     except BrokenPipeError:
         with open(os.devnull, "wb") as sink:
@@ -106,6 +118,18 @@ def main(argv=None):
         print(f"wes-diff: {error}", file=sys.stderr)
         return 2
     return int(compare and bool(patch))
+
+
+def _render(patch, args, width, colored, *, labels=None):
+    if args.replay_all is not None or args.compare_ref is not None:
+        from .comparison import render_comparison
+
+        return render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
+    if args.side_by_side:
+        from .side_by_side import render_side_by_side
+
+        return render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff, labels=labels)
+    return render_patch(patch) if colored else patch
 
 
 if __name__ == "__main__":
