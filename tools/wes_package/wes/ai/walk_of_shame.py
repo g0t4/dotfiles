@@ -1,13 +1,15 @@
 import argparse
 import os
 import sys
-from textwrap import fill
+
+from rich.text import Text
 
 from wes.ai.models import connect
-from wes.clanker_box import clanker_box
+from wes.printing.message_panel import MessagePanel
+from wes.printing.print import make_console
 
 
-def walk_of_shame(prompt: str) -> str:
+def walk_of_shame(prompt: str, *, width: int = 80) -> MessagePanel:
     from langchain_openai_compatible import ChatOpenAICompatible
 
     model = connect(
@@ -30,15 +32,16 @@ def walk_of_shame(prompt: str) -> str:
     roast = " ".join(response.text.split())
     if not roast:
         raise ValueError("Clanker returned an empty roast")
-    return clanker_box(f"{fill(roast, width=76)}\nWant my help, loser?")
+    return MessagePanel(Text(f"{roast}\nWant my help, loser?"), "🖕 Clanker 🖕", "yellow", width)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Have Clanker roast Wes.")
     parser.add_argument("prompt")
     args = parser.parse_args()
+    console = make_console(sys.stderr)
     try:
-        print(walk_of_shame(args.prompt), file=sys.stderr)
+        console.print(walk_of_shame(args.prompt, width=console.width))
     except Exception as error:
         print(f"Clanker unavailable ({type(error).__name__}).", file=sys.stderr)
         return 1
