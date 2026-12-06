@@ -25,6 +25,7 @@ MIN_WIDTH = 30
 class Line:
     number: int
     text: str
+    patch_row: int
     no_newline: bool = False
 
 
@@ -38,7 +39,7 @@ class Hunk:
 def patch_sections(patch: str):
     """Yield metadata and hunks. Counts keep file markers out of hunk bodies."""
     hunk = None
-    for text in patch.removesuffix("\n").split("\n"):
+    for row, text in enumerate(patch.removesuffix("\n").split("\n")):
         match = _HUNK.match(text)
         if match:
             if hunk is not None:
@@ -56,7 +57,7 @@ def patch_sections(patch: str):
                 continue
             sides = {" ": (0, 1), "-": (0,), "+": (1,)}.get(text[:1], ())
             if sides and all(remaining[side] for side in sides):
-                previous = tuple(Line(numbers[side], text[1:]) for side in sides)
+                previous = tuple(Line(numbers[side], text[1:], patch_row=row) for side in sides)
                 for side, line in zip(sides, previous):
                     (hunk.old if side == 0 else hunk.new).append(line)
                     remaining[side] -= 1
@@ -165,6 +166,48 @@ def _panels(old, new, colors, word_diff):
     return Text(old_text, style=colors["diff_delete"]), Text(new_text, style=colors["diff_add"])
 
 
+def _diff_colors():
+    palette = load_palette()
+    return {
+        **palette,
+        "diff_add": palette.get("diff_add", palette["string"]),
+        "diff_delete": palette.get("diff_delete", palette["error"]),
+        "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
+        "diff_header": palette.get("diff_header", palette["function"]),
+        "diff_rename": palette.get("diff_rename", palette["number"]),
+    }
+
+
+def emphasize_patch_words(source: bytes, colored: bytes) -> bytes:
+    """Apply the side-by-side word accents to the original unified rows."""
+    patch = source.decode("utf-8")
+    rows = patch.split("\n")
+    output = colored.decode("utf-8").split("\n")
+    colors = _diff_colors()
+    console = Console(color_system="truecolor")
+    for section in patch_sections(patch):
+        if not isinstance(section, Hunk):
+            continue
+        for old, new in aligned_lines(section):
+            if old is None or new is None or old.text == new.text:
+                continue
+            if not rows[old.patch_row].startswith("-") or not rows[new.patch_row].startswith("+"):
+                continue
+            panels = _word_panels(old.text, new.text, colors)
+            for line, panel, marker, role in zip(
+                (old, new), panels, ("-", "+"), ("diff_delete", "diff_add"),
+            ):
+                if panel.plain != line.text:
+                    continue
+                text = Text(marker, style=colors[role])
+                text.append(panel)
+                output[line.patch_row] = "".join(
+                    segment.style.render(segment.text) if segment.style else segment.text
+                    for segment in text.render(console)
+                )
+    return "\n".join(output).encode("utf-8")
+
+
 def _without_git_prefix(path: str, prefix: str) -> str:
     if path.startswith(f'"{prefix}'):
         return '"' + path[len(prefix) + 1:]
@@ -216,15 +259,7 @@ def render_side_by_side(
         from . import render_patch
         return render_patch(patch) if colored else patch
 
-    palette = load_palette()
-    colors = {
-        **palette,
-        "diff_add": palette.get("diff_add", palette["string"]),
-        "diff_delete": palette.get("diff_delete", palette["error"]),
-        "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
-        "diff_header": palette.get("diff_header", palette["function"]),
-        "diff_rename": palette.get("diff_rename", palette["number"]),
-    }
+    colors = _diff_colors()
     stream = StringIO()
     console = Console(
         file=stream, width=width, force_terminal=colored, no_color=not colored,

@@ -47,7 +47,7 @@ def render_patch(patch: bytes) -> bytes:
 _SGR = re.compile(rb"\x1b\[[\d;:]*m")
 
 
-def render_color_only(patch: bytes) -> bytes:
+def render_color_only(patch: bytes, *, word_diff: bool = True) -> bytes:
     """Replace Git's colors while preserving the patch text and line endings."""
     plain = _SGR.sub(b"", patch)
     try:
@@ -56,4 +56,13 @@ def render_color_only(patch: bytes) -> bytes:
         return patch
     if rendered == plain or _SGR.sub(b"", rendered) != plain:
         return patch
+    if word_diff:
+        from .side_by_side import emphasize_patch_words
+
+        try:
+            emphasized = emphasize_patch_words(plain, rendered)
+        except (OSError, ValueError):
+            return rendered
+        if _SGR.sub(b"", emphasized) == plain:
+            return emphasized
     return rendered

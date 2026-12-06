@@ -132,7 +132,7 @@ def _render(patch, args, width, colored, *, labels=None):
     if args.color_only:
         from . import render_color_only
 
-        return render_color_only(patch)
+        return render_color_only(patch, word_diff=args.word_diff)
     if args.replay_all is not None or args.compare_ref is not None:
         from .comparison import render_comparison
 

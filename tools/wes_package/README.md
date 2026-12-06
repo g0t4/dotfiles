@@ -520,8 +520,8 @@ them with the commands being compared.
 Git's built-in Python diff driver for the current review session. Repository
 attributes take precedence.
 
-In Xonsh, `gap` and `grp` use Wes colors in Git's interactive patch prompt.
-Git handles hunk selection, splitting, and manual patch edits.
+In Xonsh, `gap` and `grp` use Wes colors and changed-word emphasis in Git's
+unified patch prompt. Git handles hunk selection, splitting, and manual patch edits.
 
 ### Capture troublesome patches
 
