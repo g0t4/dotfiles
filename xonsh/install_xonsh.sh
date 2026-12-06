@@ -1,5 +1,11 @@
 
 dotfiles_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
+platform="$(uname -s)" || exit 1
+
+if [[ "$platform" == Linux ]] && command -v pacman >/dev/null && pacman -Q xonsh >/dev/null 2>&1; then
+    printf '%s\n' 'Error: the pacman xonsh package is installed. Use uv only.' >&2
+    exit 1
+fi
 
 uv tool install "xonsh[full]" \
     --with-requirements "$dotfiles_dir/xonsh/requirements.txt" \
@@ -9,9 +15,11 @@ uv tool install "xonsh[full]" \
         || exit 1
 
 # macOS (requires old value to change to new value, hence `dscl -read UserShell`)
-sudo dscl . -change /Users/$USER UserShell "$(dscl . -read /Users/$USER UserShell | awk '{print $2}')" "$HOME/.local/bin/xonsh"
+if [[ "$platform" == Darwin ]]; then
+    sudo dscl . -change /Users/$USER UserShell "$(dscl . -read /Users/$USER UserShell | awk '{print $2}')" "$HOME/.local/bin/xonsh"
+fi
 
-# Arch Linux (paxy and build21). Run the uv install above, then run these
+# Arch Linux (paxy and build21). Run this script, then run these
 # commands in Bash on the host as the account whose login shell you're changing.
 # PAM checks /etc/shells, so register the exact uv launcher path before chsh.
 # xonsh_shell="$HOME/.local/bin/xonsh"
