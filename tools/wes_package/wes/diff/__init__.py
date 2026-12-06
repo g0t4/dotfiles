@@ -45,10 +45,16 @@ def render_patch(patch: bytes) -> bytes:
 
 
 _SGR = re.compile(rb"\x1b\[[\d;:]*m")
+_HUNK_RANGE = re.compile(rb"^((?:" + _SGR.pattern + rb")*@@) -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 
 
-def render_color_only(patch: bytes, *, word_diff: bool = True) -> bytes:
-    """Replace Git's colors while preserving the patch text and line endings."""
+def render_color_only(patch: bytes, *, word_diff: bool = True, compact_headers: bool = False) -> bytes:
+    """Style Git's display patch while preserving its row positions."""
+    rendered = _recolor_patch(patch, word_diff=word_diff)
+    return _compact_patch_headers(rendered) if compact_headers else rendered
+
+
+def _recolor_patch(patch: bytes, *, word_diff: bool) -> bytes:
     plain = _SGR.sub(b"", patch)
     try:
         rendered = render_patch(plain)
@@ -66,3 +72,21 @@ def render_color_only(patch: bytes, *, word_diff: bool = True) -> bytes:
         if _SGR.sub(b"", emphasized) == plain:
             return emphasized
     return rendered
+
+
+def _compact_patch_headers(patch: bytes) -> bytes:
+    lines = patch.split(b"\n")
+    in_file_header = False
+    for row, line in enumerate(lines):
+        plain = _SGR.sub(b"", line)
+        if plain.startswith(b"@@ "):
+            # Git uses the filter's full display header when it has no range.
+            lines[row] = _HUNK_RANGE.sub(rb"\1", line)
+            in_file_header = False
+        elif plain.startswith(b"diff --git "):
+            in_file_header = True
+        elif in_file_header and (old := re.fullmatch(rb'--- ("?)a/(.+)', plain)):
+            if row + 1 < len(lines) and _SGR.sub(b"", lines[row + 1]) == b"+++ " + old[1] + b"b/" + old[2]:
+                lines[row] = b""
+            in_file_header = False
+    return b"\n".join(lines)

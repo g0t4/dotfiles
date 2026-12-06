@@ -76,6 +76,16 @@ def test_gdlc_reviews_one_commit_by_position():
         assert result.text == f"wes-diff -y --ref {ref}"
 
 
+def test_interactive_patch_shortcuts_use_compact_wes_headers():
+    git_abbreviations = registry()
+    for trigger, operation in (("gap", "add"), ("grp", "restore")):
+        result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
+        assert result.text == (
+            "git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers'"
+            f" {operation} --patch"
+        )
+
+
 def test_glp_renders_git_log_patches_in_wes():
     git_abbreviations = registry()
     for trigger, selection in (("glp", "'HEAD@{push}~1..HEAD'"), ("glp3", "-3")):

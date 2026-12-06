@@ -34,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--ref", metavar="REF", help="show a Git commit or A..B range in Wes")
     mode.add_argument("--compare-ref", metavar="REF", help="show a Git commit or A..B range in Wes, Delta, and icdiff")
     mode.add_argument("--color-only", action="store_true", help="recolor stdin for Git's interactive patch filter")
+    parser.add_argument("--compact-headers", action="store_true",
+                        help="hide hunk ranges and duplicate path rows with --color-only")
     parser.add_argument("--view", choices=("commits", "net", "both"),
                         help="what to show for a Git range (default: both)")
     parser.add_argument("--cases-dir", type=Path, help="directory to capture or replay cases")
@@ -50,6 +52,8 @@ def main(argv=None):
 
     if args.color_only and (args.paths or args.side_by_side or args.algorithm):
         parser.error("--color-only takes a unified patch on stdin")
+    if args.compact_headers and not args.color_only:
+        parser.error("--compact-headers requires --color-only")
     if args.capture:
         if len(args.paths) > 1 or args.algorithm:
             parser.error("--capture takes one patch path or stdin")
@@ -132,7 +136,7 @@ def _render(patch, args, width, colored, *, labels=None):
     if args.color_only:
         from . import render_color_only
 
-        return render_color_only(patch, word_diff=args.word_diff)
+        return render_color_only(patch, word_diff=args.word_diff, compact_headers=args.compact_headers)
     if args.replay_all is not None or args.compare_ref is not None:
         from .comparison import render_comparison
 

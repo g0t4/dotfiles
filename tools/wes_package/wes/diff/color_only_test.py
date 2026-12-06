@@ -42,3 +42,25 @@ def test_color_only_accents_changed_words_without_moving_patch_rows(monkeypatch)
     assert re.search(rb"\x1b\[[\d;]*48;2;[\d;]+m>=\x1b", rows[4])
     assert re.search(rb"\x1b\[[\d;]*48;2;[\d;]+m>\x1b", rows[5])
     assert wes.diff.render_color_only(plain, word_diff=False) == base
+
+
+def test_compact_headers_keep_the_same_rows_and_only_hide_duplicate_paths(monkeypatch, capsysbinary):
+    patch = (
+        b'diff --git "a/same name" "b/same name"\n'
+        b'\x1b[1m--- "a/same name"\x1b[m\n\x1b[1m+++ "b/same name"\x1b[m\n'
+        b'\x1b[36m@@ -67,7 +67,7 @@ def example():\x1b[m\n'
+        b'--- a/example\n+++ b/example\n'
+        b'diff --git a/old b/new\n--- a/old\n+++ b/new\n@@ -1 +2 @@\n-a\n+b\n'
+        b'diff --git a/new b/new\n--- /dev/null\n+++ b/new\n@@ -0,0 +1 @@\n+c\n'
+    )
+    monkeypatch.setattr(wes.diff, "render_patch", lambda plain: plain)
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(buffer=BytesIO(patch), isatty=lambda: False))
+    assert main(["--color-only", "--compact-headers"]) == 0
+    assert capsysbinary.readouterr().out == (
+        b'diff --git "a/same name" "b/same name"\n'
+        b'\n\x1b[1m+++ "b/same name"\x1b[m\n'
+        b'\x1b[36m@@ def example():\x1b[m\n'
+        b'--- a/example\n+++ b/example\n'
+        b'diff --git a/old b/new\n--- a/old\n+++ b/new\n@@\n-a\n+b\n'
+        b'diff --git a/new b/new\n--- /dev/null\n+++ b/new\n@@\n+c\n'
+    )

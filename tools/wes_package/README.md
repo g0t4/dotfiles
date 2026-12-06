@@ -521,7 +521,8 @@ Git's built-in Python diff driver for the current review session. Repository
 attributes take precedence.
 
 In Xonsh, `gap` and `grp` use Wes colors and changed-word emphasis in Git's
-unified patch prompt. Git handles hunk selection, splitting, and manual patch edits.
+unified patch prompt. The display hides hunk ranges and blanks the old path
+row when the new path repeats it. Git handles splitting and manual patch edits.
 
 ### Capture troublesome patches
 
