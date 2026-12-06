@@ -17,19 +17,14 @@ if [[ "$platform" == Linux ]] && command -v pacman >/dev/null && pacman -Q xonsh
     exit 1
 fi
 
-uv tool install "xonsh[full]" \
-    --with-requirements "$dotfiles_dir/xonsh/requirements.txt" \
-    --with-editable "$dotfiles_dir/../langchain-llama-server" \
-    --with-editable "$dotfiles_dir/tools/wes_package" \
-    --python 3.12 \
-        || exit 1
-
-# macOS (requires old value to change to new value, hence `dscl -read UserShell`)
-if [[ "$platform" == Darwin ]]; then
-    sudo dscl . -change /Users/$USER UserShell "$(dscl . -read /Users/$USER UserShell | awk '{print $2}')" "$HOME/.local/bin/xonsh"
+if [[ "${1:-}" != --check ]]; then
+    printf '%s\n' 'Install or refresh uv Xonsh with _update_dotfiles_et_al update.'
 fi
 
-# Arch Linux (paxy and build21). Run this script, then run these
+# Set the macOS login shell after the updater installs uv Xonsh.
+# sudo dscl . -change /Users/$USER UserShell "$(dscl . -read /Users/$USER UserShell | awk '{print $2}')" "$HOME/.local/bin/xonsh"
+
+# Arch Linux (paxy and build21). Run the updater, then run these
 # commands in Bash on the host as the account whose login shell you're changing.
 # PAM checks /etc/shells, so register the exact uv launcher path before chsh.
 # xonsh_shell="$HOME/.local/bin/xonsh"
