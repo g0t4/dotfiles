@@ -1,0 +1,72 @@
+"""Replay the private nsfull commit decision. Print one JSON result per request.
+
+Usage: python3 xonsh_commit.py TRACE --repeats 5 > private-results.jsonl
+The trace and generated calls contain private data. Requests go to the LAN model.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+URL = "http://ask.lan:8014/v1/chat/completions"
+MODEL = "deepseek-v4-flash-vision"
+EXAMPLE = '''
+```xonsh
+message = """Summarize the change
+
+Explain why it was needed."""
+git commit --author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>" -m @(message)
+```
+'''
+WARNING = "Hint: For a commit message spanning physical lines, use a triple-quoted Python string."
+CASES = ("original", "tool-example", "system-example", "error-original", "error-hint")
+
+
+def payload(records, case):
+    # One-based message 162 ends at sequence 242, message 164 at sequence 245.
+    cutoff = 245 if case.startswith("error-") else 242
+    messages = []
+    for record in records:
+        if record["sequence"] > cutoff:
+            break
+        if record["type"] == "tools":
+            tools = record["tools"]
+        if record["type"] == "message":
+            messages.append(record["message"].copy())
+    if case == "tool-example":
+        tools = json.loads(json.dumps(tools))
+        shell = next(t["function"] for t in tools if t["function"]["name"] == "execute_in_current_xonsh")
+        shell["description"] += "\n" + EXAMPLE
+    if case == "system-example":
+        before, after = messages[0]["content"].split("## Repo layout", 1)
+        messages[0]["content"] = before + EXAMPLE + "\n## Repo layout" + after
+    if case == "error-hint":
+        messages[-1]["content"] += "\n" + WARNING
+    return dict(model=MODEL, messages=messages, tools=tools)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("--repeats", type=int, default=3)
+    args = parser.parse_args()
+    records = [json.loads(line) for line in args.trace.read_text().splitlines()]
+    by_seq = {r["sequence"]: r for r in records}
+    if "SyntaxError: code: ~" not in by_seq[245]["message"]["content"] or "git commit" not in str(by_seq[244]["message"]["tool_calls"]):
+        parser.error("Expected the nsfull trace with the failed commit at sequences 244–245")
+    for trial in range(args.repeats):
+        for case in CASES[trial % len(CASES):] + CASES[:trial % len(CASES)]:
+            data = json.dumps(payload(records, case)).encode()
+            request = Request(URL, data=data, headers={"Content-Type": "application/json"})
+            with urlopen(request, timeout=180) as response:
+                result = json.load(response)
+            choice = result["choices"][0]
+            print(json.dumps(dict(case=case, trial=trial + 1, model=result["model"],
+                                  finish_reason=choice["finish_reason"], message=choice["message"])), flush=True)
+            print(f"Finished {case}, trial {trial + 1}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
