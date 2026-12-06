@@ -7,6 +7,7 @@ import sys
 import textwrap
 
 from rich.console import Console
+from wes.syntax import load_palette
 from rich.text import Text
 
 from wes_packages_hardware import (
@@ -75,28 +76,35 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     stream = stdout if (stdout and stdout.isatty()) else sys.stdout
     console = Console(file=stream, width=columns)
 
+    # Palette classes to match the rest of Wes's theme.
+    colors = load_palette()
+    pid_style = f"bold {colors['number']}"
+    mem_style = f"bold {colors['function']}"
+    text_style = colors["text"]
+    comment_style = f"dim {colors['comment']}"
+
     # Header aligned to rows: PID @ 0, MEM @ 8, args @ 19.
     header = Text()
-    header.append("PID", style="bold cyan")
+    header.append("PID", style=pid_style)
     header.append(" " * 5)  # to col 8
-    header.append("MEM", style="bold magenta")
+    header.append("MEM", style=mem_style)
     header.append(" " * 8)  # to col 19
-    header.append("GPU PROC / ARGS")
+    header.append("GPU PROC / ARGS", style=text_style)
     console.print(header)
 
     body_width = columns - (6 + 2 + 9) - 2  # pid + gap + mem + gap
     for pid, mem, proc in rows:
         lines = textwrap.wrap(proc, width=body_width) or [""]
         row = Text()
-        row.append(f"{pid:>6}", style="bold cyan")
+        row.append(f"{pid:>6}", style=pid_style)
         row.append("  ")
-        row.append(f"{mem:>9}", style="bold magenta")
+        row.append(f"{mem:>9}", style=mem_style)
         row.append("  ")
-        row.append(lines[0])
+        row.append(lines[0], style=text_style)
         for line in lines[1:]:
             row.append(chr(10))
-            row.append("    ↳ ", style="dim")
-            row.append(line, style="dim")
+            row.append("    ↳ ", style=comment_style)
+            row.append(line, style=comment_style)
         console.print(row)
     return 0
 
