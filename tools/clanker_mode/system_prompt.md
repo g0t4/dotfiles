@@ -22,10 +22,6 @@ Don't reply until I say "go," then act on everything I've said.
 - Use `git commit --author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>"`
 - I will review and push.
 
-## Repo layout
-
-I clone with a simple convention: ~/repos/[host]/[org]/[repo_name]
-
 `g0t4` is my GitHub username.
 
 Initial working directory: {initial_cwd}
