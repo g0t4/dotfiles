@@ -60,10 +60,93 @@ def replace_commandline(command: str) -> str:
 
 # None means bypass this alias and resolve the executable through Xonsh's PATH.
 def find_use_fd():
-    raise RuntimeError("use fd instead")
+    return "", "use fd instead\n", 1
 
 
 AGENT_ALIAS_OVERRIDES = {"cat": None, "find": find_use_fd}
+
+
+def recursive_option(command, args):
+    takes_value = (
+        "ABCDefmd"
+        if command == "grep"
+        else ("D" if sys.platform == "darwin" else "IwT")
+    )
+    long_values = (
+        {
+            "--regexp",
+            "--file",
+            "--after-context",
+            "--before-context",
+            "--context",
+            "--max-count",
+            "--label",
+            "--include",
+            "--exclude",
+            "--exclude-dir",
+            "--exclude-from",
+            "--binary-files",
+            "--devices",
+            "--directories",
+        }
+        if command == "grep"
+        else {
+            "--ignore",
+            "--hide",
+            "--format",
+            "--sort",
+            "--time",
+            "--time-style",
+            "--quoting-style",
+            "--width",
+            "--tabsize",
+            "--block-size",
+            "--indicator-style",
+        }
+    )
+    args = iter(args)
+    for arg in args:
+        if arg == "--":
+            break
+        if arg == "--recursive" or (
+            command == "grep"
+            and arg in ("--dereference-recursive", "--directories=recurse")
+        ):
+            return True
+        if arg in long_values:
+            value = next(args, None)
+            if arg == "--directories" and value == "recurse":
+                return True
+        elif arg.startswith("-") and not arg.startswith("--"):
+            for index, flag in enumerate(arg[1:], 2):
+                if flag == "R" or (flag == "r" and command == "grep"):
+                    return True
+                if flag in takes_value:
+                    value = arg[index:] or next(args, None)
+                    if command == "grep" and flag == "d" and value == "recurse":
+                        return True
+                    break
+    return False
+
+
+@contextmanager
+def guard_recursive_commands(xsh):
+    # Inspect resolved executable arguments so ordinary aliases and pipes run normally.
+    def guard(spec, **_):
+        if spec.alias_name == "find":
+            spec.raise_subproc_error = False
+        command = os.path.basename(spec.binary_loc or "")
+        if command in ("ls", "grep") and recursive_option(command, spec.cmd[1:]):
+            spec.raise_subproc_error = False
+            hint = "use fd instead" if command == "ls" else "use rg instead"
+            spec.cmd = ["/bin/sh", "-c", 'echo "$1" >&2; exit 1', command, hint]
+
+    event = xsh.builtins.events.on_pre_spec_run
+    event(guard)
+    try:
+        yield
+    finally:
+        event.discard(guard)
 
 
 @contextmanager
@@ -153,6 +236,7 @@ def make_shell_tool(xsh):
                 with (
                     xsh.env.swap(overlay={"TITLE": None}),
                     alias_scope(xsh.aliases, AGENT_ALIAS_OVERRIDES),
+                    guard_recursive_commands(xsh),
                 ):
                     xsh.execer.exec(code.rstrip() + "\n", glbs=xsh.ctx, locs=xsh.ctx)
             except (Exception, SystemExit):

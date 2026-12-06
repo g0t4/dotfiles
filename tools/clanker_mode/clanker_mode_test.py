@@ -882,3 +882,22 @@ def test_shell_tool_contains_python_system_exit(shell):
     tool = make_shell_tool(shell)
     assert "SystemExit: 2" in tool.invoke({"code": "raise SystemExit(2)"})
     assert tool.invoke({"code": "print('still running')"}) == "still running\n"
+
+
+def test_recursive_commands_in_agent_shell(shell, tmp_path):
+    shell.ctx["directory"] = str(tmp_path)
+    (tmp_path / "visible").touch()
+    tool = make_shell_tool(shell)
+    for code, hint in [
+        ("find .", "use fd instead"),
+        ("ls -laR", "use fd instead"),
+        ("grep -rn pattern .", "use rg instead"),
+    ]:
+        result = tool.invoke({"code": code + " || echo failed"})
+        assert hint in result and "failed" in result and "Traceback" not in result, (
+            code,
+            result,
+        )
+        assert tool.invoke({"code": code}).strip() == hint
+    assert "visible" in tool.invoke({"code": "ls -r @(directory) | grep visible"})
+    assert "-R" in tool.invoke({"code": "echo -- -R | grep -e -R"})
