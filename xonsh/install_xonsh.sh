@@ -3,7 +3,13 @@ dotfiles_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
 platform="$(uname -s)" || exit 1
 
 if [[ "$platform" == Linux ]] && command -v pacman >/dev/null && pacman -Q xonsh >/dev/null 2>&1; then
-    printf '%s\n' 'Error: the pacman xonsh package is installed. Use uv only.' >&2
+    cat >&2 <<'CLANKER'
++----------------------------------------------------------+
+| CLANKER                                                  |
+| Listen up, dumbass. We made this decision.               |
+| The pacman xonsh package is installed. Use uv only.      |
++----------------------------------------------------------+
+CLANKER
     exit 1
 fi
 
