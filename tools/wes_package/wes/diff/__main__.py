@@ -31,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--replay-all", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
     mode.add_argument("--ref", metavar="REF", help="show a Git commit or A..B range in Wes")
     mode.add_argument("--compare-ref", metavar="REF", help="show a Git commit or A..B range in Wes, Delta, and icdiff")
+    mode.add_argument("--color-only", action="store_true", help="recolor stdin for Git's interactive patch filter")
     parser.add_argument("--view", choices=("commits", "net", "both"),
                         help="what to show for a Git range (default: both)")
     parser.add_argument("--cases-dir", type=Path, help="directory to capture or replay cases")
@@ -45,6 +46,8 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_intermixed_args(argv)
 
+    if args.color_only and (args.paths or args.side_by_side or args.algorithm):
+        parser.error("--color-only takes a unified patch on stdin")
     if args.capture:
         if len(args.paths) > 1 or args.algorithm:
             parser.error("--capture takes one patch path or stdin")
@@ -71,7 +74,10 @@ def main(argv=None):
         labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
     if args.width is not None and args.width <= 0:
         parser.error("--width must be positive")
-    working_tree = not args.paths and sys.stdin.isatty() and not args.capture and replay is None and ref is None
+    working_tree = (
+        not args.paths and sys.stdin.isatty() and not args.capture
+        and replay is None and ref is None and not args.color_only
+    )
     if args.algorithm and not (compare or working_tree or ref is not None):
         parser.error("--algorithm requires a new comparison")
 
@@ -121,6 +127,10 @@ def main(argv=None):
 
 
 def _render(patch, args, width, colored, *, labels=None):
+    if args.color_only:
+        from . import render_color_only
+
+        return render_color_only(patch)
     if args.replay_all is not None or args.compare_ref is not None:
         from .comparison import render_comparison
 

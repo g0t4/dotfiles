@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from os import PathLike
+import re
 import subprocess
 
 
@@ -37,3 +38,18 @@ def render_patch(patch: bytes) -> bytes:
     if rendered.backend == "neovim":
         return rendered.ansi().encode("utf-8")
     return patch
+
+
+_SGR = re.compile(rb"\x1b\[[\d;:]*m")
+
+
+def render_color_only(patch: bytes) -> bytes:
+    """Replace Git's colors while preserving the patch text and line endings."""
+    plain = _SGR.sub(b"", patch)
+    try:
+        rendered = render_patch(plain)
+    except (OSError, ValueError):
+        return patch
+    if rendered == plain or _SGR.sub(b"", rendered) != plain:
+        return patch
+    return rendered
