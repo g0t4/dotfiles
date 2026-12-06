@@ -4,6 +4,8 @@
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 
 
@@ -14,21 +16,118 @@ class DesiredLink:
     target_is_directory: bool
 
 
-def desired_links(repo: Path, home: Path) -> tuple[DesiredLink, ...]:
-    return (
-        DesiredLink(home / ".config" / "xonsh", repo / ".config" / "xonsh", target_is_directory=True),
+def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
+    config = home / ".config"
+    configs = repo / ".config"
+    links = [
+        DesiredLink(config / "xonsh", configs / "xonsh", target_is_directory=True),
+        DesiredLink(home / ".inputrc", configs / "inputrc/.inputrc", target_is_directory=False),
+        DesiredLink(home / ".editrc", configs / "editrc/.editrc", target_is_directory=False),
+        DesiredLink(config / "tree-sitter/config.json", configs / "tree-sitter/config.json", target_is_directory=False),
+        DesiredLink(config / "bat", configs / "bat", target_is_directory=True),
+        DesiredLink(home / ".grc", repo / ".grc", target_is_directory=True),
+        DesiredLink(config / "git/ignore", configs / "git/ignore", target_is_directory=False),
+        DesiredLink(config / "git/hooks", configs / "git/hooks", target_is_directory=True),
         DesiredLink(
-            home / "bin" / "git-commit-with-function-context",
-            repo / "git" / "git-commit-with-function-context",
+            home / "bin/git-commit-with-function-context",
+            repo / "git/git-commit-with-function-context",
             target_is_directory=False,
         ),
         DesiredLink(
-            home / "bin" / "git-prune-unpushed-reflog",
-            repo / "git" / "git-prune-unpushed-reflog",
+            home / "bin/git-prune-unpushed-reflog",
+            repo / "git/git-prune-unpushed-reflog",
             target_is_directory=False,
         ),
-        DesiredLink(home / "bin" / "git-tail", repo / "git" / "git-tail", target_is_directory=False),
-    )
+        DesiredLink(home / "bin/git-tail", repo / "git/git-tail", target_is_directory=False),
+        DesiredLink(config / "lesskey", configs / "lesskey", target_is_directory=False),
+        DesiredLink(config / "uv/uv.toml", configs / "uv/uv.toml", target_is_directory=False),
+        DesiredLink(config / "fd/ignore", configs / "fd/ignore", target_is_directory=False),
+        DesiredLink(config / "dust/config.toml", configs / "dust/config.toml", target_is_directory=False),
+        DesiredLink(home / ".bashrc", repo / "bash/.bashrc", target_is_directory=False),
+        DesiredLink(home / ".bash_profile", repo / "bash/.bash_profile", target_is_directory=False),
+        DesiredLink(home / ".bash_logout", repo / "bash/.bash_logout", target_is_directory=False),
+        DesiredLink(config / "ask-openai", configs / "ask-openai", target_is_directory=True),
+        DesiredLink(
+            home / ".agents/skills", ask_openai_checkout(repo) / ".agents/global/skills", target_is_directory=True
+        ),
+        DesiredLink(config / "nix/nix.conf", repo / "nix/nix.conf", target_is_directory=False),
+    ]
+    if sys.platform == "darwin":
+        links.extend([
+            DesiredLink(home / ".hammerspoon/init.lua", configs / "hammerspoon/init.lua", target_is_directory=False),
+            DesiredLink(home / ".hammerspoon/config", configs / "hammerspoon/config", target_is_directory=True),
+            DesiredLink(config / "ghostty/config", configs / "ghostty/config", target_is_directory=False),
+        ])
+        iterm = home / "Library/Application Support/iTerm2"
+        if iterm.is_dir():
+            links.append(DesiredLink(iterm / "Scripts", repo / "iterm2/scripts", target_is_directory=True))
+    elif sys.platform == "linux":
+        links.append(DesiredLink(home / ".gitconfig", repo / "git/linux.gitconfig", target_is_directory=False))
+
+    if shutil.which("nvim"):
+        nvim = config / "nvim"
+        nvim_source = configs / "nvim"
+        links.extend([
+            DesiredLink(nvim / "init.lua", nvim_source / "init.lua", target_is_directory=False),
+            DesiredLink(nvim / "colors/wes.lua", nvim_source / "colors/wes.lua", target_is_directory=False),
+            DesiredLink(nvim / "lua", nvim_source / "lua", target_is_directory=True),
+            DesiredLink(nvim / "queries", nvim_source / "queries", target_is_directory=True),
+            DesiredLink(nvim / "after", nvim_source / "after", target_is_directory=True),
+            DesiredLink(nvim / "coc-settings.json", nvim_source / "coc-settings.json", target_is_directory=False),
+            DesiredLink(nvim / "snippets", nvim_source / "snippets", target_is_directory=True),
+            DesiredLink(nvim / "UltiSnips", nvim_source / "UltiSnips", target_is_directory=True),
+        ])
+    if shutil.which("zed"):
+        links.append(DesiredLink(config / "zed/settings.json", configs / "zed/settings.json", target_is_directory=False))
+    if shutil.which("zellij"):
+        links.append(DesiredLink(config / "zellij/config.kdl", configs / "zellij/config.kdl", target_is_directory=False))
+    if (config / "fish").is_dir():
+        links.append(DesiredLink(config / "fish/config.fish", repo / "fish/config/config.fish", target_is_directory=False))
+    if (home / ".ipython").is_dir():
+        profile = home / ".ipython/profile_default"
+        profile_source = repo / ".ipython/profile_default"
+        links.extend([
+            DesiredLink(profile / "ipython_config.py", profile_source / "ipython_config.py", target_is_directory=False),
+            DesiredLink(profile / "ipython_kernel_config.py", profile_source / "ipython_kernel_config.py", target_is_directory=False),
+        ])
+    return links
+
+
+def ask_openai_checkout(repo: Path) -> Path:
+    return repo.parent / "ask-openai.nvim"
+
+
+def bootstrap_skills(repo: Path) -> bool:
+    checkout = ask_openai_checkout(repo)
+    if checkout.exists() or checkout.is_symlink():
+        return True
+    try:
+        subprocess.run(
+            ["git", "clone", "--quiet", "https://github.com/g0t4/ask-openai.nvim", str(checkout)],
+            check=True,
+        )
+        return True
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"Could not clone {checkout}: {error}", file=sys.stderr)
+        return False
+
+
+def reconcile_hushlogin(path: Path, *, check: bool) -> bool:
+    if path.is_file():
+        return True
+    if path.exists() or path.is_symlink():
+        print(f"Destination already exists: {path} (expected a file)", file=sys.stderr)
+        return False
+    if check:
+        print(f"Missing file: {path}", file=sys.stderr)
+        return False
+    try:
+        path.touch(exist_ok=False)
+        print(f"Created file: {path}")
+        return True
+    except OSError as error:
+        print(f"Could not create {path}: {error}", file=sys.stderr)
+        return False
 
 
 def reconcile_link(link: DesiredLink, *, check: bool) -> bool:
@@ -72,10 +171,14 @@ def reconcile_link(link: DesiredLink, *, check: bool) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="report differences without creating links")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="report differences without creating links")
+    mode.add_argument("--bootstrap", action="store_true", help="clone ask-openai.nvim if needed for the skills link")
     args = parser.parse_args()
-    links = desired_links(Path(__file__).resolve().parents[1], Path.home())
-    results = [reconcile_link(link, check=args.check) for link in links]
+    repo, home = Path(__file__).resolve().parents[1], Path.home()
+    results = [bootstrap_skills(repo)] if args.bootstrap else []
+    results.extend(reconcile_link(link, check=args.check) for link in desired_links(repo, home))
+    results.append(reconcile_hushlogin(home / ".hushlogin", check=args.check))
     return 0 if all(results) else 1
 
 
