@@ -421,13 +421,10 @@ def run_agent(
             },
         )
         if not session.messages:
-            history_type = type(xsh.history)
-            history_backend = (
-                f"{history_type.__module__}.{history_type.__qualname__}"
-                if xsh.history is not None
-                else "disabled (XSH.history is None)"
-            )
-            instructions = SYSTEM_PROMPT.read_text(encoding="utf-8").format(history_backend=history_backend)
+            cwd = Path.cwd()
+            home = Path.home()
+            initial_cwd = Path("~") / cwd.relative_to(home) if cwd.is_relative_to(home) else cwd
+            instructions = SYSTEM_PROMPT.read_text(encoding="utf-8").format(initial_cwd=initial_cwd)
             if pair:
                 instructions += pair.instructions
             if review_context is not None:

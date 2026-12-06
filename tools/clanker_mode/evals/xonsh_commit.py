@@ -37,7 +37,7 @@ def payload(records, case):
     cutoff = 245 if case.startswith("error-") else 242
     if case in CWD_CASES:
         cutoff = CWD_CUTOFFS[case.split("/")[0]]
-    if case.startswith("no-list/"):
+    if case.startswith(("no-list/", "no-convention/")):
         cutoff = CWD_CUTOFFS["startup"]
     messages = []
     for record in records:
@@ -47,10 +47,14 @@ def payload(records, case):
             tools = record["tools"]
         if record["type"] == "message":
             messages.append(record["message"].copy())
-    if case.startswith("no-list/"):
+    if case.startswith(("no-list/", "no-convention/")):
         before, listing = messages[0]["content"].split("Primary repos you'll work with:\n", 1)
         _, after = listing.split("\n\n", 1)
         messages[0]["content"] = before + after
+    if case.startswith("no-convention/"):
+        messages[0]["content"] = messages[0]["content"].replace(
+            "I clone with a simple convention: ~/repos/[host]/[org]/[repo_name]\n\n", ""
+        )
     if case.endswith("/cwd"):
         messages[0]["content"] += "\nInitial working directory: ~/repos/github/g0t4/dotfiles\n"
     if case == "tool-example":
@@ -69,9 +73,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--experiment", choices=("commit", "cwd", "repo-list"), default="commit")
+    parser.add_argument("--experiment", choices=("commit", "cwd", "repo-list", "no-convention"), default="commit")
     args = parser.parse_args()
-    cases = {"commit": CASES, "cwd": CWD_CASES, "repo-list": REPO_LIST_CASES}[args.experiment]
+    cases = {"commit": CASES, "cwd": CWD_CASES, "repo-list": REPO_LIST_CASES,
+             "no-convention": ("no-convention/original", "no-convention/cwd")}[args.experiment]
     records = [json.loads(line) for line in args.trace.read_text().splitlines()]
     by_seq = {r["sequence"]: r for r in records}
     if "SyntaxError: code: ~" not in by_seq[245]["message"]["content"] or "git commit" not in str(by_seq[244]["message"]["tool_calls"]):

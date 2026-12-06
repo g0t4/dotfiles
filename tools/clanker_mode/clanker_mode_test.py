@@ -1,6 +1,7 @@
 import json
 import os
 import threading
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -53,9 +54,6 @@ def test_git_tail_context_is_available_across_turns(shell, tmp_path):
 
 def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    from xonsh.history.dummy import DummyHistory
-
-    shell.history = DummyHistory()
     caller = threading.get_ident()
 
     class Model:
@@ -72,10 +70,9 @@ def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
 
         def invoke(self, messages):
             assert threading.get_ident() == caller
-            assert (
-                "history backend is xonsh.history.dummy.DummyHistory"
-                in messages[0].content
-            )
+            cwd_line = next(line for line in messages[0].content.splitlines()
+                            if line.startswith("Initial working directory: "))
+            assert Path(cwd_line.removeprefix("Initial working directory: ")).expanduser() == Path.cwd()
             self.calls += 1
             if self.calls == 1:
                 return AIMessage(

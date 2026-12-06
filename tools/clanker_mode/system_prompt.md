@@ -26,10 +26,6 @@ Don't reply until I say "go," then act on everything I've said.
 
 I clone with a simple convention: ~/repos/[host]/[org]/[repo_name]
 
-Primary repos you'll work with:
-- ~/repos/github/g0t4/dotfiles
-- ~/repos/github/g0t4/ask-openai.nvim
-- ~/repos/github/g0t4/devtools.nvim
-
 `g0t4` is my GitHub username.
 
+Initial working directory: {initial_cwd}
