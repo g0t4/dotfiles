@@ -17,6 +17,8 @@ dependencies = [
     "xonsh>=0.24,<0.25",
     "langchain-llama-server",
     "httpx>=0.28",
+    "msgpack>=1.2.4",
+    "markdownify>=1.2.4",
 ]
 
 [project.scripts]

@@ -571,3 +571,20 @@ the editable packages, start a fresh Xonsh process to load the new classes.
   explicit trace record if its timing and usage should count toward session totals.
 - Round records are written when the stream unwinds. Recovery after a process
   kill or power loss would require writing events while the request is running.
+
+### Fetch a page and follow up in Python
+
+The agent can call `fetch(url)` for Markdown or `fetch(url, query)` for ranked
+passages. Both return a response ID. In the same Xonsh process, use
+`web.responses[id]` for that particular response or `web.last` for the newest.
+Read its `.raw`, `.text`, `.json()`, or `.markdown` without another request.
+
+In ordinary Python, import the same module with `from wes.ai import web`.
+`web.grep_docs({"card": card, "notes": notes}, query, instruct)` embeds the
+supplied documents on demand and returns scored matches with one-based line
+ranges. Change the question without re-embedding the passages. For direct
+service access use `from wes.ai.retrieval import QwenRetrieval` and its
+`embed`, `embed_query`, and `rerank` methods.
+
+Bodies, response IDs, and vectors belong to the live process. Restoring a
+trace in a fresh shell restores the recorded tool output only.

@@ -362,7 +362,15 @@ def run_agent(
         )
         from langchain_core.utils.function_calling import convert_to_openai_tool
 
-        tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool)}
+        from wes.ai import web
+        xsh.ctx["web"] = web
+
+        @tool
+        def fetch(url: str, query: str | None = None) -> str:
+            """Read a URL as Markdown or return semantic passages for a query. In live Xonsh use web.last or web.responses[id] for .raw, .text, .markdown and .json(). Use web.grep_docs(docs, query, instruct) on arbitrary text."""
+            return web.preview(url, query)
+
+        tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool, fetch)}
         if root := indexed_repo():
             semantic_grep = make_semantic_grep_tool(root)
             tools[semantic_grep.name] = semantic_grep
