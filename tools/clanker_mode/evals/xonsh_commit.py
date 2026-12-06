@@ -74,6 +74,8 @@ def main():
     parser.add_argument("trace", type=Path)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--experiment", choices=("commit", "cwd", "repo-list", "no-convention"), default="commit")
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--url", default=URL, help="LAN chat completions endpoint")
     args = parser.parse_args()
     cases = {"commit": CASES, "cwd": CWD_CASES, "repo-list": REPO_LIST_CASES,
              "no-convention": ("no-convention/original", "no-convention/cwd")}[args.experiment]
@@ -83,8 +85,10 @@ def main():
         parser.error("Expected the nsfull trace with the failed commit at sequences 244–245")
     for trial in range(args.repeats):
         for case in cases[trial % len(cases):] + cases[:trial % len(cases)]:
-            data = json.dumps(payload(records, case)).encode()
-            request = Request(URL, data=data, headers={"Content-Type": "application/json"})
+            body = payload(records, case)
+            body["model"] = args.model
+            data = json.dumps(body).encode()
+            request = Request(args.url, data=data, headers={"Content-Type": "application/json"})
             with urlopen(request, timeout=180) as response:
                 result = json.load(response)
             choice = result["choices"][0]
