@@ -3,9 +3,17 @@ dotfiles_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
 platform="$(uname -s)" || exit 1
 
 if [[ "$platform" == Linux ]] && command -v pacman >/dev/null && pacman -Q xonsh >/dev/null 2>&1; then
+    if uv_tool_dir="$(uv tool dir 2>/dev/null)" && [[ -x "$uv_tool_dir/xonsh/bin/python" ]] &&
+        PYTHONPATH="$dotfiles_dir/tools/wes_package${PYTHONPATH:+:$PYTHONPATH}" \
+        "$uv_tool_dir/xonsh/bin/python" -m wes.ai.walk_of_shame \
+            'Roast Wes for reinstalling pacman Xonsh after deciding to use uv only.'; then
+        printf '%s\n' 'The pacman xonsh package is installed. Use uv only.' >&2
+        exit 1
+    fi
     python3 "$dotfiles_dir/tools/wes_package/wes/clanker_box.py" \
         'Listen up, dumbass. We made this decision.' \
-        'The pacman xonsh package is installed. Use uv only.'
+        'The pacman xonsh package is installed. Use uv only.' \
+        'Want my help, loser?'
     exit 1
 fi
 
