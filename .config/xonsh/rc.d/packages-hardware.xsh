@@ -3,6 +3,7 @@
 import platform
 import shutil
 import subprocess
+import sys
 import textwrap
 
 from rich.console import Console
@@ -71,7 +72,8 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         rows = [(p, m, c) for (p, m, c) in rows if pattern in c]
 
     columns = shutil.get_terminal_size().columns or 80
-    console = Console(file=stdout, width=columns)
+    stream = stdout if (stdout and stdout.isatty()) else sys.stdout
+    console = Console(file=stream, width=columns)
 
     # Header aligned to rows: PID @ 0, MEM @ 8, args @ 19.
     header = Text()
