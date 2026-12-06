@@ -763,10 +763,12 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                         redraw()
                         if not commits and not dirty:
                             print("Review queue is empty.", flush=True)
-                elif key in b"\tfWDwijkr":
+                elif key in b"\n\tfWDwijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
-                    elif key == b"f":
+                    elif key == b"f" \
+                        or key == b"\n":
+                        # enter feels normal for toggling files mode b/c we always have `git log` on top and that has the selected commit so it feels natural to press Enter to "open" the commit
                         files_only = not files_only
                         offset = 0
                     elif key == b"W":
