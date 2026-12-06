@@ -26,6 +26,7 @@ highlight = "tools.highlight.__main__:main"
 treeify = "tools.treeify.__main__:main"
 tree = "tools.tree.__main__:main"
 wes-diff = "wes.diff.__main__:main"
+clanker-box = "wes.clanker_box:main"
 
 [tool.setuptools]
 py-modules = ["explorer"]

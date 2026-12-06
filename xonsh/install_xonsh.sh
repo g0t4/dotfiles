@@ -3,13 +3,9 @@ dotfiles_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
 platform="$(uname -s)" || exit 1
 
 if [[ "$platform" == Linux ]] && command -v pacman >/dev/null && pacman -Q xonsh >/dev/null 2>&1; then
-    cat >&2 <<'CLANKER'
-+----------------------------------------------------------+
-| CLANKER                                                  |
-| Listen up, dumbass. We made this decision.               |
-| The pacman xonsh package is installed. Use uv only.      |
-+----------------------------------------------------------+
-CLANKER
+    python3 "$dotfiles_dir/tools/wes_package/wes/clanker_box.py" \
+        'Listen up, dumbass. We made this decision.' \
+        'The pacman xonsh package is installed. Use uv only.'
     exit 1
 fi
 
