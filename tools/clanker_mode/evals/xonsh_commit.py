@@ -1,6 +1,7 @@
-"""Replay the private nsfull commit decision. Print one JSON result per request.
+"""Replay commit or working-directory decisions from the private nsfull trace. Print one JSON result per request.
 
 Usage: python3 xonsh_commit.py TRACE --repeats 5 > private-results.jsonl
+Use --experiment cwd for the initial and post-cd working-directory comparisons.
 The trace and generated calls contain private data. Requests go to the LAN model.
 """
 
@@ -24,9 +25,15 @@ WARNING = "Hint: For a commit message spanning physical lines, use a triple-quot
 CASES = ("original", "tool-example", "system-example", "error-original", "error-hint")
 
 
+CWD_CUTOFFS = {"startup": 5, "after-cd": 12}
+CWD_CASES = tuple(f"{point}/{variant}" for point in CWD_CUTOFFS for variant in ("original", "cwd"))
+
+
 def payload(records, case):
     # One-based message 162 ends at sequence 242, message 164 at sequence 245.
     cutoff = 245 if case.startswith("error-") else 242
+    if case in CWD_CASES:
+        cutoff = CWD_CUTOFFS[case.split("/")[0]]
     messages = []
     for record in records:
         if record["sequence"] > cutoff:
@@ -35,6 +42,8 @@ def payload(records, case):
             tools = record["tools"]
         if record["type"] == "message":
             messages.append(record["message"].copy())
+    if case.endswith("/cwd"):
+        messages[0]["content"] += "\nInitial working directory: ~/repos/github/g0t4/dotfiles\n"
     if case == "tool-example":
         tools = json.loads(json.dumps(tools))
         shell = next(t["function"] for t in tools if t["function"]["name"] == "execute_in_current_xonsh")
@@ -51,13 +60,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--experiment", choices=("commit", "cwd"), default="commit")
     args = parser.parse_args()
+    cases = CWD_CASES if args.experiment == "cwd" else CASES
     records = [json.loads(line) for line in args.trace.read_text().splitlines()]
     by_seq = {r["sequence"]: r for r in records}
     if "SyntaxError: code: ~" not in by_seq[245]["message"]["content"] or "git commit" not in str(by_seq[244]["message"]["tool_calls"]):
         parser.error("Expected the nsfull trace with the failed commit at sequences 244–245")
     for trial in range(args.repeats):
-        for case in CASES[trial % len(CASES):] + CASES[:trial % len(CASES)]:
+        for case in cases[trial % len(cases):] + cases[:trial % len(cases)]:
             data = json.dumps(payload(records, case)).encode()
             request = Request(URL, data=data, headers={"Content-Type": "application/json"})
             with urlopen(request, timeout=180) as response:
