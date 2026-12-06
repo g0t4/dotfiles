@@ -29,11 +29,16 @@ CWD_CUTOFFS = {"startup": 5, "after-cd": 12}
 CWD_CASES = tuple(f"{point}/{variant}" for point in CWD_CUTOFFS for variant in ("original", "cwd"))
 
 
+REPO_LIST_CASES = ("startup/original", "startup/cwd", "no-list/original", "no-list/cwd")
+
+
 def payload(records, case):
     # One-based message 162 ends at sequence 242, message 164 at sequence 245.
     cutoff = 245 if case.startswith("error-") else 242
     if case in CWD_CASES:
         cutoff = CWD_CUTOFFS[case.split("/")[0]]
+    if case.startswith("no-list/"):
+        cutoff = CWD_CUTOFFS["startup"]
     messages = []
     for record in records:
         if record["sequence"] > cutoff:
@@ -42,6 +47,10 @@ def payload(records, case):
             tools = record["tools"]
         if record["type"] == "message":
             messages.append(record["message"].copy())
+    if case.startswith("no-list/"):
+        before, listing = messages[0]["content"].split("Primary repos you'll work with:\n", 1)
+        _, after = listing.split("\n\n", 1)
+        messages[0]["content"] = before + after
     if case.endswith("/cwd"):
         messages[0]["content"] += "\nInitial working directory: ~/repos/github/g0t4/dotfiles\n"
     if case == "tool-example":
@@ -60,9 +69,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--experiment", choices=("commit", "cwd"), default="commit")
+    parser.add_argument("--experiment", choices=("commit", "cwd", "repo-list"), default="commit")
     args = parser.parse_args()
-    cases = CWD_CASES if args.experiment == "cwd" else CASES
+    cases = {"commit": CASES, "cwd": CWD_CASES, "repo-list": REPO_LIST_CASES}[args.experiment]
     records = [json.loads(line) for line in args.trace.read_text().splitlines()]
     by_seq = {r["sequence"]: r for r in records}
     if "SyntaxError: code: ~" not in by_seq[245]["message"]["content"] or "git commit" not in str(by_seq[244]["message"]["tool_calls"]):
