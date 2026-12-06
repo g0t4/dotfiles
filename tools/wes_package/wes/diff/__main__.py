@@ -33,7 +33,7 @@ EXAMPLES = dedent("""
           --command 'git diff | delta' \\
           --problem 'New column is hard to see' changes.patch
         wes-diff -y --replay table-change
-        wes-diff --replay-all markdown-table-column
+        wes-diff --compare-case-viewers markdown-table-column
     ```
 
     Git integration examples
@@ -108,7 +108,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--staged", action="store_true", help="show the staged Git diff")
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
-    mode.add_argument("--replay-all", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
+    mode.add_argument("--compare-case-viewers", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
+    mode.add_argument("--replay-all", dest="compare_case_viewers", help=argparse.SUPPRESS)
     mode.add_argument("--ref", metavar="REF", help="show a Git commit or A..B range in Wes")
     mode.add_argument("--compare-ref", metavar="REF", help="show a Git commit or A..B range in Wes, Delta, and icdiff")
     mode.add_argument("--color-only", action="store_true", help="recolor stdin for Git's interactive patch filter")
@@ -142,7 +143,7 @@ def main(argv=None):
             parser.error("--capture requires --tool, --command, and --problem")
     elif any(value is not None for value in (args.tool, args.command, args.problem, args.expect)):
         parser.error("repro notes require --capture")
-    replay = args.replay if args.replay is not None else args.replay_all
+    replay = args.replay if args.replay is not None else args.compare_case_viewers
     if replay is not None and (args.paths or args.algorithm):
         parser.error("replay takes only a case name")
     ref = args.ref if args.ref is not None else args.compare_ref
@@ -216,7 +217,7 @@ def _render(patch, args, width, colored, *, labels=None):
         from . import render_color_only
 
         return render_color_only(patch, word_diff=args.word_diff, compact_headers=args.compact_headers)
-    if args.replay_all is not None or args.compare_ref is not None:
+    if args.compare_case_viewers is not None or args.compare_ref is not None:
         from .comparison import render_comparison
 
         return render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)

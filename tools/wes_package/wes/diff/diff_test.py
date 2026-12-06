@@ -23,7 +23,9 @@ def test_examples_are_available_with_and_without_the_option_reference(capsys):
     with pytest.raises(SystemExit) as exit_info:
         main(["--help"])
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out.endswith(examples)
+    help_text = capsys.readouterr().out
+    assert help_text.endswith(examples)
+    assert "--compare-case-viewers" in help_text and "--replay-all" not in help_text
 
 
 def test_examples_highlight_xonsh_commands_and_comments_only(capsys, monkeypatch):
@@ -100,7 +102,8 @@ def test_capture_preserves_patch_and_records_repro(tmp_path, capsysbinary, monke
     assert capsysbinary.readouterr().out == patch
 
 
-def test_replay_all_compares_the_patch_and_saved_hunks(tmp_path, capsysbinary, monkeypatch):
+@pytest.mark.parametrize("flag", ["--compare-case-viewers", "--replay-all"])
+def test_compare_case_viewers_renders_the_patch_and_saved_hunks(tmp_path, capsysbinary, monkeypatch, flag):
     from wes.diff import comparison
 
     case = tmp_path / "demo"
@@ -122,7 +125,7 @@ def test_replay_all_compares_the_patch_and_saved_hunks(tmp_path, capsysbinary, m
 
     monkeypatch.setattr(comparison.shutil, "which", lambda name: f"/test/{name}")
     monkeypatch.setattr(comparison.subprocess, "run", run)
-    assert main(["--replay-all", "demo", "--cases-dir", str(tmp_path), "--width", "80", "--color", "never"]) == 0
+    assert main([flag, "demo", "--cases-dir", str(tmp_path), "--width", "80", "--color", "never"]) == 0
     output = capsysbinary.readouterr().out
     wes, delta, icdiff = output.split(("─" * 80).encode())
     assert wes.startswith(b"=== Wes ===\n") and b"@@ first" in wes
