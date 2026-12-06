@@ -1,6 +1,6 @@
 from pathlib import Path
 import re
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, run
 
 import pytest
 import yaml
@@ -99,3 +99,21 @@ def test_compare_paths_obeys_diff_exit_status(tmp_path, capsysbinary):
     assert capsysbinary.readouterr().out == b""
     assert main([str(before), str(tmp_path / "missing")]) == 2
     assert capsysbinary.readouterr().err.startswith(b"wes-diff:")
+
+
+def test_staged_uses_index_and_accepts_path_filters(tmp_path, capsysbinary, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    run(["git", "init", "-q"], check=True)
+    for name in ("first file", "second"):
+        Path(name).write_text(f"staged {name}\n")
+    run(["git", "add", "--", "first file", "second"], check=True)
+    Path("first file").write_text("unstaged edit\n")
+
+    assert main(["--staged", "--color", "never"]) == 0
+    patch = capsysbinary.readouterr().out
+    assert b"+staged first file\n" in patch and b"+staged second\n" in patch
+    assert b"unstaged edit" not in patch
+    assert main(["--staged", "--color", "never", "--algorithm", "histogram", "--",
+                 "first file", "absent", "also absent"]) == 0
+    filtered = capsysbinary.readouterr().out
+    assert b"+staged first file\n" in filtered and b"+staged second\n" not in filtered

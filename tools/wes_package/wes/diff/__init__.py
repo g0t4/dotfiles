@@ -10,15 +10,19 @@ ALGORITHMS = ("myers", "minimal", "patience", "histogram")
 PATCH_OPTIONS = ("--no-color", "--no-ext-diff", "--no-textconv")
 
 
-def git_patch(paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None) -> bytes:
-    """Ask Git for the working-tree diff or a comparison of two paths."""
+def git_patch(
+    paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None, staged: bool = False
+) -> bytes:
+    """Ask Git for a working-tree, staged, or two-path diff."""
     command = ["git", "--no-pager", "diff", *PATCH_OPTIONS]
     if algorithm is not None:
         command.append(f"--diff-algorithm={algorithm}")
-    if paths:
+    if staged:
+        command.extend(("--staged", "--", *paths))
+    elif paths:
         command.extend(("--no-index", "--", *paths))
     result = subprocess.run(command, capture_output=True)
-    compared = paths and result.returncode == 1 and result.stdout
+    compared = not staged and paths and result.returncode == 1 and result.stdout
     if result.returncode != 0 and not compared:
         raise ValueError(result.stderr.decode(errors="replace").strip() or "git diff failed")
     return result.stdout

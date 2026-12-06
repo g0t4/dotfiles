@@ -165,7 +165,7 @@ def register_wes_git():
     abbr(re.compile('gdic\\d+'), abbr_from_fish_function('gdX'))
     abbr('gd_summary', 'git diff --summary')
     abbr('gd_worktree', 'git diff')
-    abbr('gds', 'git diff --staged')
+    abbr('gds', 'wes-diff -y --staged')
     abbr('gdics', 'git-icdiff --staged')
     abbr('gds_summary', 'git diff --staged --summary')
     abbr('git_diff_two_files', 'git diff --no-index')

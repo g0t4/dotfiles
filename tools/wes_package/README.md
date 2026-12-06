@@ -478,10 +478,13 @@ colors. This lexer only highlights text; it never applies a patch.
 it shows the current working-tree diff on a terminal and reads the patch when
 stdin is piped. Two paths are compared by Git. Choose an algorithm with
 `--algorithm myers|minimal|patience|histogram` when generating a comparison.
-Two-path comparisons exit with 1 when the paths differ and 2 on errors.
+Use `--staged` for the Git index diff, optionally followed by path filters.
+In Xonsh, `gds` expands to `wes-diff -y --staged`. Two-path comparisons exit
+with 1 when the paths differ and 2 on errors.
 
 ```sh
 wes-diff
+wes-diff -y --staged
 git diff --no-color --cached | wes-diff
 wes-diff changes.patch
 wes-diff --algorithm histogram before.lua after.lua

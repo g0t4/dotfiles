@@ -51,6 +51,9 @@ def test_static_git_abbreviation_and_cursor_marker():
     result, _ = git_abbreviations.expand(context("grstr", command_path=("grstr",)))
     assert result.text == "git restore --staged $(_repo_root)"
 
+    result, _ = git_abbreviations.expand(context("gds", command_path=("gds",)))
+    assert result.text == "wes-diff -y --staged"
+
 
 def test_git_scoped_option_applies_to_git_subcommands():
     git_abbreviations = registry()

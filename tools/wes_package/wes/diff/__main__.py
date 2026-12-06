@@ -16,7 +16,8 @@ def _read_patch(path: str | None) -> bytes:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wes-diff", description=__doc__)
-    parser.add_argument("paths", nargs="*", metavar="PATH", help="a patch, or two paths to compare")
+    parser.add_argument("paths", nargs="*", metavar="PATH",
+                        help="a patch, two paths to compare, or path filters for --staged")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
@@ -26,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--label-after", help="display label for the second path")
     parser.add_argument("--algorithm", choices=ALGORITHMS, help="Git algorithm for a new comparison")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--staged", action="store_true", help="show the staged Git diff")
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
     mode.add_argument("--replay-all", metavar="NAME", help="compare one case in Wes, Delta, and icdiff")
@@ -63,10 +65,10 @@ def main(argv=None):
         parser.error("Git revision modes take one ref or range")
     if args.view is not None and (ref is None or ".." not in ref):
         parser.error("--view requires a Git range")
-    if len(args.paths) > 2:
+    if not args.staged and len(args.paths) > 2:
         parser.error("provide one patch or two paths to compare")
 
-    compare = len(args.paths) == 2
+    compare = not args.staged and len(args.paths) == 2
     labels = None
     if args.label_before is not None or args.label_after is not None:
         if not (compare and args.side_by_side):
@@ -78,7 +80,7 @@ def main(argv=None):
         not args.paths and sys.stdin.isatty() and not args.capture
         and replay is None and ref is None and not args.color_only
     )
-    if args.algorithm and not (compare or working_tree or ref is not None):
+    if args.algorithm and not (args.staged or compare or working_tree or ref is not None):
         parser.error("--algorithm requires a new comparison")
 
     colored = args.color == "always" or (
@@ -109,8 +111,8 @@ def main(argv=None):
             return 0
         if replay is not None:
             patch = read_case(replay, args.cases_dir)
-        elif compare or working_tree:
-            patch = git_patch(args.paths, algorithm=args.algorithm)
+        elif args.staged or compare or working_tree:
+            patch = git_patch(args.paths, algorithm=args.algorithm, staged=args.staged)
         else:
             patch = _read_patch(next(iter(args.paths), None))
 
