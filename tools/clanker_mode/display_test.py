@@ -45,6 +45,26 @@ def test_panels_show_literal_arguments_and_results_with_viewer_style():
     assert "# Heading" in render(assistant_panel("# Heading", 100))
 
 
+def test_apply_patch_args_render_as_literal_diff_not_repr():
+    call = {
+        "name": "apply_patch",
+        "args": {
+            "patch": (
+                "*** Begin Patch\n"
+                "*** Add File: /tmp/test_clanker.txt\n"
+                "+Hello, Clanker Mode test file!\n"
+                "*** End Patch\n"
+            )
+        },
+    }
+    rendered = render(tool_panel(call, 100))
+    # The patch must appear as literal lines, not a Python repr with "\n" escapes.
+    assert "\\n" not in rendered
+    assert "*** Begin Patch" in rendered
+    assert "+Hello, Clanker Mode test file!" in rendered
+    assert "*** End Patch" in rendered
+
+
 def test_progress_precedes_execution_and_does_not_enter_tool_results(
     shell, tmp_path, capsys
 ):

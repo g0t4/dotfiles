@@ -56,6 +56,10 @@ def tool_panel(call, width, result=None):
     for name, value in call["args"].items():
         if name == "code" and isinstance(value, str):
             arguments.append(syntax(value, "xonsh", word_wrap=True))
+        elif name == "patch" and call["name"] == "apply_patch" and isinstance(value, str):
+            # Show apply_patch diffs as highlighted code, like the ask-openai.nvim
+            # viewer, instead of a Python repr with literal "\n" escapes.
+            arguments.append(syntax(value, "apply-patch", word_wrap=True))
         else:
             node = ToolTree(Text(f"{name}:", style="blue"))
             node.add(Pretty(value))
