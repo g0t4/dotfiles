@@ -4,11 +4,13 @@ from rich.padding import Padding
 from rich.panel import Panel
 from rich.text import Text
 
+from wes.printing.print import console
+
 
 @dataclass
 class MessagePanel:
     content: object
-    title: str
+    title: str | None
     color: str
     width: int
     align: str = "left"
@@ -28,7 +30,7 @@ class MessagePanel:
         bubble_width = min(limit, max(50, natural + 4))
         panel = Panel(
             self.content,
-            title=Text(self.title, style=self.color),
+            title=Text(self.title, style=self.color) if self.title else None,
             title_align=self.align,
             border_style=self.color,
             padding=(0, 1),
@@ -37,3 +39,12 @@ class MessagePanel:
         if self.align == "right":
             left += lane - bubble_width
         yield Padding(panel, (0, 0, 0, left), expand=False)
+
+
+def show_message(
+    title: str | None = None, text: str | None = None, color: str = "yellow"
+) -> None:
+    """Print a box as show_message(text) or show_message(title, text, color)."""
+    if text is None:
+        title, text = None, title
+    console.print(MessagePanel(Text(text or ""), title, color, console.width))

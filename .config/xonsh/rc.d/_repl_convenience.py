@@ -11,6 +11,9 @@ import importlib
 
 rich = LazyObject(lambda: importlib.import_module("rich"), globals(), "rich")
 inspect = LazyObject(lambda: rich.inspect, globals(), "inspect")
+show_message = LazyObject(
+    lambda: importlib.import_module("wes").show_message, globals(), "show_message"
+)
 #   => `inspect(@)`
 
 # * maybes
