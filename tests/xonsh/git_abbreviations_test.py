@@ -78,7 +78,7 @@ def test_gdlc_reviews_one_commit_by_position():
 
 def test_interactive_patch_shortcuts_use_compact_wes_headers():
     git_abbreviations = registry()
-    for trigger, operation in (("gap", "add"), ("grp", "restore")):
+    for trigger, operation in (("gap", "add"), ("grp", "restore"), ("grstp", "restore --staged")):
         result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
         assert result.text == (
             "git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers'"
@@ -88,10 +88,23 @@ def test_interactive_patch_shortcuts_use_compact_wes_headers():
 
 def test_glp_renders_git_log_patches_in_wes():
     git_abbreviations = registry()
-    for trigger, selection in (("glp", "'HEAD@{push}~1..HEAD'"), ("glp3", "-3")):
+    push_range = "'HEAD@{push}~1..HEAD'"
+    for trigger, pretty, selection in (
+        ("glp", "", push_range), ("glp3", "", "-3"),
+        ("glpf", "--pretty=full ", push_range), ("glpf3", "--pretty=full ", "-3"),
+    ):
         result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
-        git_command = f"git --no-pager log --patch --no-color {selection} "
+        git_command = f"git --no-pager log {pretty}--patch --no-color {selection} "
         assert result.text == f"{git_command}| wes-diff -y"
+        assert result.cursor == len(git_command)
+
+
+def test_show_and_unified_diff_shortcuts_leave_git_arguments_before_the_pipe():
+    git_abbreviations = registry()
+    for trigger, operation, layout in (("gsh", "show", " -y"), ("gdu", "diff", "")):
+        result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
+        git_command = f"git --no-pager {operation} --no-color "
+        assert result.text == f"{git_command}| wes-diff{layout}"
         assert result.cursor == len(git_command)
 
 

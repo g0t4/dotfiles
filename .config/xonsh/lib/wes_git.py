@@ -16,6 +16,9 @@ from wes_fish_bridge import (
 )
 
 
+_WES_PATCH_GIT = "git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers'"
+
+
 def _expand_gdlc(_context, match):
     offset = int(match[1]) - 1
     ref = f"HEAD~{offset}" if offset else "HEAD"
@@ -23,7 +26,8 @@ def _expand_gdlc(_context, match):
 
 
 def _expand_glp(_context, match):
-    return f"git --no-pager log --patch --no-color -{match[1]} %| wes-diff -y"
+    pretty = "--pretty=full " if match[1] else ""
+    return f"git --no-pager log {pretty}--patch --no-color -{match[2]} %| wes-diff -y"
 
 
 def register_wes_git():
@@ -87,7 +91,7 @@ def register_wes_git():
     abbr('gaa', 'git add --all')
     abbr('gaaa', 'git add --all')
     abbr('gau', 'git add --update')
-    abbr('gap', "git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers' add --patch")
+    abbr('gap', f"{_WES_PATCH_GIT} add --patch")
     abbr('gai', 'git add --interactive')
     abbr('gb', 'git branch')
     abbr('gbv', 'git branch -vv')
@@ -138,15 +142,15 @@ def register_wes_git():
     abbr('grm', 'git rm')
     abbr('grmc', 'git rm --cached')
     abbr('grst', 'git restore --staged')
-    abbr('grstp', 'git restore --staged --patch')
+    abbr('grstp', f"{_WES_PATCH_GIT} restore --staged --patch")
     abbr('grstr', 'git restore --staged $(_repo_root)')
-    abbr('grp', "git -c 'interactive.diffFilter=wes-diff --color-only --compact-headers' restore --patch")
+    abbr('grp', f"{_WES_PATCH_GIT} restore --patch")
     abbr('grss', 'git restore --source')
     abbr('grevp_upstream', 'git rev-parse @{upstream}')
     abbr('grevp_upstream_symbolic', 'git rev-parse --symbolic-full-name @{upstream}')
     abbr('grevp_push', 'git rev-parse @{push}')
     abbr('grevp_push_symbolic', 'git rev-parse --symbolic-full-name @{push}')
-    abbr('gsh', 'git show')
+    abbr('gsh', 'git --no-pager show --no-color %| wes-diff -y', cursor_marker="%")
     abbr('gsh_file', 'git --no-pager show HEAD:%', cursor_marker="%")
     abbr('gsps', 'git show --pretty=short --show-signature')
     abbr('gcat', 'git cat-file -p HEAD:%', cursor_marker="%")
@@ -170,7 +174,7 @@ def register_wes_git():
     abbr('gassumels', 'git ls-files -v | rg_grep ^h')
     abbr('gd', 'wes-diff -y')
     abbr('gdic', 'git-icdiff HEAD')
-    abbr('gdu', 'git -c delta.side-by-side=false diff ')
+    abbr('gdu', 'git --no-pager diff --no-color %| wes-diff', cursor_marker="%")
     abbr(re.compile('g[dt][u]*\\d+'), abbr_from_fish_function('gdX'))
     abbr(re.compile('gdic\\d+'), abbr_from_fish_function('gdX'))
     abbr('gd_summary', 'git diff --summary')
@@ -240,18 +244,17 @@ def register_wes_git():
     abbr('gout', 'git_unpushed_commits')
     abbr('gin', 'git_unpulled_commits')
     abbr('glp', "git --no-pager log --patch --no-color 'HEAD@{push}~1..HEAD' %| wes-diff -y", cursor_marker="%")
-    abbr('glpf', "git log --pretty=full --patch 'HEAD@{push}~1..HEAD'")
-    abbr(re.compile(r'glp([0-9]+)'), _expand_glp, cursor_marker="%")
-    abbr(re.compile(r'glpf\d+'), abbr_from_fish_function('glp_x'))
+    abbr('glpf', "git --no-pager log --pretty=full --patch --no-color 'HEAD@{push}~1..HEAD' %| wes-diff -y", cursor_marker="%")
+    abbr(re.compile(r'glp(f?)([0-9]+)'), _expand_glp, cursor_marker="%")
     abbr('gls', "git log --stat 'HEAD@{push}..HEAD'")
     abbr('glsf', "git log --pretty=full --stat 'HEAD@{push}..HEAD'")
     abbr(re.compile('gls[f]{0,1}\\d+'), abbr_from_fish_function('glsX'))
     abbr('glg', "git log --graph 'HEAD@{push}~1..HEAD'")
     abbr('ggsup', 'git branch --set-upstream-to=origin/$(git_current_branch)')
-    abbr('git_delta_copyable', 'git -c delta.side-by-side=false -c delta.line-numbers=false')
-    abbr('git_delta_side_by_side', 'git -c delta.side-by-side=true')
-    abbr('git_delta_unified', 'git -c delta.side-by-side=false')
-    abbr('git_delta_no_line_numbers', 'git -c delta.line-numbers=false')
+    abbr('git_delta_copyable', 'git -c core.pager=delta -c delta.side-by-side=false -c delta.line-numbers=false')
+    abbr('git_delta_side_by_side', 'git -c core.pager=delta -c delta.side-by-side=true')
+    abbr('git_delta_unified', 'git -c core.pager=delta -c delta.side-by-side=false')
+    abbr('git_delta_no_line_numbers', 'git -c core.pager=delta -c delta.line-numbers=false')
     abbr('git_ignore_space_changes', 'git diff --ignore-space-change')
     abbr('git_ignore_all_space', 'git diff --ignore-all-space')
     abbr('gdlc', 'wes-diff -y --ref HEAD')
