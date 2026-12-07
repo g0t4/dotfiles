@@ -117,6 +117,22 @@ take up to 16 inference turns. Render length is capped at 29 seconds so the
 complete soundtrack fits Gemma E4B's audio input. Video observations use four
 still frames per clip, so judging motion across joins still requires playback.
 
+## Test whether Gemma hears a clipped consonant
+
+With the zero-start A and B copies in the project asset root, run the audio-only
+splice experiment.
+
+```sh
+python3 tools/slop_reel/splice_audio_experiment.py --runs 3
+```
+
+Both WAVs join the same incoming excerpt of B after the word “noise” in A.
+One cuts A at 16.20s in the audible tail and the other at 16.46s in the quiet gap.
+The harness equalizes overall duration with padding at the far end. Gemma gets
+neither cut timings nor waveform images. Each seed tests both playback orders
+and judges each edit alone. The WAVs and scored replies go in the local
+validation directory.
+
 ## On-screen sensitive-element review
 
 Evaluate whether a vision-capable model can notice potentially sensitive elements in screenshots or video frames. Initial synthetic fixtures should include:
