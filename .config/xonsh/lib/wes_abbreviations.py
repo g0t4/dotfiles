@@ -337,6 +337,7 @@ def abbr(trigger, replacement, position: Literal["command", "anywhere"] = "comma
 
     return XONSH_ABBREVIATIONS.add(Abbreviation(trigger, replacement, position=position, **options))
 
-def reminder_abbr(trigger, replacement, **options):
+def reminder_abbr(triggers: str | list[str] | tuple[str, ...], replacement, **options):
     options.setdefault("reminder", True)
-    return abbr(trigger, replacement, **options)
+    names = (triggers,) if isinstance(triggers, str) else tuple(triggers)
+    return [abbr(name, replacement, **options) for name in names]

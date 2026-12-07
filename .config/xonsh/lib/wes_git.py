@@ -7,7 +7,7 @@ import os
 import platform
 
 from xonsh.built_ins import XSH
-from wes_abbreviations import abbr
+from wes_abbreviations import abbr, reminder_abbr
 from wes_fish_bridge import (
     wrap_fish_functions,
     abbr_from_fish_function,
@@ -111,7 +111,16 @@ def register_wes_git():
     abbr('gcan!', 'git commit -a --no-edit --amend')
     abbr('gco', 'git restore')
     abbr('gcob', 'git switch -c')
+    #
+    # FYI new sub-sub-commands help disambiguate the old --get/--set etc non-sensical commands... only use those if possible
     abbr('gconf', 'grc git config --list --show-origin --show-scope')
+    # getting values is trivial for single values but not for sections, so lets just use regexp always to avoid thinking about section vs one key/value pair
+    reminder_abbr(['gconfg', 'gconf_get'], 'git config get --all --show-names --regexp ^%', cursor_marker="%")
+    #
+    abbr('gconf_unset', 'git config unset')
+    abbr('gconf_set', 'git config set')
+    reminder_abbr('gconf_remove_section', 'git config remove-section')
+    #
     abbr('gnoconf', 'env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null grc git config --list --show-origin --show-scope')
     abbr('gnoconf_export', 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null')
     abbr('gcl', 'git clone --recurse-submodules')
@@ -299,5 +308,3 @@ def register_wes_git():
     abbr('gg', "git grep -Ee '%' $(git rev-list --all)", cursor_marker="%")
     abbr('ggc', "git grep -C10 -Ee '%' $(git rev-list --all)", cursor_marker="%")
     abbr('ggf', "git grep --function-context -Ee '%' $(git rev-list --all)", cursor_marker="%")
-
-
