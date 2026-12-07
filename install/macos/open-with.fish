@@ -19,13 +19,14 @@ for item in csv xls xlsx
     duti -s com.microsoft.Excel $item all
 end
 
-for item in wav mp3 mpc m4a m4v m4b mp4 m4p mpg mp2 mpeg mpe mpv m2v svi mxf roq nsv 3gp 3g2 aac aiff alac dvf msv flac gsm ogg ogv oga mogg opus ra rm rmvb raw tta voc wma wv webm mkv flv f4v f4p f4a f4b vob gif gifv mng avi mts m2ts ts mov qt wmv viv asf amv
-    # list of audio file extension: https://en.wikipedia.org/wiki/Audio_file_format#List_of_formats
-    # list of video file formats: https://en.wikipedia.org/wiki/Video_file_format
+# Video extensions declared by Slop Reel.app.
+for item in mp4 mov m4v mkv webm avi mpg mpeg mts m2ts ts ogv
+    duti -s com.g0t4.slop-reel $item viewer
+end
 
-    # duti -s org.videolan.vlc $item all
+# Keep IINA for audio and the remaining media formats.
+for item in wav mp3 mpc m4a m4b m4p mp2 mpe mpv m2v svi mxf roq nsv 3gp 3g2 aac aiff alac dvf msv flac gsm ogg oga mogg opus ra rm rmvb raw tta voc wma wv flv f4v f4p f4a f4b vob gif gifv mng qt wmv viv asf amv
     duti -s com.colliderli.iina $item all
-    # TEST DRIVE iina for video playback (i.e. back a frame, not just forward... though sometimes back doesn't work)
 end
 
 set exts xml dtd plist
