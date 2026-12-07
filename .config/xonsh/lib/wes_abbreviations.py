@@ -316,16 +316,24 @@ def reset_registry():
     return XONSH_ABBREVIATIONS
 
 
-def abbr(trigger, replacement, position: Literal["command", "anywhere"] = "command", **options):
+def abbr(
+    triggers: str | Pattern[str] | list[str | Pattern[str]] | tuple[str | Pattern[str], ...],
+    replacement: ExpansionValue | ExpansionCallback,
+    position: Literal["command", "anywhere"] = "command",
+    **options: Any,
+) -> Abbreviation | list[Abbreviation]:
+    """Register one or more abbreviations.
+
+    Returns a single Abbreviation for one trigger, or a list of Abbreviations
+    for multiple.
+    """
     if "commands" in options:
-        commands = options.get("commands")
+        commands = options["commands"]
         if isinstance(commands, str):
             options["commands"] = (commands,)
         elif isinstance(commands, list):
             options["commands"] = tuple(commands)
 
-    # TODO pass all all options as named options... and replicage that into reminder_abbr() below
-    """Register an abbreviation with declaration syntax close to Fish's."""
     # FYI < 1us per abbr to get source_file/source_line, so this is fine
     caller = inspect.currentframe()
     try:
@@ -335,9 +343,26 @@ def abbr(trigger, replacement, position: Literal["command", "anywhere"] = "comma
     finally:
         del caller
 
-    return XONSH_ABBREVIATIONS.add(Abbreviation(trigger, replacement, position=position, **options))
+    trigger_list = list(triggers) if isinstance(triggers, (list, tuple)) else [triggers]
+    if len(trigger_list) == 1:
+        return XONSH_ABBREVIATIONS.add(
+            Abbreviation(trigger_list[0], replacement, position=position, **options)
+        )
+    return [
+        XONSH_ABBREVIATIONS.add(
+            Abbreviation(trigger, replacement, position=position, **options)
+        )
+        for trigger in trigger_list
+    ]
 
-def reminder_abbr(triggers: str | list[str] | tuple[str, ...], replacement, **options):
+
+def reminder_abbr(
+    triggers: str | Pattern[str] | list[str | Pattern[str]] | tuple[str | Pattern[str], ...],
+    replacement: ExpansionValue | ExpansionCallback,
+    **options: Any,
+) -> Abbreviation | list[Abbreviation]:
+    """Register reminder abbreviations, returning a single Abbreviation for one
+    trigger, or a list of Abbreviations for multiple."""
     options.setdefault("reminder", True)
-    names = (triggers,) if isinstance(triggers, str) else tuple(triggers)
-    return [abbr(name, replacement, **options) for name in names]
+    return abbr(triggers, replacement, **options)
+
