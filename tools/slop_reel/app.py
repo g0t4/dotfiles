@@ -114,7 +114,6 @@ class Window(QMainWindow):
         left = QWidget()
         layout = QVBoxLayout(left)
         layout.addWidget(self.player, 1)
-        layout.addWidget(self.wave)
         controls = QHBoxLayout()
         for label, callback in [
             ("Play / Pause", self.toggle),
@@ -194,7 +193,13 @@ class Window(QMainWindow):
         split.addWidget(left)
         split.addWidget(right)
         split.setSizes([900, 500])
-        self.setCentralWidget(split)
+        workspace = QWidget()
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
+        workspace_layout.addWidget(split, 1)
+        workspace_layout.addWidget(self.wave)
+        self.setCentralWidget(workspace)
         for key, callback in [("F9", self.close), ("Ctrl+Return", self.send)]:
             if key == "F9" and hasattr(QApplication.instance(), "close_reviews"):
                 continue  # The desktop application owns one global quit action.
@@ -459,8 +464,7 @@ class Window(QMainWindow):
             self.wave.set_data(*result)
 
     def toggle_words(self, visible):
-        self.wave.words_visible = visible
-        self.wave.update()
+        self.wave.set_words_visible(visible)
         if visible and not (self.words_loading or self.words_loaded):
             self.words_loading = True
             self.words_button.setText("Aligning… · T")

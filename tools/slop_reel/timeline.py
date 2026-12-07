@@ -11,6 +11,8 @@ from media import WAVEFORM_PEAKS_PER_SECOND
 
 # Logical pixels per second. Fit scales with clip length and window width.
 SCALES = (None, 80, 400)
+WAVEFORM_FILL = 0.8
+MINIMUM_SCALE_PEAK = 0.05
 
 
 class Waveform(QWidget):
@@ -27,7 +29,7 @@ class Waveform(QWidget):
         self.words = ()
         self.word_starts = ()
         self.background = None
-        self.setFixedHeight(164)
+        self.setFixedHeight(192)
         self.setMouseTracking(True)
         self.setToolTip("Click to seek")
 
@@ -48,6 +50,11 @@ class Waveform(QWidget):
     def set_data(self, duration, peaks):
         self.duration, self.peaks = duration, peaks
         self.set_start(self.start)
+        self.background = None
+        self.update()
+
+    def set_words_visible(self, visible):
+        self.words_visible = visible
         self.background = None
         self.update()
 
@@ -95,18 +102,24 @@ class Waveform(QWidget):
         pixmap.fill(QColor("#171b23"))
         p = QPainter(pixmap)
         bottom = self.height() - 24
-        mid = bottom // 2
+        top = p.fontMetrics().height() + 17 if self.words_visible else 0
+        mid = (top + bottom) // 2
         p.setPen(QColor("#2a3644"))
         p.drawLine(0, mid, self.width(), mid)
         p.setPen(QColor("#6ab7c8"))
         peaks_per_pixel = WAVEFORM_PEAKS_PER_SECOND / self.scale
         first_peak = self.start * WAVEFORM_PEAKS_PER_SECOND
+        last_peak = int(first_peak + self.width() * peaks_per_pixel)
+        visible_peak = max(self.peaks[int(first_peak) : last_peak], default=0.0)
+        gain = (
+            (bottom - top) / 2 * WAVEFORM_FILL / max(MINIMUM_SCALE_PEAK, visible_peak)
+        )
         for x in range(self.width()):
             start = int(first_peak + x * peaks_per_pixel)
             if start >= len(self.peaks):
                 break
             stop = max(start + 1, int(first_peak + (x + 1) * peaks_per_pixel))
-            peak = round(min(1, max(self.peaks[start:stop])) * (mid - 5))
+            peak = round(max(self.peaks[start:stop]) * gain)
             p.drawLine(x, mid - peak, x, mid + peak)
         p.setPen(QColor("#778697"))
         p.drawLine(0, bottom, self.width(), bottom)

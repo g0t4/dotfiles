@@ -1,7 +1,7 @@
 # Slop Reel
 
-A local video inspection workbench: libmpv playback and waveform on the left,
-a video inspection agent on the right. It shares LangChain connections and the
+A local video inspection workbench with libmpv playback and agent chat above
+a full-width waveform timeline. It shares LangChain connections and the
 append-only trace serializer with Clanker, but runs in its own process/venv.
 
 ## Run
@@ -82,7 +82,9 @@ Existing files are preserved.
 - **?** outside the chat editor (or the **?** button): show keyboard shortcuts; Escape closes the reference.
 - Play/Pause button or Space outside the chat editor. Playback includes sound.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
-- Click the waveform to seek. Videos without audio still have a seekable timeline.
+- Click the waveform to seek. The waveform's display gain scales the largest
+  visible peak to about 80% of the plot height, with a gain limit for quiet
+  passages. Playback volume is independent. Silent clips still have a seekable timeline.
 - **⌘+ / ⌘−** (Ctrl on other platforms) cycles between Fit, 80 px/s, and 400 px/s.
   Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
   the playhead, and the view follows when playback leaves the visible range.

@@ -38,6 +38,15 @@ assert wave.x_at(46) - wave.x_at(45) == 80
 wave.zoom(-1)
 assert wave.start == 0
 assert wave.time_at(600) == 240
+
+# The display fills the plot even when the recorded peak is far below full scale.
+wave.set_data(1, [0.2] * 500)
+image = wave.draw_background().toImage()
+height = sum(image.pixelColor(300, y).name() == "#6ab7c8" for y in range(wave.height()))
+assert abs(height - (wave.height() - 24) * 0.8) <= 2
+wave.set_data(1, [0.0] * 500)
+image = wave.draw_background().toImage()
+assert sum(image.pixelColor(300, y).name() == "#6ab7c8" for y in range(wave.height())) <= 1
 """
     result = subprocess.run(
         [sys.executable, "-c", script],
