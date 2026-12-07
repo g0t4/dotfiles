@@ -6,6 +6,7 @@ from wes.treeify.icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
 from wes.treeify.tree import (
     Node,
     _icon_for_filename,
+    _strip_ansi,
     build_tree,
     render_tree,
     render_trees,
@@ -238,3 +239,94 @@ class TestIcons:
 def test_path_whitespace_is_preserved() -> None:
     output = treeify_paths([" leading.txt", "trailing.txt "])
     assert output == " leading.txt\ntrailing.txt "
+
+
+# Verbatim capture of ``fd --color always`` (fd 10.5.2) run in a directory
+# with files, subdirectories, and a symlink. fd colors a directory in two
+# different ways, so the same directory arrives in two raw forms:
+#
+#   dir entry line:  \x1b[1;34mcloud-init\x1b[0m\x1b[1;34m/\x1b[0m
+#       (name colored, reset, then '/' colored separately)
+#   file prefix line:  \x1b[1;34mcloud-init/\x1b[0mwsl-dotfiles.yaml
+#       (whole directory prefix colored as one unit)
+#
+# treeify must merge those into a single node.
+FD_COLOR_ALWAYS_LINES = [
+    "\x1b[1;32mbrews.fish\x1b[0m",
+    "\x1b[1;32mcargo.installs.fish\x1b[0m",
+    "\x1b[1;34mcloud-init\x1b[0m\x1b[1;34m/\x1b[0m",
+    "\x1b[1;34mcloud-init/\x1b[0mwsl-dotfiles.yaml",
+    "\x1b[1;34mdebian\x1b[0m\x1b[1;34m/\x1b[0m",
+    "\x1b[1;34mdebian/\x1b[0mlinux.fish",
+    "go.installs.fish",
+    "\x1b[1;34mmacos\x1b[0m\x1b[1;34m/\x1b[0m",
+    "\x1b[1;34mmacos/\x1b[0m\x1b[1;32mluarocks.fish\x1b[0m",
+    "\x1b[1;34mmacos/\x1b[0m\x1b[1;32mopen-with.fish\x1b[0m",
+    "\x1b[1;34mmacos/\x1b[0mopen-with.md",
+    "\x1b[1;32mnpms.installs.xsh\x1b[0m",
+    "\x1b[1;32msymlinks.py\x1b[0m",
+    "symlinks_test.py",
+    "\x1b[1;32mupdate_dotfiles_et_al.py\x1b[0m",
+    "\x1b[1;32muv_tools.pipx.installs.xsh\x1b[0m",
+]
+
+# Each directory appears exactly once. Colors are preserved; pieces whose
+# color fd left open get a reset appended so the style cannot bleed into
+# the branch characters of following lines.
+FD_COLOR_ALWAYS_EXPECTED = (
+    "\x1b[1;32mbrews.fish\x1b[0m\n"
+    "\x1b[1;32mcargo.installs.fish\x1b[0m\n"
+    "\x1b[1;34mcloud-init\x1b[0m\n"
+    "└── \x1b[0mwsl-dotfiles.yaml\x1b[0m\n"
+    "\x1b[1;34mdebian\x1b[0m\n"
+    "└── \x1b[0mlinux.fish\x1b[0m\n"
+    "go.installs.fish\n"
+    "\x1b[1;34mmacos\x1b[0m\n"
+    "├── \x1b[0m\x1b[1;32mluarocks.fish\x1b[0m\n"
+    "├── \x1b[0m\x1b[1;32mopen-with.fish\x1b[0m\n"
+    "└── \x1b[0mopen-with.md\x1b[0m\n"
+    "\x1b[1;32mnpms.installs.xsh\x1b[0m\n"
+    "\x1b[1;32msymlinks.py\x1b[0m\n"
+    "symlinks_test.py\n"
+    "\x1b[1;32mupdate_dotfiles_et_al.py\x1b[0m\n"
+    "\x1b[1;32muv_tools.pipx.installs.xsh\x1b[0m"
+)
+
+
+class TestColoredFdOutput:
+    """Regression tests: ``fd --color always`` input renders one node per path."""
+
+    def test_captured_fd_output(self) -> None:
+        assert treeify_paths(FD_COLOR_ALWAYS_LINES) == FD_COLOR_ALWAYS_EXPECTED
+
+    def test_colored_dir_entry_merges_with_file_prefix(self) -> None:
+        """A dir entry and the same dir as a file prefix become one node."""
+        lines = [
+            "\x1b[1;34msub\x1b[0m\x1b[1;34m/\x1b[0m",
+            "\x1b[1;34msub/\x1b[0mc.txt",
+        ]
+        roots = build_tree(lines)
+        assert len(roots) == 1
+        assert _strip_ansi(roots[0].name) == "sub"
+        assert [_strip_ansi(child.name) for child in roots[0].children] == ["c.txt"]
+
+    def test_colored_trailing_slash_marks_directory(self) -> None:
+        """A '/' followed by color resets still marks the component a directory."""
+        roots = build_tree(["\x1b[1;34memptydir\x1b[0m\x1b[1;34m/\x1b[0m"])
+        assert len(roots) == 1
+        assert roots[0].is_dir
+
+    def test_unclosed_color_gets_reset_appended(self) -> None:
+        """A piece whose color fd left open ends with a reset (no bleed)."""
+        output = treeify_paths(["\x1b[1;34msub/\x1b[0mc.txt"])
+        assert output == "\x1b[1;34msub\x1b[0m\n└── \x1b[0mc.txt\x1b[0m"
+
+    def test_icons_with_colored_output(self) -> None:
+        output = treeify_paths(
+            ["\x1b[1;34msub\x1b[0m\x1b[1;34m/\x1b[0m", "\x1b[1;34msub/\x1b[0mx.py"],
+            icons=True,
+        )
+        assert output == (
+            f"{FOLDER_ICON} \x1b[1;34msub\x1b[0m\n"
+            f"└── {FILE_ICONS['py']} \x1b[0mx.py\x1b[0m"
+        )

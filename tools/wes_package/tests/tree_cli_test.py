@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from wes.treeify.icons import FILE_ICONS, FOLDER_ICON
+from wes.treeify.tree import _strip_ansi
 from tools.tree.__main__ import _add_fd_options, _color_explicitly_set, _split_args
 
 
@@ -241,3 +242,38 @@ def test_tree_icons(tmp_path: Path) -> None:
         f"{FOLDER_ICON} sub\n"
         f"└── {FILE_ICONS['txt']} c.txt\n"
     )
+
+
+def test_colored_fd_output_does_not_duplicate_directories(tmp_path: Path) -> None:
+    """Regression: ``fd --color always | treeify`` renders one node per directory.
+
+    fd colors a directory differently on its own entry line (name and '/'
+    colored separately) than as part of a file path (whole prefix colored as
+    one unit), so the same directory arrives in two raw forms. treeify must
+    merge them into a single node.
+    """
+    (tmp_path / "a.txt").write_text("")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "c.txt").write_text("")
+
+    fd_result = subprocess.run(
+        ["fd", "--color", "always", "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert fd_result.returncode == 0, fd_result.stderr
+    assert "\x1b[" in fd_result.stdout  # sanity check: fd emitted colors
+
+    treeified = subprocess.run(
+        [sys.executable, "-m", "tools.treeify"],
+        cwd=WES_PACKAGE_DIR,
+        input=fd_result.stdout,
+        capture_output=True,
+        text=True,
+    )
+    assert treeified.returncode == 0, treeified.stderr
+
+    # Structure must match the uncolored pipeline; colors are preserved.
+    plain = run_tree(tmp_path, ".")
+    assert _strip_ansi(treeified.stdout) == plain.stdout
