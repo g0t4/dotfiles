@@ -18,8 +18,6 @@ from fixtures import SYNC_ASSET_PATH
 from media import WAVEFORM_PEAKS_PER_SECOND
 from media import waveform as waveform_peaks
 from usable_take_experiment import (
-    audio_part,
-    decode_soundtrack,
     quiet_intervals,
     request,
     whisperx_transcript,
@@ -27,9 +25,9 @@ from usable_take_experiment import (
 from word_alignment import aligned_transcript, read_words
 
 BRIEF = """Edit an intro to a hypothetical project using sources A and B. Decide
-what the intro is about from the footage. Both clips are already available
-through get_transcript and get_video. Call those tools with source IDs A and B
-to inspect the footage yourself. You may select and reorder excerpts.
+what the intro is about from the transcripts of A and B. Use get_transcript
+and get_waveform for speech and cut decisions. get_video can supply optional
+sampled video frames for visual checks. You may select and reorder excerpts.
 Leave about a quarter second of natural room tone before the first word and
 after the last word of the rendered intro. Use quiet source material next
 to the speech. Set the first source in-point about 0.25 seconds before its
@@ -42,13 +40,12 @@ out time and on the incoming source's in time before calling make_video.
 If you adjust a join, inspect both proposed boundary times before rendering.
 The waveform image includes aligned word brackets. If the waveform extends
 past a word bracket, preserve the trailing sound before cutting.
-Produce a real video with make_video. Use the tools to review the actual latest
-render before finishing. Call get_video with source render and media both, and
-call get_transcript with source render. Check the flow of adjacent excerpts, whether each
-thought is complete, and whether any speech is duplicated or clipped. Check the
-quiet lead-in and tail using the measured quiet intervals returned with the
-rendered soundtrack. Revise and render again if needed. When the video is ready, report the final cut list
-and what you verified in the render."""
+Produce a real video with make_video. Review the actual latest render using
+get_transcript and get_waveform. Inspect a waveform at every estimated join
+time returned by make_video; for a single cut inspect the ending. Check that
+the assembled sentences are complete and that the waveform has a quiet
+boundary. Revise and render again if needed. Report the actual final cut list
+and what you verified."""
 
 SOURCE = {"type": "string", "enum": ["A", "B", "render"]}
 
@@ -71,12 +68,8 @@ def tool(name, description, properties):
 TOOLS = [
     tool(
         "get_video",
-        "Inspect actual media. Video returns sampled JPEGs with times. "
-        "Audio returns the complete soundtrack.",
-        {
-            "source": SOURCE,
-            "media": {"type": "string", "enum": ["audio", "video", "both"]},
-        },
+        "Optionally inspect sampled video frames with timestamps.",
+        {"source": SOURCE},
     ),
     tool(
         "get_waveform",
@@ -197,48 +190,40 @@ def render_video(cuts, sources, target):
     return normalized
 
 
-def media_parts(path, mode):
+def video_frames(path):
     parts = []
     length = duration(path)
-    if mode in {"video", "both"}:
-        for fraction in (0.15, 0.4, 0.65, 0.9):
-            stamp = length * fraction
-            jpeg = subprocess.check_output(
-                [
-                    "ffmpeg",
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-ss",
-                    str(stamp),
-                    "-i",
-                    str(path),
-                    "-frames:v",
-                    "1",
-                    "-vf",
-                    "scale=640:-2",
-                    "-f",
-                    "mjpeg",
-                    "pipe:1",
-                ]
-            )
-            parts.extend(
-                [
-                    {"type": "text", "text": f"Frame near {stamp:.2f}s:"},
-                    {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": "data:image/jpeg;base64,"
-                            + base64.b64encode(jpeg).decode(),
-                        },
-                    },
-                ]
-            )
-    if mode in {"audio", "both"}:
+    for fraction in (0.15, 0.4, 0.65, 0.9):
+        stamp = length * fraction
+        jpeg = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                str(stamp),
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale=640:-2",
+                "-f",
+                "mjpeg",
+                "pipe:1",
+            ]
+        )
         parts.extend(
             [
-                {"type": "text", "text": f"Complete soundtrack ({length:.2f}s):"},
-                audio_part(decode_soundtrack(path)),
+                {"type": "text", "text": f"Frame near {stamp:.2f}s:"},
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": "data:image/jpeg;base64,"
+                        + base64.b64encode(jpeg).decode(),
+                    },
+                },
             ]
         )
     return parts
@@ -247,8 +232,9 @@ def media_parts(path, mode):
 def waveform(path, cut, context, target, words=()):
     cut, context = float(cut), float(context)
     length, peaks = waveform_peaks(path)
-    if not (0 <= cut <= length and 0.1 <= context <= 2):
+    if not (0 <= cut <= length + 0.001 and 0.1 <= context <= 2):
         raise ValueError("Use a cut within the video and 0.10–2 seconds of context")
+    cut = min(length, cut)
     start, end = max(0, cut - context), min(length, cut + context)
     rate = WAVEFORM_PEAKS_PER_SECOND
     window = peaks[int(start * rate) : math.ceil(end * rate)]
@@ -382,7 +368,8 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
     messages = [{"role": "user", "content": prompt}]
     inspected = set()
     latest = None
-    reviewed = set()
+    reviewed_transcript = False
+    pending_render_checks = []
     cuts = []
     render_number = 0
     waveform_number = 0
@@ -409,7 +396,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                     "messages": messages,
                     "temperature": 0.2,
                     "seed": 0,
-                    "max_tokens": 2048,
+                    "max_tokens": 4096,
                     "chat_template_kwargs": {"enable_thinking": False},
                 },
             )
@@ -417,7 +404,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
             record("assistant", message=answer)
             messages.append(answer)
             if not (calls := answer.get("tool_calls")):
-                if latest and reviewed == {"media", "transcript"}:
+                if latest and reviewed_transcript and not pending_render_checks:
                     return {
                         "video": str(latest),
                         "cuts": cuts,
@@ -427,9 +414,9 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                     {
                         "role": "user",
                         "content": "Use the available tools. Inspect A and B using get_transcript "
-                        "or get_video, render with make_video, then inspect the latest render's "
-                        "soundtrack and frame samples with get_video (media both), and its fresh "
-                        "transcript with get_transcript before finishing.",
+                        "or get_video, render with make_video, then inspect the latest render "
+                        "with get_transcript and get_waveform before finishing. "
+                        f"Remaining render waveform checks: {pending_render_checks}.",
                     }
                 )
                 continue
@@ -454,11 +441,20 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                         target = output / f"intro-{render_number:02d}.mp4"
                         cuts = render_video(args["cuts"], sources, target)
                         latest = target
-                        reviewed.clear()
+                        reviewed_transcript = False
+                        length = duration(target)
+                        pending_render_checks = [
+                            round(
+                                sum(item["out"] - item["in"] for item in cuts[:index]),
+                                3,
+                            )
+                            for index in range(1, len(cuts))
+                        ] or [round(length, 3)]
                         result = {
                             "render": target.name,
-                            "duration": duration(target),
+                            "duration": length,
                             "cuts": cuts,
+                            "review_waveform_at_seconds": pending_render_checks,
                         }
                     else:
                         source = args["source"]
@@ -466,23 +462,13 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                         if path is None:
                             raise ValueError("Render a video first")
                         if name == "get_video":
-                            mode = args["media"]
-                            if mode not in {"audio", "video", "both"}:
-                                raise ValueError("Unknown media mode")
-                            media = media_parts(path, mode)
+                            media = video_frames(path)
                             result = {
                                 "source": source,
                                 "file": path.name,
-                                "media": mode,
                                 "duration": duration(path),
                                 "attached": True,
                             }
-                            if source == "render" and mode in {"audio", "both"}:
-                                result["quiet_intervals_seconds_below_minus_35_db"] = (
-                                    quiet_intervals(path, minimum_seconds=0.1)
-                                )
-                            if source == "render" and mode == "both":
-                                reviewed.add("media")
                         elif name == "get_waveform":
                             waveform_number += 1
                             target = output / f"waveform-{waveform_number:02d}.png"
@@ -499,9 +485,15 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                                     ),
                                 )
                             ]
-                            seen_waveforms.add(
-                                (source, round(float(args["cut_seconds"]), 3))
-                            )
+                            marker = round(float(args["cut_seconds"]), 3)
+                            if source == "render":
+                                pending_render_checks = [
+                                    center
+                                    for center in pending_render_checks
+                                    if abs(center - marker) > 0.1
+                                ]
+                            else:
+                                seen_waveforms.add((source, marker))
                             result = {
                                 "source": source,
                                 "file": path.name,
@@ -521,7 +513,10 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                                 "transcript": text,
                             }
                             if source == "render":
-                                reviewed.add("transcript")
+                                result["quiet_intervals_seconds_below_minus_35_db"] = (
+                                    quiet_intervals(path, minimum_seconds=0.1)
+                                )
+                                reviewed_transcript = True
                         else:
                             raise ValueError(f"Unknown tool: {name}")
                         if source != "render":

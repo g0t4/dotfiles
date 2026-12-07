@@ -78,8 +78,8 @@ With the same A and B WhisperX JSON files, run the standalone editing agent.
 ./tools/slop_reel/.venv/bin/python tools/slop_reel/edit_agent_experiment.py "$eval_dir"
 ```
 
-Gemma starts with the brief, the two source IDs and durations, and four tools.
-`get_video` retrieves audio, sampled frames, or both. `get_transcript` returns
+The model starts with the brief, the two source IDs and durations, and four tools.
+`get_video` optionally retrieves sampled video frames. `get_transcript` returns
 the cached source transcript or runs WhisperX on the latest render.
 `get_waveform` gives Gemma a PNG with source timestamps and a red marker at a
 proposed cut, with up to two seconds of context either side. Each image uses
@@ -88,14 +88,15 @@ and is saved in the run directory for comparison.
 `make_video` renders a new MP4 from source-relative cut ranges. The harness
 requires both sources to be inspected before rendering. Each internal join
 also requires a waveform centered on each exact source boundary in an earlier
-tool round. If Gemma moves either boundary, it must retrieve the waveform at
-the new time before rendering. The harness requires a fresh
-transcript and audio with sampled frames from the latest render before accepting
-a final answer. A new render resets that review requirement.
+tool round. If the model moves either boundary, it must retrieve the waveform at
+the new time before rendering. The harness requires a fresh transcript and a
+waveform near each estimated join in the latest render before accepting a final
+answer. For a single cut, it requires a waveform at the ending. A new render
+resets that review requirement. No audio attachments are sent to the model.
 
 The edit brief asks for about 0.25 seconds of source room tone at each outside
-edge. The render's media observation reports quiet intervals of at least 0.10
-seconds below −35 dB to help Gemma check both ends. Pass `--revise` with a
+edge. The render's transcript observation also reports quiet intervals of at
+least 0.10 seconds below −35 dB to help check both ends. Pass `--revise` with a
 previous run's `final.json` to adjust the outer edges while preserving the
 internal cut points. Add `--review-joins` to move internal cut points while
 keeping the outer edges fixed. Add `--brief` to pass a specific editor note.
@@ -113,8 +114,8 @@ source_dir="${source_clip%/*}-zero-start"
 
 Every run creates a new directory with its MP4s, tool trace, and `final.json`
 containing the actual rendered cut list and the model's review. The agent can
-take up to 16 inference turns. Render length is capped at 29 seconds so the
-complete soundtrack fits Gemma E4B's audio input. Video observations use four
+take up to 16 inference turns. The intro is capped at 29 seconds. Optional video
+observations use four
 still frames per clip, so judging motion across joins still requires playback.
 
 ## Test whether Gemma hears a clipped consonant
