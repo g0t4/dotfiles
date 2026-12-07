@@ -1,1 +1,6 @@
 *.lua diff=lua
+*.py diff=python
+*.md diff=markdown
+*.xsh diff=xonsh
+*.yaml diff=yaml
+*.yml diff=yaml
