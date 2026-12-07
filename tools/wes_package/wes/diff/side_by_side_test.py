@@ -15,11 +15,9 @@ def test_catalog_side_by_side(case_path):
     columns = render_side_by_side(patch, width=41, colored=False).decode().splitlines()
     assert any(" │ " in line for line in columns)
     assert all(cell_len(line) <= 41 for line in columns)
-    assert all(line.startswith("│ ") for line in columns if " │ " in line)
-    assert {
-        cell_len(line.split(" │ ", 1)[0])
-        for line in columns if " │ " in line
-    } == {20}
+    rows = [line for line in columns if line.startswith("    │ ")]
+    assert rows
+    assert {6 + cell_len(line[6:].split(" │ ", 1)[0]) for line in rows} == {22}
     if "side_by_side" not in notes:
         return
 
@@ -88,7 +86,7 @@ def test_file_headings_group_with_the_first_hunk():
              b"@@ -5 +5 @@ later\n-old\n+new\n"
              b"--- a/second\n+++ b/second\n@@ -2 +2 @@ begin\n-old\n+new\n")
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert [row for row in rows if not row.startswith("│ ")] == [
+    assert [row for row in rows if not row.startswith("    │ ")] == [
         "  first", "    @@ begin", "", "    @@ later", "", "  second", "    @@ begin",
     ]
 
@@ -137,8 +135,8 @@ def test_binary_deletion_heading_uses_file_mode_when_path_pair_is_absent():
 def test_row_markers_precede_right_aligned_numbers_and_literal_signs():
     patch = b"@@ -9,2 +99,2 @@\n context\n-- literal minus\n++ literal plus\n"
     _, context, changed = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert [pane.rstrip() for pane in context.split(" │ ")] == ["│     9 context", "   99 context"]
-    assert [pane.rstrip() for pane in changed.split(" │ ")] == ["│ -  10 - literal minus", "+ 100 + literal plus"]
+    assert [pane.rstrip() for pane in context[4:].split(" │ ")] == ["│     9 context", "   99 context"]
+    assert [pane.rstrip() for pane in changed[4:].split(" │ ")] == ["│ -  10 - literal minus", "+ 100 + literal plus"]
 
 
 def test_colored_rails_replace_signs_even_on_wrapped_rows():
@@ -148,14 +146,14 @@ def test_colored_rails_replace_signs_even_on_wrapped_rows():
     _, context, *changed = render_side_by_side(patch, width=41).decode().splitlines()
     palette = load_palette()
     red, green, blue = bytes.fromhex(palette["diff_delete"][1:])
-    deleted_rail = f"\x1b[38;2;{red};{green};{blue}m  │ "
+    deleted_rail = f"\x1b[38;2;{red};{green};{blue}m    │ "
     red, green, blue = bytes.fromhex(palette["comment"][1:])
     neutral = f"\x1b[38;2;{red};{green};{blue}m"
-    assert context.startswith(neutral + "  │ ")
+    assert context.startswith(neutral + "    │ ")
     assert len(changed) > 1
     assert all(row.startswith(deleted_rail) and neutral + "   │ " in row for row in changed)
     first = re.sub(r"\x1b\[[\d;]*m", "", changed[0])
-    assert first.startswith("  │ 10 - literal")
+    assert first.startswith("    │ 10 - literal")
 
 
 def test_added_rail_uses_addition_color():
@@ -198,10 +196,10 @@ def test_one_sided_file_keeps_the_other_gutter_empty(marker, header, populated):
     # Adapted from Delta's fitting one-sided line tests. The second line
     # exactly fills the 14 content cells in an 18-cell pane.
     patch = f"{header}\n{marker}one\n{marker}12345678901234\n".encode()
-    rows = render_side_by_side(patch, width=41, colored=False).decode().splitlines()[1:]
+    rows = render_side_by_side(patch, width=45, colored=False).decode().splitlines()[1:]
     assert len(rows) == 2
     for index, (row, content) in enumerate(zip(rows, ("one", "12345678901234")), start=1):
-        panes = row.removeprefix("│ ").split(" │ ")
+        panes = row.removeprefix("    │ ").split(" │ ")
         assert panes[populated].rstrip() == f"{marker} {index} {content}"
         assert not panes[1 - populated].strip()
 
@@ -215,7 +213,7 @@ def test_log_headings_group_commits_with_their_first_file(heading):
     patch = f"{heading}\n\n{file_patch}123456abc Earlier change\n\n{file_patch}"
     rows = render_side_by_side(patch.encode(), width=80, colored=False).decode().splitlines()
 
-    assert [row for row in rows if not row.startswith("│ ")] == [
+    assert [row for row in rows if not row.startswith("    │ ")] == [
         heading, "  example.py", "    @@ example", "",
         "123456abc Earlier change", "  example.py", "    @@ example",
     ]

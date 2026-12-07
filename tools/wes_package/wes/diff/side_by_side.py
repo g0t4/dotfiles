@@ -288,7 +288,8 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
     file_indent = "  " if line_numbers else ""
     hunk_indent = "    " if line_numbers else "  "
     row_colors = {"-": colors["diff_delete"], "+": colors["diff_add"], " ": colors["comment"]}
-    rail_text = ("  │ ", "   │ ") if colored else ("│ ", " │ ")
+    left_rail_indent = hunk_indent if line_numbers or colored else ""
+    rail_text = (f"{left_rail_indent}│ ", "   │ " if colored else " │ ")
     rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
              for rail in rail_text]
     pane_width = (width - sum(rail[" "].cell_len for rail in rails)) // 2
