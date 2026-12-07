@@ -1,6 +1,6 @@
 # Slop Reel evaluation notes and TODOs
 
-This document tracks evaluation ideas that are not yet implemented. Keep deterministic fixtures, autonomous model behavior, human judgment, and future editing actions distinct in both traces and reporting.
+This document tracks standalone evaluations and future experiments. Keep deterministic fixtures, autonomous model behavior, human judgment, and future editing actions distinct in both traces and reporting.
 
 ## Current foundation and scope
 
@@ -11,6 +11,46 @@ The change index is an in-memory list of threshold-crossing transitions rebuilt 
 See [README.md](README.md) for implemented behavior and [NOTES.md](NOTES.md) for the broader black-frame, audio/video synchronization, model-input sizing, and ASR-timing evaluation backlog. This document expands the sensitive-content and editorial-review experiments; it does not replace that backlog. Existing fixture and player tests validate mechanics, not model detection quality.
 
 For future eval runs, reuse the shared append-only JSONL trace format with `trace_type=slop_reel`, but save validation traces/artifacts under the sibling `~/.local/state/nvim/ask-openai/slop_reel_validation/` directory. Retain exact model-visible inputs, model/backend/settings, prompt and tool versions, preprocessing transforms, source-frame mappings, responses, failures, and human judgments. Chat already records tool calls/replies and automatically generated image observations in its message stream; `metadata.tool_observation` links those observations to call IDs. Additional eval judgments/metrics will need an explicit schema. Follow the [test media policy](NOTES.md#test-media-policy) for original course clips and generated assets.
+
+## Usable take recognition
+
+Set `dropbox_sync_dir` as described in the [test media policy](NOTES.md#test-media-policy).
+From the repository root, use the standalone script to compare Gemma's editorial
+judgment on the same course clip with different inputs.
+
+```sh
+python3 tools/slop_reel/usable_take_experiment.py --runs 3
+python3 tools/slop_reel/usable_take_experiment.py --chunk-seconds 4 --runs 3
+python3 tools/slop_reel/usable_take_experiment.py --transcribe-spans --runs 3
+```
+
+The default sends one WAV. Fixed-size chunks expose their start and end times.
+The speech-span mode transcribes each span with Gemma, using FFmpeg quiet
+intervals of at least 0.65 seconds at −35 dB to split the audio. A separate
+Gemma request reviews the resulting timestamped transcript.
+
+For a comparison using WhisperX word alignment, generate the transcript locally
+and reuse the JSON across eval runs. The harness groups aligned words into
+text spans at gaps of at least 0.85 seconds and supplies each span's boundaries.
+
+```sh
+eval_dir="$HOME/.local/state/nvim/ask-openai/slop_reel_validation/usable-take"
+mkdir -p "$eval_dir"
+source_clip=$(python3 tools/slop_reel/usable_take_experiment.py --print-source)
+HF_HUB_DISABLE_IMPLICIT_TOKEN=1 uvx --python 3.12 whisperx "$source_clip" \
+  --model small.en --language en --device cpu --compute_type int8 \
+  --vad_method silero --output_format json --output_dir "$eval_dir"
+python3 tools/slop_reel/usable_take_experiment.py --whisperx-json "$eval_dir/A.133ms.json" \
+  > "$eval_dir/whisperx-review.jsonl"
+```
+
+The scorer expects one range near 10–17 seconds with a tolerance of 1.5 seconds
+per boundary. It reports matching ranges and extra recommendations. The labels
+stay local to the scorer. Review the model's explanations for whether it
+recognized the setup chatter, the complete first point, and the trailing
+unfinished thought. JSON Lines output includes the model input text, settings,
+replies, and request times. The evaluation uses audio or transcripts and
+leaves visual evidence and jump-cut placement for separate trials.
 
 ## On-screen sensitive-element review
 
