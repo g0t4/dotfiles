@@ -112,6 +112,15 @@ source_dir="${source_clip%/*}-zero-start"
   --source-dir "$source_dir"
 ```
 
+To compare unguided edit lists, add `--list-only`. This supplies the two
+transcripts and asks for an ordered list of source IDs and ranges. Waveform and
+frame tools remain available. The mode does not render videos.
+
+```sh
+./tools/slop_reel/.venv/bin/python tools/slop_reel/edit_agent_experiment.py "$eval_dir" \
+  --source-dir "$source_dir" --list-only
+```
+
 Every run creates a new directory with its MP4s, tool trace, and `final.json`
 containing the actual rendered cut list and the model's review. The agent can
 take up to 16 inference turns. The intro is capped at 29 seconds. Optional video

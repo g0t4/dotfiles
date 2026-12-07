@@ -341,7 +341,7 @@ def preserve_revision_scope(cuts, prior, revise_joins):
             )
 
 
-def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
+def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only):
     base_url = os.environ.get(
         "SLOP_REEL_BASE_URL", "http://build21.lan:8011/v1"
     ).rstrip("/")
@@ -351,6 +351,19 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
     )
     lengths = {key: round(duration(path), 3) for key, path in sources.items()}
     prompt = f"{BRIEF}\nAvailable source durations in seconds: {json.dumps(lengths)}."
+    available_tools = TOOLS
+    if list_only:
+        prompt = (
+            "Propose an edit list for a short intro using these recordings. "
+            "Return the clips in order with their source IDs and in/out times in seconds."
+        )
+        for key, path in transcripts.items():
+            prompt += f"\n\nSource {key} transcript:\n{whisperx_transcript(path)}"
+        available_tools = [
+            definition
+            for definition in TOOLS
+            if definition["function"]["name"] in {"get_waveform", "get_video"}
+        ]
     if prior_cuts:
         scope = (
             "Keep the outside edges fixed. Review each internal join and adjust "
@@ -384,7 +397,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
             model=model,
             brief=prompt,
             sources={key: str(path.resolve()) for key, path in sources.items()},
-            tools=TOOLS,
+            tools=available_tools,
         )
         for _ in range(16):
             response = request(
@@ -392,7 +405,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                 "chat/completions",
                 {
                     "model": model,
-                    "tools": TOOLS,
+                    "tools": available_tools,
                     "messages": messages,
                     "temperature": 0.2,
                     "seed": 0,
@@ -404,6 +417,16 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
             record("assistant", message=answer)
             messages.append(answer)
             if not (calls := answer.get("tool_calls")):
+                if list_only and answer.get("content"):
+                    return {"model": model, "edit_list": answer["content"]}
+                if list_only:
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": "Please return the proposed edit list.",
+                        }
+                    )
+                    continue
                 if latest and reviewed_transcript and not pending_render_checks:
                     return {
                         "video": str(latest),
@@ -427,6 +450,10 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                 media = []
                 try:
                     args = json.loads(call["function"]["arguments"])
+                    if list_only and name not in {"get_waveform", "get_video"}:
+                        raise ValueError(
+                            "Only source waveform and frame inspection are available"
+                        )
                     if name == "make_video":
                         if inspected != set(sources):
                             raise ValueError(
@@ -575,7 +602,14 @@ def main():
         help="revise internal joins while keeping the outside edges fixed",
     )
     parser.add_argument("--brief", help="editor note for this run")
+    parser.add_argument(
+        "--list-only",
+        action="store_true",
+        help="propose an edit list without rendering",
+    )
     args = parser.parse_args()
+    if args.list_only and args.revise:
+        parser.error("--list-only cannot revise an existing render")
     if args.review_joins and not args.revise:
         parser.error("--review-joins requires --revise")
     video_dir = args.source_dir
@@ -605,7 +639,13 @@ def main():
             parser.error(f"missing input: {path}")
     prior_cuts = json.loads(args.revise.read_text())["cuts"] if args.revise else None
     result = run(
-        sources, transcripts, output, prior_cuts, args.review_joins, args.brief
+        sources,
+        transcripts,
+        output,
+        prior_cuts,
+        args.review_joins,
+        args.brief,
+        args.list_only,
     )
     final = json.dumps(result, indent=2)
     (output / "final.json").write_text(final + "\n")
