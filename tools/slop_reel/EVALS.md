@@ -82,8 +82,9 @@ Gemma starts with the brief, the two source IDs and durations, and four tools.
 `get_video` retrieves audio, sampled frames, or both. `get_transcript` returns
 the cached source transcript or runs WhisperX on the latest render.
 `get_waveform` gives Gemma a PNG with source timestamps and a red marker at a
-proposed cut, with up to two seconds of context either side. Each image is
-scaled to its own peak and saved in the run directory for comparison.
+proposed cut, with up to two seconds of context either side. Each image uses
+the same native-rate peak buckets as the app, overlays WhisperX word brackets,
+and is saved in the run directory for comparison.
 `make_video` renders a new MP4 from source-relative cut ranges. The harness
 requires both sources to be inspected before rendering. Each internal join
 also requires a waveform centered on each exact source boundary in an earlier
@@ -98,6 +99,17 @@ seconds below −35 dB to help Gemma check both ends. Pass `--revise` with a
 previous run's `final.json` to adjust the outer edges while preserving the
 internal cut points. Add `--review-joins` to move internal cut points while
 keeping the outer edges fixed. Add `--brief` to pass a specific editor note.
+
+To test the zero-start copies, point the agent at the normalized source directory.
+It aligns fresh transcripts with those copies instead of using the originals'
+transcripts.
+
+```sh
+source_clip=$(python3 tools/slop_reel/usable_take_experiment.py --print-source)
+source_dir="${source_clip%/*}-zero-start"
+./tools/slop_reel/.venv/bin/python tools/slop_reel/edit_agent_experiment.py "$eval_dir" \
+  --source-dir "$source_dir"
+```
 
 Every run creates a new directory with its MP4s, tool trace, and `final.json`
 containing the actual rendered cut list and the model's review. The agent can

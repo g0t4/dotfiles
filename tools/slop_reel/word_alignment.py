@@ -31,6 +31,10 @@ def read_words(path):
 
 
 def align_words(video, commands):
+    return read_words(aligned_transcript(video, commands))
+
+
+def aligned_transcript(video, commands):
     video = Path(video).resolve()
     info = video.stat()
     key = hashlib.sha256(
@@ -41,7 +45,7 @@ def align_words(video, commands):
     cache.mkdir(parents=True, exist_ok=True)
     cached = cache / f"{key}.json"
     if cached.is_file():
-        return read_words(cached)
+        return cached
     with tempfile.TemporaryDirectory(dir=cache) as folder:
         audio = Path(folder) / "timeline.wav"
         commands.output(
@@ -92,6 +96,6 @@ def align_words(video, commands):
             env=env,
         )
         result = audio.with_suffix(".json")
-        words = read_words(result)
+        read_words(result)
         result.replace(cached)
-    return words
+    return cached

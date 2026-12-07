@@ -5,16 +5,18 @@ import base64
 import json
 import math
 import os
+import shutil
 import subprocess
-import sys
 import tempfile
-from array import array
 from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from commands import Commands
 from fixtures import SYNC_ASSET_PATH
+from media import WAVEFORM_PEAKS_PER_SECOND
+from media import waveform as waveform_peaks
 from usable_take_experiment import (
     audio_part,
     decode_soundtrack,
@@ -22,6 +24,7 @@ from usable_take_experiment import (
     request,
     whisperx_transcript,
 )
+from word_alignment import aligned_transcript, read_words
 
 BRIEF = """Edit an intro to a hypothetical project using sources A and B. Decide
 what the intro is about from the footage. Both clips are already available
@@ -37,7 +40,8 @@ first in-point and last out-point to look for sound that crosses a cut.
 For every internal join, use get_waveform centered on the outgoing source's
 out time and on the incoming source's in time before calling make_video.
 If you adjust a join, inspect both proposed boundary times before rendering.
-A transcript word endpoint can omit an audible consonant or breath.
+The waveform image includes aligned word brackets. If the waveform extends
+past a word bracket, preserve the trailing sound before cutting.
 Produce a real video with make_video. Use the tools to review the actual latest
 render before finishing. Call get_video with source render and media both, and
 call get_transcript with source render. Check the flow of adjacent excerpts, whether each
@@ -240,24 +244,19 @@ def media_parts(path, mode):
     return parts
 
 
-def waveform(path, cut, context, target):
+def waveform(path, cut, context, target, words=()):
     cut, context = float(cut), float(context)
-    length = duration(path)
+    length, peaks = waveform_peaks(path)
     if not (0 <= cut <= length and 0.1 <= context <= 2):
         raise ValueError("Use a cut within the video and 0.10–2 seconds of context")
     start, end = max(0, cut - context), min(length, cut + context)
-    samples = array("h", decode_soundtrack(path))
-    if sys.byteorder != "little":
-        samples.byteswap()
-    start_sample, end_sample = round(start * 16000), round(end * 16000)
-    # The decoded audio can end slightly before the video.
-    window = samples[start_sample:end_sample]
-    window.extend([0] * (end_sample - start_sample - len(window)))
+    rate = WAVEFORM_PEAKS_PER_SECOND
+    window = peaks[int(start * rate) : math.ceil(end * rate)]
     image = Image.new("RGB", (820, 290), "#101820")
     draw = ImageDraw.Draw(image)
-    left, right, center, height = 42, 778, 141, 94
+    left, right, center, height = 42, 778, 153, 76
     width = right - left
-    peak = max(1, abs(min(window)), abs(max(window)))
+    peak = max(window, default=0) or 1
     draw.text(
         (left, 13),
         f"{path.name}   |   proposed cut {cut:.3f} s",
@@ -265,20 +264,25 @@ def waveform(path, cut, context, target):
         font_size=18,
     )
     draw.line((left, center, right, center), fill="#516170")
+
+    def x_at(time):
+        return left + (time - start) / (end - start) * width
+
     for column in range(width):
-        lo = column * len(window) // width
-        hi = (column + 1) * len(window) // width
-        values = window[lo:hi]
+        lo = int((start + column / width * (end - start)) * rate)
+        hi = max(lo + 1, int((start + (column + 1) / width * (end - start)) * rate))
+        amplitude = max(peaks[lo:hi], default=0) * height / peak
         x = left + column
-        draw.line(
-            (
-                x,
-                center - max(values) * height / peak,
-                x,
-                center - min(values) * height / peak,
-            ),
-            fill="#78dce8",
-        )
+        draw.line((x, center - amplitude, x, center + amplitude), fill="#78dce8")
+    label_end = left
+    for word in words:
+        if word.end <= start or word.start >= end:
+            continue
+        x0, x1 = x_at(max(start, word.start)), x_at(min(end, word.end))
+        draw.line(((x0, 69), (x0, 60), (x1, 60), (x1, 69)), fill="#e77d83")
+        if x0 >= label_end:
+            draw.text((x0 + 2, 42), word.text, fill="#f5e6e9", font_size=15)
+            label_end = x0 + draw.textlength(word.text, font_size=15) + 5
     for index in range(5):
         fraction = index / 4
         x = left + fraction * width
@@ -290,8 +294,8 @@ def waveform(path, cut, context, target):
             fill="#ffffff",
             font_size=15,
         )
-    marker = left + (cut - start) / (end - start) * width
-    draw.line((marker, 40, marker, 237), fill="#ff625e", width=2)
+    marker = x_at(cut)
+    draw.line((marker, 60, marker, 237), fill="#ff625e", width=2)
     draw.text(
         (right, 16),
         "Amplitude scaled to this window",
@@ -309,42 +313,11 @@ def waveform(path, cut, context, target):
     }
 
 
-def transcribe(path):
+def render_transcript(path):
     output = path.with_suffix(".json")
     if not output.exists():
-        env = os.environ.copy()
-        env.pop("HF_TOKEN", None)
-        env.pop("HUGGING_FACE_HUB_TOKEN", None)
-        env["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
-        with path.with_suffix(".whisperx.log").open("w") as log:
-            subprocess.run(
-                [
-                    "uvx",
-                    "--python",
-                    "3.12",
-                    "whisperx",
-                    str(path),
-                    "--model",
-                    "small.en",
-                    "--language",
-                    "en",
-                    "--device",
-                    "cpu",
-                    "--compute_type",
-                    "int8",
-                    "--vad_method",
-                    "silero",
-                    "--output_format",
-                    "json",
-                    "--output_dir",
-                    str(path.parent),
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                env=env,
-                check=True,
-            )
-    return whisperx_transcript(output)
+        shutil.copyfile(aligned_transcript(path, Commands()), output)
+    return output
 
 
 def require_join_waveforms(cuts, seen):
@@ -419,7 +392,13 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
         def record(event, **data):
             print(json.dumps({"event": event, **data}), file=trace, flush=True)
 
-        record("start", model=model, brief=prompt, tools=TOOLS)
+        record(
+            "start",
+            model=model,
+            brief=prompt,
+            sources={key: str(path.resolve()) for key, path in sources.items()},
+            tools=TOOLS,
+        )
         for _ in range(16):
             response = request(
                 base_url,
@@ -513,6 +492,11 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                                     args["cut_seconds"],
                                     args["context_seconds"],
                                     target,
+                                    read_words(
+                                        render_transcript(path)
+                                        if source == "render"
+                                        else transcripts[source]
+                                    ),
                                 )
                             ]
                             seen_waveforms.add(
@@ -526,10 +510,10 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
                                 "attached": True,
                             }
                         elif name == "get_transcript":
-                            text = (
-                                transcribe(path)
+                            text = whisperx_transcript(
+                                render_transcript(path)
                                 if source == "render"
-                                else whisperx_transcript(transcripts[source])
+                                else transcripts[source]
                             )
                             result = {
                                 "source": source,
@@ -584,6 +568,11 @@ def main():
         type=Path,
         help="directory containing the A and B WhisperX JSON files",
     )
+    parser.add_argument(
+        "--source-dir",
+        type=Path,
+        help="alternate A/B source directory; generate matching transcripts",
+    )
     parser.add_argument("--revise", type=Path, help="prior final.json to revise")
     parser.add_argument(
         "--review-joins",
@@ -594,20 +583,31 @@ def main():
     args = parser.parse_args()
     if args.review_joins and not args.revise:
         parser.error("--review-joins requires --revise")
-    if not (sync := os.environ.get("dropbox_sync_dir")):
-        parser.error("set dropbox_sync_dir to your Sync directory")
-    video_dir = Path(sync).expanduser() / SYNC_ASSET_PATH / "video1"
+    video_dir = args.source_dir
+    if video_dir is None:
+        if not (sync := os.environ.get("dropbox_sync_dir")):
+            parser.error(
+                "set dropbox_sync_dir to your Sync directory or pass --source-dir"
+            )
+        video_dir = Path(sync).expanduser() / SYNC_ASSET_PATH / "video1"
     sources = {key: video_dir / f"{key}.133ms.mp4" for key in ("A", "B")}
-    transcripts = {
-        key: args.transcript_dir / f"{path.stem}.json" for key, path in sources.items()
-    }
-    for path in [*sources.values(), *transcripts.values()]:
+    for path in sources.values():
         if not path.is_file():
             parser.error(f"missing input: {path}")
+    args.transcript_dir.mkdir(parents=True, exist_ok=True)
     output = Path(
         tempfile.mkdtemp(prefix="edit-agent-", dir=args.transcript_dir.resolve())
     )
     print(f"Run directory: {output}", flush=True)
+    transcripts = {
+        key: (output if args.source_dir else args.transcript_dir) / f"{path.stem}.json"
+        for key, path in sources.items()
+    }
+    for key, path in transcripts.items():
+        if args.source_dir:
+            shutil.copyfile(aligned_transcript(sources[key], Commands()), path)
+        elif not path.is_file():
+            parser.error(f"missing input: {path}")
     prior_cuts = json.loads(args.revise.read_text())["cuts"] if args.revise else None
     result = run(
         sources, transcripts, output, prior_cuts, args.review_joins, args.brief
