@@ -45,6 +45,7 @@ EXAMPLES = dedent("""
         wes-diff -y --ref HEAD~2                       # one older commit
         wes-diff -y --ref HEAD~3..HEAD                 # per commit, then net
         wes-diff -y --ref HEAD~3..HEAD --view commits  # per commit only
+        git log --patch -- path/to/file | wes-diff -y  # group file history by commit
         wes-diff -y --ref HEAD~3..HEAD --view net      # net only
         wes-diff --compare-ref HEAD~3..HEAD            # Wes, Delta, and icdiff
         git diff --no-color -W HEAD~3 HEAD -- src/ | wes-diff -y

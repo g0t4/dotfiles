@@ -80,7 +80,7 @@ def test_same_path_header_shows_one_filename_and_keeps_mode_change():
     patch = (b'diff --git a/a file b/a file\nold mode 100644\nnew mode 100755\nindex 123..456\n'
              b'--- a/a file\t\n+++ b/a file\t\n@@ -1 +1 @@\n-old\n+new\n')
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert rows[:-1] == ["a file", "old mode 100644", "new mode 100755", "  @@"]
+    assert rows[:-1] == ["  a file", "  old mode 100644", "  new mode 100755", "    @@"]
 
 
 def test_file_headings_group_with_the_first_hunk():
@@ -89,7 +89,7 @@ def test_file_headings_group_with_the_first_hunk():
              b"--- a/second\n+++ b/second\n@@ -2 +2 @@ begin\n-old\n+new\n")
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
     assert [row for row in rows if not row.startswith("│ ")] == [
-        "first", "  @@ begin", "", "  @@ later", "", "second", "  @@ begin",
+        "  first", "    @@ begin", "", "    @@ later", "", "  second", "    @@ begin",
     ]
 
 
@@ -105,9 +105,9 @@ def test_rename_header_uses_git_similarity_and_palette(score):
     patch += 'diff --git "a/other\\tfile" "b/other\\tfile"\nold mode 100644\nnew mode 100755\n'
     rendered = render_side_by_side(patch.encode(), width=90).decode()
     red, green, blue = bytes.fromhex(load_palette()["diff_rename"][1:])
-    assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}mRenamed before name → after name ({score}% similar)\x1b[0m\n")
+    assert rendered.startswith(f"\x1b[38;2;{red};{green};{blue}m  Renamed before name → after name ({score}% similar)\x1b[0m\n")
     rows = re.sub(r"\x1b\[[\d;]*m", "", rendered).splitlines()
-    assert rows[-4:] == ["", '"other\\tfile"', "old mode 100644", "new mode 100755"]
+    assert rows[-4:] == ["", '  "other\\tfile"', "  old mode 100644", "  new mode 100755"]
     assert len(rows) == (5 if score == 100 else 7)
 
 
@@ -118,20 +118,20 @@ def test_rename_header_uses_git_similarity_and_palette(score):
 ])
 def test_file_heading_distinguishes_comparisons_from_additions_and_deletions(old, new, expected):
     patch = f"--- {old}\n+++ {new}\n".encode()
-    assert render_side_by_side(patch, width=80, colored=False).decode() == expected + "\n"
+    assert render_side_by_side(patch, width=80, colored=False).decode() == f"  {expected}\n"
 
 
 def test_file_heading_uses_comparison_labels():
     patch = b"--- a/before\n+++ b/after\n"
     rendered = render_side_by_side(patch, width=80, colored=False, labels=("first command", "second command"))
-    assert rendered.decode() == "first command → second command\n"
+    assert rendered.decode() == "  first command → second command\n"
 
 
 def test_binary_deletion_heading_uses_file_mode_when_path_pair_is_absent():
     patch = (b"diff --git a/image.png b/image.png\ndeleted file mode 100644\n"
              b"index 123..000\nBinary files a/image.png and /dev/null differ\n")
     rows = render_side_by_side(patch, width=80, colored=False).decode().splitlines()
-    assert rows == ["Deleted image.png", "deleted file mode 100644", "Binary files a/image.png and /dev/null differ"]
+    assert rows == ["  Deleted image.png", "  deleted file mode 100644", "  Binary files a/image.png and /dev/null differ"]
 
 
 def test_row_markers_precede_right_aligned_numbers_and_literal_signs():
@@ -174,7 +174,7 @@ def test_side_by_side_hunk_header_shows_only_the_symbol():
     header = "@@ -15 +18,0 @@ def render_side_by_side("
     rendered = render_side_by_side((header + "\n").encode(), width=80)
     red, green, blue = bytes.fromhex(load_palette()["diff_hunk"][1:])
-    assert rendered == f"\x1b[38;2;{red};{green};{blue}m  @@ def render_side_by_side(\x1b[0m\n".encode()
+    assert rendered == f"\x1b[38;2;{red};{green};{blue}m    @@ def render_side_by_side(\x1b[0m\n".encode()
 
 
 def test_shifted_logic_edit_has_separate_word_and_whitespace_spans():
@@ -204,3 +204,18 @@ def test_one_sided_file_keeps_the_other_gutter_empty(marker, header, populated):
         panes = row.removeprefix("│ ").split(" │ ")
         assert panes[populated].rstrip() == f"{marker} {index} {content}"
         assert not panes[1 - populated].strip()
+
+
+@pytest.mark.parametrize("heading", ["abcdef123 Yesterday Update example", "commit abcdef1234567890"])
+def test_log_headings_group_commits_with_their_first_file(heading):
+    file_patch = (
+        "diff --git a/example.py b/example.py\n"
+        "--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@ example\n-old\n+new\n"
+    )
+    patch = f"{heading}\n\n{file_patch}123456abc Earlier change\n\n{file_patch}"
+    rows = render_side_by_side(patch.encode(), width=80, colored=False).decode().splitlines()
+
+    assert [row for row in rows if not row.startswith("│ ")] == [
+        heading, "  example.py", "    @@ example", "",
+        "123456abc Earlier change", "  example.py", "    @@ example",
+    ]
