@@ -7,11 +7,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QColor,
     QImage,
     QKeySequence,
-    QPainter,
-    QPen,
     QShortcut,
     QTextCursor,
 )
@@ -37,8 +34,10 @@ from inspection import FrameStrip
 from media import Media, waveform
 from player import Player
 from shortcut_help import ShortcutHelp
+from timeline import Waveform
 from video_tools import VideoTools
 from voice import Dictation
+from word_alignment import align_words
 
 
 class Jobs(QObject):
@@ -63,34 +62,6 @@ class Jobs(QObject):
 
     def deliver(self, callback, result, error):
         callback(result, error)
-
-
-class Waveform(QWidget):
-    seek = Signal(float)
-
-    def __init__(self):
-        super().__init__()
-        self.duration, self.position, self.peaks = 1, 0, []
-        self.setMinimumHeight(85)
-        self.setToolTip("Click to seek")
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#171b23"))
-        p.setPen(QPen(QColor("#6ab7c8"), 1))
-        mid = self.height() / 2
-        for x in range(self.width()):
-            if self.peaks:
-                peak = self.peaks[
-                    min(len(self.peaks) - 1, int(x / self.width() * len(self.peaks)))
-                ]
-                p.drawLine(x, int(mid - peak * mid), x, int(mid + peak * mid))
-        p.setPen(QPen(QColor("#ffcc66"), 2))
-        x = int(self.position / max(0.001, self.duration) * self.width())
-        p.drawLine(x, 0, x, self.height())
-
-    def mousePressEvent(self, event):
-        self.seek.emit(event.position().x() / self.width() * self.duration)
 
 
 class FrameZoom(FrameStrip):
@@ -135,6 +106,9 @@ class Window(QMainWindow):
         self.change_jobs = Jobs(self)
         self.change_progress.connect(self.change_scanning)
         self.wave = Waveform()
+        self.word_jobs = Jobs(self)
+        self.words_loading = False
+        self.words_loaded = False
         self.wave.seek.connect(self.player.seek)
         self.clock = QLabel("Loading media…")
         left = QWidget()
@@ -151,6 +125,11 @@ class Window(QMainWindow):
             button = QPushButton(label)
             button.clicked.connect(callback)
             controls.addWidget(button)
+        self.words_button = QPushButton("Words · T")
+        self.words_button.setCheckable(True)
+        self.words_button.setToolTip("Show WhisperX word timings on the waveform (T)")
+        self.words_button.toggled.connect(self.toggle_words)
+        controls.addWidget(self.words_button)
         controls.addWidget(self.clock)
         help_button = QPushButton("?")
         help_button.setFixedWidth(32)
@@ -278,7 +257,23 @@ class Window(QMainWindow):
             and not self.input.isAncestorOf(watched)
         ):
             key = event.key()
-            if key == Qt.Key.Key_Question or event.text() == "?":
+            modifiers = event.modifiers()
+            if modifiers & Qt.KeyboardModifier.ControlModifier and key in (
+                Qt.Key.Key_Equal,
+                Qt.Key.Key_Plus,
+                Qt.Key.Key_Minus,
+            ):
+                if not event.isAutoRepeat():
+                    self.wave.zoom(-1 if key == Qt.Key.Key_Minus else 1)
+            elif modifiers & Qt.KeyboardModifier.AltModifier and key in (
+                Qt.Key.Key_Left,
+                Qt.Key.Key_Right,
+            ):
+                self.wave.scroll_playhead(-1 if key == Qt.Key.Key_Left else 1)
+            elif key == Qt.Key.Key_T and not modifiers:
+                if not event.isAutoRepeat():
+                    self.words_button.click()
+            elif key == Qt.Key.Key_Question or event.text() == "?":
                 self.show_shortcuts()
             elif key == Qt.Key.Key_Up:
                 self.jump_change(1)
@@ -435,8 +430,7 @@ class Window(QMainWindow):
 
     def tick(self):
         position = self.player.position
-        self.wave.position = position
-        self.wave.update()
+        self.wave.set_position(position)
         self.clock.setText(f"{position:.3f} / {self.wave.duration:.3f}s")
 
     def media_ready(self, media, error):
@@ -462,8 +456,31 @@ class Window(QMainWindow):
         if error:
             self.status.setText(f"Waveform unavailable: {error}")
         else:
-            self.wave.duration, self.wave.peaks = result
-            self.wave.update()
+            self.wave.set_data(*result)
+
+    def toggle_words(self, visible):
+        self.wave.words_visible = visible
+        self.wave.update()
+        if visible and not (self.words_loading or self.words_loaded):
+            self.words_loading = True
+            self.words_button.setText("Aligning… · T")
+            self.word_jobs.submit(
+                lambda: align_words(self.path, self.commands), self.words_ready
+            )
+
+    def words_ready(self, words, error):
+        if self.closed:
+            return
+        self.words_loading = False
+        self.words_button.setText("Words · T")
+        if error:
+            self.words_button.setChecked(False)
+            self.notice("Word alignment unavailable", str(error)[-1500:])
+            return
+        self.words_loaded = True
+        self.wave.set_words(words)
+        if not words and self.wave.words_visible:
+            self.status.setText("WhisperX found no aligned words.")
 
     def notice(self, title, text):
         QMessageBox.warning(self, title, text)
@@ -629,7 +646,13 @@ class Window(QMainWindow):
         if self.media:
             self.media_jobs.pool.submit(self.media.close)
         self.chat_jobs.pool.submit(self.chat.close)
-        for jobs in (self.media_jobs, self.wave_jobs, self.chat_jobs, self.change_jobs):
+        for jobs in (
+            self.media_jobs,
+            self.wave_jobs,
+            self.chat_jobs,
+            self.change_jobs,
+            self.word_jobs,
+        ):
             jobs.pool.shutdown(wait=False)
         event.accept()
         self.review_closed.emit(self)

@@ -22,8 +22,10 @@ class Commands:
         with self.lock:
             self.processes.discard(process)
 
-    def output(self, command, timeout=120):
-        process = self.spawn(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    def output(self, command, timeout=120, env=None):
+        process = self.spawn(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env
+        )
         try:
             output, error = process.communicate(timeout=timeout)
             if process.returncode:

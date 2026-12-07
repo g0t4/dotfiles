@@ -1,7 +1,9 @@
 """Timestamp-aware source frame decoding, bounded image cache, audio peaks."""
 
 import json
+import struct
 import subprocess
+from array import array
 from bisect import bisect_right
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -116,11 +118,14 @@ class Media:
         pass
 
 
-def waveform(path, buckets=1800, commands=None):
+WAVEFORM_SAMPLE_RATE = 8000
+WAVEFORM_PEAKS_PER_SECOND = 500
+SAMPLES_PER_PEAK = WAVEFORM_SAMPLE_RATE // WAVEFORM_PEAKS_PER_SECOND
+
+
+def waveform(path, commands=None):
+    """Stream mono PCM into fixed 2 ms peak buckets on the media timeline."""
     commands = commands or Commands()
-    """Stream mono float PCM, retaining only bounded time buckets."""
-    import math
-    import struct
 
     info = commands.output(
         [
@@ -138,7 +143,6 @@ def waveform(path, buckets=1800, commands=None):
     duration = float(info["format"]["duration"])
     if not any(s["codec_type"] == "audio" for s in info["streams"]):
         return duration, []
-    samples_per_bucket = max(1, math.ceil(duration * 8000 / buckets))
     proc = commands.spawn(
         [
             "ffmpeg",
@@ -149,8 +153,8 @@ def waveform(path, buckets=1800, commands=None):
             "-vn",
             "-ac",
             "1",
-            "-ar",
-            "8000",
+            "-af",
+            f"aresample={WAVEFORM_SAMPLE_RATE}:first_pts=0",
             "-f",
             "f32le",
             "pipe:1",
@@ -158,12 +162,19 @@ def waveform(path, buckets=1800, commands=None):
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
-    peaks = []
+    peaks = array("f")
+    peak_samples = struct.Struct(f"<{SAMPLES_PER_PEAK}f")
     try:
-        while data := proc.stdout.read(samples_per_bucket * 4):
-            # ffmpeg's f32le is explicitly little endian.
-            values = (v[0] for v in struct.iter_unpack("<f", data))
-            peaks.append(max((abs(v) for v in values), default=0))
+        while data := proc.stdout.read(peak_samples.size * 4096):
+            end = len(data) - len(data) % peak_samples.size
+            peaks.extend(
+                max(abs(min(values)), abs(max(values)))
+                for values in peak_samples.iter_unpack(data[:end])
+            )
+            if end < len(data):
+                peaks.append(
+                    max(abs(value) for (value,) in struct.iter_unpack("<f", data[end:]))
+                )
         if proc.wait() != 0:
             raise RuntimeError("Audio waveform decode failed")
     finally:

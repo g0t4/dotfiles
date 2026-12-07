@@ -21,6 +21,11 @@ class Review(Window):
         self.shortcut_help = None
         self.dictation = SimpleNamespace(release=lambda: None)
         self.jumps = []
+        self.zooms = []
+        self.scrolls = []
+        self.word_toggles = 0
+        self.wave = SimpleNamespace(zoom=self.zooms.append, scroll_playhead=self.scrolls.append)
+        self.words_button = SimpleNamespace(click=self.toggle_words)
         self.jump_change = self.jumps.append
         root = QWidget()
         self.setCentralWidget(root)
@@ -30,6 +35,8 @@ class Review(Window):
         self.button.clicked.connect(self.show_shortcuts)
         layout.addWidget(self.input)
         layout.addWidget(self.button)
+    def toggle_words(self):
+        self.word_toggles += 1
     def closeEvent(self, event):
         event.accept()
 
@@ -40,11 +47,21 @@ window.show()
 window.activateWindow()
 app.processEvents()
 window.input.setFocus()
-QTest.keyClicks(window.input, '?')
-assert window.input.toPlainText() == '?'
+QTest.keyClicks(window.input, '?t')
+assert window.input.toPlainText() == '?t'
+assert window.word_toggles == 0
 assert window.shortcut_help is None
 window.button.setFocus()
 app.processEvents()
+QTest.keyClick(window.button, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.AltModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
+QTest.keyClick(window.button, Qt.Key.Key_T)
+assert window.zooms == [1, 1, -1]
+assert window.scrolls == [1, -1]
+assert window.word_toggles == 1
 QTest.keyClicks(window.button, '?')
 app.processEvents()
 dialog = window.shortcut_help

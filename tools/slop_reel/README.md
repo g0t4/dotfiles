@@ -67,6 +67,15 @@ See the [test media policy](NOTES.md#test-media-policy) for course clips and fix
 - Play/Pause button or Space outside the chat editor. Playback includes sound.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. Videos without audio still have a seekable timeline.
+- **⌘+ / ⌘−** (Ctrl on other platforms) cycles between Fit, 80 px/s, and 400 px/s.
+  Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
+  the playhead, and the view follows when playback leaves the visible range.
+- **⌥← / ⌥→** (Alt on other platforms) seeks by a quarter of the visible timeline.
+  Use plain **← / →** for frame-by-frame adjustments.
+- **T** or **Words** toggles WhisperX timings on the waveform. Red markers bracket
+  aligned words, and the current word highlights during playback. Hover a word to
+  see its exact interval and alignment score. The first toggle runs English
+  WhisperX locally via `uvx` and caches the result. Zoom in to read individual labels.
 - Frame zoom button or Z outside the editor pauses and opens the seven-frame
   inspection popup: three before, current, three after. Click a thumbnail to seek
   there. Missing boundary frames are marked; closing the popup leaves playback paused.

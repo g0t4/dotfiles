@@ -31,6 +31,12 @@ class ShortcutHelp(QDialog):
             ("Space", "Play / pause"),
             ("← / →", "Previous / next source frame"),
             ("↓ / ↑", "Previous / next material change"),
+            (command + "− / +", "Zoom the waveform timeline out / in"),
+            (
+                "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
+                "Seek by a quarter of the visible timeline",
+            ),
+            ("T", "Toggle WhisperX word timings"),
             ("Z", "Frame zoom"),
             ("Shift+Z", "Changed-frame sequence"),
             ("F6 (hold)", "Dictate into the chat box; release to insert"),

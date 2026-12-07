@@ -1,0 +1,188 @@
+"""Waveform viewport with fixed-scale zoom and optional aligned speech."""
+
+import math
+from bisect import bisect_left
+
+from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QWidget
+
+from media import WAVEFORM_PEAKS_PER_SECOND
+
+# Logical pixels per second. Fit scales with clip length and window width.
+SCALES = (None, 80, 400)
+
+
+class Waveform(QWidget):
+    seek = Signal(float)
+
+    def __init__(self):
+        super().__init__()
+        self.duration = 1.0
+        self.position = 0.0
+        self.peaks = ()
+        self.level = 0
+        self.start = 0.0
+        self.words_visible = False
+        self.words = ()
+        self.word_starts = ()
+        self.background = None
+        self.setFixedHeight(164)
+        self.setMouseTracking(True)
+        self.setToolTip("Click to seek")
+
+    @property
+    def scale(self):
+        return SCALES[self.level] or max(1, self.width()) / max(0.001, self.duration)
+
+    @property
+    def span(self):
+        return max(1, self.width()) / self.scale
+
+    def set_start(self, start):
+        start = min(max(0.0, self.duration - self.span), max(0.0, start))
+        if start != self.start:
+            self.start = start
+            self.background = None
+
+    def set_data(self, duration, peaks):
+        self.duration, self.peaks = duration, peaks
+        self.set_start(self.start)
+        self.background = None
+        self.update()
+
+    def set_words(self, words):
+        self.words = words
+        self.word_starts = tuple(word.start for word in words)
+        self.update()
+
+    def set_position(self, position):
+        self.position = position
+        if self.level and not self.start <= position < self.start + self.span:
+            self.set_start(position - self.span / 2)
+        self.update()
+
+    def zoom(self, direction):
+        level = min(len(SCALES) - 1, max(0, self.level + direction))
+        if level != self.level:
+            self.level = level
+            self.set_start(self.position - self.span / 2)
+            self.background = None
+            self.update()
+
+    def scroll_playhead(self, direction):
+        self.seek.emit(
+            min(self.duration, max(0.0, self.position + direction * self.span / 4))
+        )
+
+    def resizeEvent(self, event):
+        self.set_start(self.position - self.span / 2)
+        self.background = None
+        super().resizeEvent(event)
+
+    def x_at(self, time):
+        return round((time - self.start) * self.scale)
+
+    def time_at(self, x):
+        return min(self.duration, max(0.0, self.start + x / self.scale))
+
+    def draw_background(self):
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(
+            math.ceil(self.width() * ratio), math.ceil(self.height() * ratio)
+        )
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(QColor("#171b23"))
+        p = QPainter(pixmap)
+        bottom = self.height() - 24
+        mid = bottom // 2
+        p.setPen(QColor("#2a3644"))
+        p.drawLine(0, mid, self.width(), mid)
+        p.setPen(QColor("#6ab7c8"))
+        peaks_per_pixel = WAVEFORM_PEAKS_PER_SECOND / self.scale
+        first_peak = self.start * WAVEFORM_PEAKS_PER_SECOND
+        for x in range(self.width()):
+            start = int(first_peak + x * peaks_per_pixel)
+            if start >= len(self.peaks):
+                break
+            stop = max(start + 1, int(first_peak + (x + 1) * peaks_per_pixel))
+            peak = round(min(1, max(self.peaks[start:stop])) * (mid - 5))
+            p.drawLine(x, mid - peak, x, mid + peak)
+        p.setPen(QColor("#778697"))
+        p.drawLine(0, bottom, self.width(), bottom)
+        if self.level:
+            interval = 1 if self.level == 1 else 0.25
+        else:
+            desired = max(0.001, 80 / self.scale)
+            power = 10 ** math.floor(math.log10(desired))
+            interval = next(
+                power * step for step in (1, 2, 5, 10) if power * step >= desired
+            )
+        first = math.ceil(self.start / interval)
+        last = math.floor(min(self.duration, self.start + self.span) / interval)
+        for tick in range(first, last + 1):
+            time = tick * interval
+            x = self.x_at(time)
+            p.drawLine(x, bottom, x, bottom + 4)
+            p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
+        p.end()
+        return pixmap
+
+    def draw_words(self, p):
+        first = max(0, bisect_left(self.word_starts, self.start) - 1)
+        last = bisect_left(self.word_starts, self.start + self.span)
+        label_height = p.fontMetrics().height() + 4
+        next_label = 0
+        for word in self.words[first:last]:
+            left, right = self.x_at(word.start), self.x_at(word.end)
+            if right < 0:
+                continue
+            active = word.start <= self.position < word.end
+            if active:
+                p.fillRect(
+                    left, 0, max(1, right - left), label_height, QColor("#755158")
+                )
+            p.setPen(QColor("#e77d83"))
+            p.drawLine(left, label_height, left, label_height + 13)
+            p.drawLine(left, label_height, right, label_height)
+            p.drawLine(right, label_height, right, label_height + 7)
+            label_left = max(0, left) + 2
+            if active or (
+                label_left >= next_label
+                and p.fontMetrics().horizontalAdvance(word.text) + 4 <= right - left
+            ):
+                p.setPen(QColor("#f5e6e9"))
+                p.drawText(
+                    QRect(label_left, 0, self.width() - label_left, label_height),
+                    Qt.AlignmentFlag.AlignVCenter,
+                    word.text,
+                )
+                next_label = (
+                    label_left + p.fontMetrics().horizontalAdvance(word.text) + 4
+                )
+
+    def paintEvent(self, event):
+        if self.background is None:
+            self.background = self.draw_background()
+        p = QPainter(self)
+        p.drawPixmap(0, 0, self.background)
+        if self.words_visible and self.words:
+            self.draw_words(p)
+        p.setPen(QPen(QColor("#ffcc66"), 2))
+        x = min(self.width() - 1, self.x_at(self.position))
+        p.drawLine(x, 0, x, self.height())
+
+    def mousePressEvent(self, event):
+        self.seek.emit(self.time_at(event.position().x()))
+
+    def mouseMoveEvent(self, event):
+        position = self.time_at(event.position().x())
+        index = bisect_left(self.word_starts, position) - 1
+        word = self.words[index] if self.words_visible and index >= 0 else None
+        tooltip = "Click to seek"
+        if word and position <= word.end:
+            tooltip = f"{word.text}   {word.start:.3f}–{word.end:.3f}s"
+            if word.score is not None:
+                tooltip += f"   Alignment {word.score:.2f}"
+        if tooltip != self.toolTip():
+            self.setToolTip(tooltip)
