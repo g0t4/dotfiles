@@ -52,6 +52,24 @@ unfinished thought. JSON Lines output includes the model input text, settings,
 replies, and request times. The evaluation uses audio or transcripts and
 leaves visual evidence and jump-cut placement for separate trials.
 
+## Assemble an intro from alternate takes
+
+Generate a second WhisperX JSON using the same command and source clip's sibling
+`B.133ms.mp4`. Give Gemma both transcripts and let it select and order ranges
+across sources. The optional continuity pass asks it to revise its own list
+after checking for incomplete thoughts and repetition. Use `--brief` to compare
+against a run with editor notes about the relationship between sources.
+
+```sh
+python3 tools/slop_reel/intro_edit_experiment.py \
+  "$eval_dir/A.133ms.json" "$eval_dir/B.133ms.json" --review-joins \
+  > "$eval_dir/intro-A-B-continuity.json"
+```
+
+The result includes the model's source-relative in/out times, reasons, and joins
+to preview. The prompts use speech transcripts and leave visual and delivery
+continuity to playback review.
+
 ## On-screen sensitive-element review
 
 Evaluate whether a vision-capable model can notice potentially sensitive elements in screenshots or video frames. Initial synthetic fixtures should include:
