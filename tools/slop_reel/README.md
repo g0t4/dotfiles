@@ -84,7 +84,8 @@ Existing files are preserved.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. The waveform's display gain scales the largest
   visible peak to about 80% of the plot height, with a gain limit for quiet
-  passages. Playback volume is independent. Silent clips still have a seekable timeline.
+  passages. The display groups native-rate audio samples into 2 ms peaks.
+  Playback volume is independent. Silent clips still have a seekable timeline.
 - **⌘+ / ⌘−** (Ctrl on other platforms) cycles between Fit, 80 px/s, and 400 px/s.
   Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
   the playhead, and the view follows when playback leaves the visible range.

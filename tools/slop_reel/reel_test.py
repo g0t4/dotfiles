@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import subprocess
 import threading
 from io import BytesIO
 
@@ -60,6 +61,27 @@ def test_waveform_silent_and_audio(videos):
     assert duration == pytest.approx(2, abs=0.1)
     assert 100 < len(peaks) <= 1801
     assert max(peaks) > 0.05
+
+
+def test_waveform_keeps_high_frequency_peaks(tmp_path):
+    source = tmp_path / "sibilance.wav"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=9000:sample_rate=44100:duration=1.1",
+            str(source),
+        ],
+        check=True,
+    )
+    duration, peaks = waveform(source)
+    assert duration == pytest.approx(1.1)
+    assert len(peaks) == 550
+    assert min(peaks) > 0.1
 
 
 def test_attachment_pixels_labels_and_no_shell_interpretation(videos):

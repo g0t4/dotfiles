@@ -1,12 +1,13 @@
 """Timestamp-aware source frame decoding, bounded image cache, audio peaks."""
 
 import json
-import struct
 import subprocess
+import sys
 from array import array
 from bisect import bisect_right
 from collections import OrderedDict
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from commands import Commands
@@ -118,13 +119,11 @@ class Media:
         pass
 
 
-WAVEFORM_SAMPLE_RATE = 8000
 WAVEFORM_PEAKS_PER_SECOND = 500
-SAMPLES_PER_PEAK = WAVEFORM_SAMPLE_RATE // WAVEFORM_PEAKS_PER_SECOND
 
 
 def waveform(path, commands=None):
-    """Stream mono PCM into fixed 2 ms peak buckets on the media timeline."""
+    """Reduce native-rate PCM into fixed 2 ms peak buckets on the media timeline."""
     commands = commands or Commands()
 
     info = commands.output(
@@ -132,8 +131,10 @@ def waveform(path, commands=None):
             "ffprobe",
             "-v",
             "error",
+            "-select_streams",
+            "a:0",
             "-show_entries",
-            "format=duration:stream=codec_type",
+            "format=duration:stream=sample_rate",
             "-of",
             "json",
             str(path),
@@ -141,8 +142,13 @@ def waveform(path, commands=None):
     )
     info = json.loads(info)
     duration = float(info["format"]["duration"])
-    if not any(s["codec_type"] == "audio" for s in info["streams"]):
+    if not info["streams"]:
         return duration, []
+    sample_rate = int(info["streams"][0]["sample_rate"])
+    boundaries = [
+        tick * sample_rate // WAVEFORM_PEAKS_PER_SECOND
+        for tick in range(WAVEFORM_PEAKS_PER_SECOND + 1)
+    ]
     proc = commands.spawn(
         [
             "ffmpeg",
@@ -150,11 +156,12 @@ def waveform(path, commands=None):
             "error",
             "-i",
             str(path),
-            "-vn",
+            "-map",
+            "0:a:0",
             "-ac",
             "1",
             "-af",
-            f"aresample={WAVEFORM_SAMPLE_RATE}:first_pts=0",
+            "aresample=first_pts=0",
             "-f",
             "f32le",
             "pipe:1",
@@ -163,17 +170,19 @@ def waveform(path, commands=None):
         stderr=subprocess.DEVNULL,
     )
     peaks = array("f")
-    peak_samples = struct.Struct(f"<{SAMPLES_PER_PEAK}f")
+    samples = array("f")
     try:
-        while data := proc.stdout.read(peak_samples.size * 4096):
-            end = len(data) - len(data) % peak_samples.size
-            peaks.extend(
-                max(abs(min(values)), abs(max(values)))
-                for values in peak_samples.iter_unpack(data[:end])
-            )
-            if end < len(data):
+        while data := proc.stdout.read(sample_rate * samples.itemsize):
+            samples = array("f")
+            samples.frombytes(data)
+            if sys.byteorder != "little":
+                samples.byteswap()
+            for start, end in pairwise(boundaries):
+                if start >= len(samples):
+                    break
+                bucket = samples[start:end]
                 peaks.append(
-                    max(abs(value) for (value,) in struct.iter_unpack("<f", data[end:]))
+                    max(abs(min(bucket, default=0)), abs(max(bucket, default=0)))
                 )
         if proc.wait() != 0:
             raise RuntimeError("Audio waveform decode failed")
