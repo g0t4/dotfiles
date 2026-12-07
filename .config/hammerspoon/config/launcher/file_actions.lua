@@ -95,6 +95,23 @@ local function buildSummary(paths)
     end
 end
 
+local slopReelBundleID = "com.g0t4.slop-reel"
+local videoExtensions = {
+    mp4 = true, mov = true, m4v = true, mkv = true, webm = true, avi = true,
+    mpg = true, mpeg = true, mts = true, m2ts = true, ts = true, ogv = true,
+}
+
+local function allVideos(paths)
+    for _, path in ipairs(paths) do
+        local extension = getFilename(path):match("%.([^%.]+)$")
+        if not extension or not videoExtensions[extension:lower()]
+            or hs.fs.attributes(path, "mode") ~= "file" then
+            return false
+        end
+    end
+    return true
+end
+
 -- Build the actions list for selected files
 local function buildActions(paths)
     if #paths == 0 then
@@ -180,6 +197,17 @@ local function buildActions(paths)
         paths = paths,
         image = hs.image.imageFromName("NSRevealFreestandingTemplate"),
     })
+
+    if allVideos(paths) then
+        local appPath = hs.application.pathForBundleID(slopReelBundleID)
+        table.insert(actions, {
+            text = "Open with Slop Reel",
+            subText = summary,
+            action = "open_slop_reel",
+            paths = paths,
+            image = appPath and hs.image.iconForFile(appPath) or hs.image.imageFromName("NSActionTemplate"),
+        })
+    end
 
     -- Open with...
     table.insert(actions, {
@@ -340,6 +368,11 @@ local function onChoice(choice)
         for _, path in ipairs(paths) do
             M.openPath({"-R", path})
         end
+
+    elseif choice.action == "open_slop_reel" then
+        local args = {"-b", slopReelBundleID}
+        for _, path in ipairs(paths) do table.insert(args, path) end
+        M.openPath(args)
 
     elseif choice.action == "open_with" then
         -- Show app chooser for "Open With"
