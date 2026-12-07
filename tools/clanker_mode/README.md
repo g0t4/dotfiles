@@ -203,6 +203,17 @@ Python variables, aliases, history, cwd, and execute commands with your privileg
 There is deliberately no sandbox or subprocess boundary. Print values to return
 results. The system prompt explains shell internals and history object access.
 
+**Shell diagnostic design goal.** Preserve stdout and stderr. For a nonzero
+command exit, show the command Xonsh identifies and its exit status. In a
+pipeline, stderr may explain an earlier failure even when Xonsh names the last
+stage. For an exception in the agent’s script, keep the traceback frames that
+help locate the failing line. Include runner frames when they help diagnose
+the failure.
+
+Xonsh runs Python and subprocesses through the same live executor, so the origin
+of an exception can be ambiguous. Refine the formatting as concrete failures
+turn up in traces, and keep regression tests for cases we understand.
+
 Edit `apply_patch.md` beside `clanker_mode.py` to change the patch tool's
 description. It is a local copy of ask-openai.nvim's instructions, loaded at the
 start of each turn. Edits take effect on the next prompt without restarting
@@ -214,7 +225,7 @@ Narrow panes or unrecognized patches show the literal patch with syntax colors.
 The experimental Clanker Code avatar font is documented in [FONT.md](FONT.md).
 The prompt uses ordinary emoji so iTerm can keep GPU rendering enabled.
 
-During each agent execution tool call, the interactive `cat` alias is temporarily
+During each agent execution tool call, `python` aliases to `python3` and the interactive `cat` alias is temporarily
 removed, so `cat` resolves to the executable on PATH. The exact alias and its
 explicit help text are restored even after an exception or interruption. Other
 aliases and unrelated shell state changes retain their normal behavior.
