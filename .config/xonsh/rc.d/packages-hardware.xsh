@@ -4,6 +4,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 
 from rich.console import Console
 from rich.table import Table
@@ -58,11 +59,15 @@ def _fmt_mib(n):
 
 
 def _service_name(pid):
-    """Return the first systemd ``.service`` unit a PID belongs to, or None.
+    """Return the owning systemd unit or container name for a PID, or None.
 
-    Reads ``/proc/<pid>/cgroup``; e.g. ``.../app.slice/rag.service`` →
-    ``rag.service``.  Used to correlate a process with the service that owns
-    it when the cmdline alone gives no hint (e.g. ``python -m inference.server``).
+    Reads ``/proc/<pid>/cgroup``.  A systemd unit (``.../app.slice/rag.service``
+    → ``rag.service``) is returned directly.  A docker scope
+    (``.../docker-<id>.scope``) is resolved to the container name via
+    ``docker ps``.  Used to correlate a process with the service that owns it
+    when the cmdline alone gives no hint (e.g. ``python -m inference.server`` or
+    a ``vllm`` container whose ``EngineCore`` child is renamed to just
+    ``VLLM::EngineCore``).
     """
     try:
         with open(f"/proc/{pid}/cgroup") as f:
@@ -73,7 +78,45 @@ def _service_name(pid):
         unit = line.rsplit("/", 1)[-1].strip()
         if unit.endswith(".service"):
             return unit
+        if unit.startswith("docker-") and unit.endswith(".scope"):
+            return _docker_container_map().get(
+                unit[len("docker-"):-len(".scope")]
+            )
     return None
+
+
+# Cache ``docker ps`` container id -> name so we don't shell out per process.
+_docker_containers = None
+_docker_containers_at = 0.0
+
+
+def _docker_container_map():
+    """Return ``{full container id: container name}`` (cached briefly).
+
+    The cgroup of every process in a container embeds the container's full id
+    (``docker-<id>.scope``), so a single ``docker ps --no-trunc`` lets us name
+    any container process without per-pid ``docker inspect``.  Returns an empty
+    dict on any failure so ``_service_name`` just reports ``n/a``.
+    """
+    global _docker_containers, _docker_containers_at
+    now = time.time()
+    if _docker_containers is not None and now - _docker_containers_at < 5:
+        return _docker_containers
+    containers = {}
+    try:
+        out = subprocess.run(
+            ["docker", "ps", "--no-trunc", "--format", "{{.ID}} {{.Names}}"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout
+        for line in out.splitlines():
+            cid, _, name = line.partition(" ")
+            if cid:
+                containers[cid] = name.strip()
+    except Exception:
+        pass
+    _docker_containers = containers
+    _docker_containers_at = now
+    return containers
 
 
 def _proc_text(proc, colors):
