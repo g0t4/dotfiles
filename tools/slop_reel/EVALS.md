@@ -127,8 +127,10 @@ frame tools remain available. The mode does not render videos.
   --source-dir "$source_dir" --list-only
 ```
 
-Every run creates a new directory with its MP4s, tool trace, and `final.json`
-containing the actual rendered cut list and the model's review. The agent can
+Every run creates a new directory with its MP4s, a
+[viewer-compatible JSONL trace](../TRACE_FORMAT.md), and `final.json`
+containing the actual rendered cut list, the model's review, and the trace path.
+Open that trace with `view_trace /path/to/run.jsonl`. The agent can
 take up to 16 inference turns. The intro is capped at 29 seconds. Optional video
 observations use four
 still frames per clip, so judging motion across joins still requires playback.

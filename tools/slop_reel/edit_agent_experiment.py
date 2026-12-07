@@ -11,8 +11,10 @@ import tempfile
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
+from time import perf_counter
 
 from PIL import Image, ImageDraw
+from wes.ai.session import Session, timestamp
 
 from commands import Commands
 from fixtures import SYNC_ASSET_PATH
@@ -443,7 +445,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
         )
     if brief:
         prompt += f"\nEditor note: {brief}"
-    messages = [{"role": "user", "content": prompt}]
+    messages = []
     inspected = set()
     latest = None
     reviewed_transcript = False
@@ -453,190 +455,220 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
     waveform_number = 0
     seen_waveforms = set()
     source_peaks = {}
-    with (output / "trace.jsonl").open("w") as trace:
+    trace = Session(output, trace_type="slop_reel_edit_agent")
+    print(f"Trace: {trace.path}", flush=True)
+    trace.record_tools(available_tools)
+    trace.append(
+        "experiment",
+        model=model,
+        sources={key: str(path.resolve()) for key, path in sources.items()},
+    )
 
-        def record(event, **data):
-            print(json.dumps({"event": event, **data}), file=trace, flush=True)
+    def append_message(message, **metadata):
+        body = message.copy()
+        if body.get("reasoning") and not body.get("reasoning_content"):
+            body["reasoning_content"] = body.pop("reasoning")
+        trace.append("message", turn_id=1, message=body, metadata=metadata)
+        messages.append(message)
 
-        record(
-            "start",
-            model=model,
-            brief=prompt,
-            sources={key: str(path.resolve()) for key, path in sources.items()},
-            tools=available_tools,
+    append_message({"role": "user", "content": prompt})
+    for round_number in range(1, 17):
+        started_at, start = timestamp(), perf_counter()
+        response = request(
+            base_url,
+            "chat/completions",
+            {
+                "model": model,
+                "tools": available_tools,
+                "messages": messages,
+                "temperature": 0.2,
+                "seed": 0,
+                "max_tokens": 4096,
+                "chat_template_kwargs": {"enable_thinking": False},
+            },
         )
-        for _ in range(16):
-            response = request(
-                base_url,
-                "chat/completions",
-                {
+        ended_at = timestamp()
+        choice = response["choices"][0]
+        answer = choice["message"]
+        response_metadata = {
+            key: value for key, value in response.items() if key != "choices"
+        }
+        response_metadata.update(
+            model=response.get("model") or model,
+            finish_reason=choice.get("finish_reason"),
+            finished_at=ended_at,
+            client_timing={
+                "started_at": started_at,
+                "ended_at": ended_at,
+                "elapsed_ms": round((perf_counter() - start) * 1000, 3),
+            },
+        )
+        append_message(answer, response=response_metadata, round=round_number)
+        if not (calls := answer.get("tool_calls")):
+            if list_only and answer.get("content"):
+                return {
                     "model": model,
-                    "tools": available_tools,
-                    "messages": messages,
-                    "temperature": 0.2,
-                    "seed": 0,
-                    "max_tokens": 4096,
-                    "chat_template_kwargs": {"enable_thinking": False},
-                },
-            )
-            answer = response["choices"][0]["message"]
-            record("assistant", message=answer)
-            messages.append(answer)
-            if not (calls := answer.get("tool_calls")):
-                if list_only and answer.get("content"):
-                    return {"model": model, "edit_list": answer["content"]}
-                if list_only:
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": "Please return the proposed edit list.",
-                        }
-                    )
-                    continue
-                if latest and reviewed_transcript and not pending_render_checks:
-                    return {
-                        "video": str(latest),
-                        "cuts": cuts,
-                        "review": answer["content"],
-                    }
-                messages.append(
+                    "edit_list": answer["content"],
+                    "trace": str(trace.path),
+                }
+            if list_only:
+                append_message(
                     {
                         "role": "user",
-                        "content": "Use the available tools. Inspect A and B using get_transcript "
-                        "or get_video, render with make_video, then inspect the latest render "
-                        "with get_transcript and get_waveform before finishing. "
-                        f"Remaining render waveform checks: {pending_render_checks}.",
+                        "content": "Please return the proposed edit list.",
                     }
                 )
                 continue
-            observations = []
-            previously_seen = seen_waveforms.copy()
-            for call in calls:
-                name = call["function"]["name"]
-                media = []
-                try:
-                    args = json.loads(call["function"]["arguments"])
-                    if list_only and name not in {"get_waveform", "get_video"}:
+            if latest and reviewed_transcript and not pending_render_checks:
+                return {
+                    "video": str(latest),
+                    "cuts": cuts,
+                    "review": answer["content"],
+                    "trace": str(trace.path),
+                }
+            append_message(
+                {
+                    "role": "user",
+                    "content": "Use the available tools. Inspect A and B using get_transcript "
+                    "or get_video, render with make_video, then inspect the latest render "
+                    "with get_transcript and get_waveform before finishing. "
+                    f"Remaining render waveform checks: {pending_render_checks}.",
+                }
+            )
+            continue
+        observations = []
+        previously_seen = seen_waveforms.copy()
+        for call in calls:
+            name = call["function"]["name"]
+            tool_started_at, tool_start = timestamp(), perf_counter()
+            media = []
+            try:
+                args = json.loads(call["function"]["arguments"])
+                if list_only and name not in {"get_waveform", "get_video"}:
+                    raise ValueError(
+                        "Only source waveform and frame inspection are available"
+                    )
+                if name == "make_video":
+                    if inspected != set(sources):
                         raise ValueError(
-                            "Only source waveform and frame inspection are available"
+                            "Inspect both sources with get_transcript or get_video first"
                         )
-                    if name == "make_video":
-                        if inspected != set(sources):
-                            raise ValueError(
-                                "Inspect both sources with get_transcript or get_video first"
-                            )
-                        if prior_cuts:
-                            preserve_revision_scope(
-                                args["cuts"], prior_cuts, revise_joins
-                            )
-                        for cut in args["cuts"]:
-                            key = cut["source"]
-                            if key not in source_peaks:
-                                _, source_peaks[key] = waveform_peaks(sources[key])
-                        require_quiet_cut_boundaries(args["cuts"], source_peaks)
-                        require_join_waveforms(args["cuts"], previously_seen)
-                        render_number += 1
-                        target = output / f"intro-{render_number:02d}.mp4"
-                        cuts = render_video(args["cuts"], sources, target)
-                        latest = target
-                        reviewed_transcript = False
-                        length = duration(target)
-                        pending_render_checks = [
-                            round(
-                                sum(item["out"] - item["in"] for item in cuts[:index]),
-                                3,
-                            )
-                            for index in range(1, len(cuts))
-                        ] or [round(length, 3)]
-                        result = {
-                            "render": target.name,
-                            "duration": length,
-                            "cuts": cuts,
-                            "review_waveform_at_seconds": pending_render_checks,
-                        }
-                    else:
-                        source = args["source"]
-                        path = latest if source == "render" else sources[source]
-                        if path is None:
-                            raise ValueError("Render a video first")
-                        if name == "get_video":
-                            media = video_frames(path)
-                            result = {
-                                "source": source,
-                                "file": path.name,
-                                "duration": duration(path),
-                                "attached": True,
-                            }
-                        elif name == "get_waveform":
-                            waveform_number += 1
-                            target = output / f"waveform-{waveform_number:02d}.png"
-                            media = [
-                                waveform(
-                                    path,
-                                    args["cut_seconds"],
-                                    args["context_seconds"],
-                                    target,
-                                    read_words(
-                                        render_transcript(path)
-                                        if source == "render"
-                                        else transcripts[source]
-                                    ),
-                                )
-                            ]
-                            marker = round(float(args["cut_seconds"]), 3)
-                            if source == "render":
-                                pending_render_checks = [
-                                    center
-                                    for center in pending_render_checks
-                                    if abs(center - marker) > 0.1
-                                ]
-                            else:
-                                seen_waveforms.add((source, marker))
-                            result = {
-                                "source": source,
-                                "file": path.name,
-                                "waveform": target.name,
-                                "cut_seconds": args["cut_seconds"],
-                                "attached": True,
-                            }
-                        elif name == "get_transcript":
-                            text = whisperx_transcript(
-                                render_transcript(path)
-                                if source == "render"
-                                else transcripts[source]
-                            )
-                            result = {
-                                "source": source,
-                                "file": path.name,
-                                "transcript": text,
-                            }
-                            if source == "render":
-                                result["quiet_intervals_seconds_below_minus_35_db"] = (
-                                    quiet_intervals(path, minimum_seconds=0.1)
-                                )
-                                reviewed_transcript = True
-                        else:
-                            raise ValueError(f"Unknown tool: {name}")
-                        if source != "render":
-                            inspected.add(source)
-                except (
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    subprocess.CalledProcessError,
-                ) as exc:
-                    result = {"error": str(exc)}
-                record("tool", name=name, call_id=call["id"], result=result)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call["id"],
-                        "name": name,
-                        "content": json.dumps(result),
+                    if prior_cuts:
+                        preserve_revision_scope(args["cuts"], prior_cuts, revise_joins)
+                    for cut in args["cuts"]:
+                        key = cut["source"]
+                        if key not in source_peaks:
+                            _, source_peaks[key] = waveform_peaks(sources[key])
+                    require_quiet_cut_boundaries(args["cuts"], source_peaks)
+                    require_join_waveforms(args["cuts"], previously_seen)
+                    render_number += 1
+                    target = output / f"intro-{render_number:02d}.mp4"
+                    cuts = render_video(args["cuts"], sources, target)
+                    latest = target
+                    reviewed_transcript = False
+                    length = duration(target)
+                    pending_render_checks = [
+                        round(
+                            sum(item["out"] - item["in"] for item in cuts[:index]),
+                            3,
+                        )
+                        for index in range(1, len(cuts))
+                    ] or [round(length, 3)]
+                    result = {
+                        "render": target.name,
+                        "duration": length,
+                        "cuts": cuts,
+                        "review_waveform_at_seconds": pending_render_checks,
                     }
-                )
-                if media:
-                    observations.append(
+                else:
+                    source = args["source"]
+                    path = latest if source == "render" else sources[source]
+                    if path is None:
+                        raise ValueError("Render a video first")
+                    if name == "get_video":
+                        media = video_frames(path)
+                        result = {
+                            "source": source,
+                            "file": path.name,
+                            "duration": duration(path),
+                            "attached": True,
+                        }
+                    elif name == "get_waveform":
+                        waveform_number += 1
+                        target = output / f"waveform-{waveform_number:02d}.png"
+                        media = [
+                            waveform(
+                                path,
+                                args["cut_seconds"],
+                                args["context_seconds"],
+                                target,
+                                read_words(
+                                    render_transcript(path)
+                                    if source == "render"
+                                    else transcripts[source]
+                                ),
+                            )
+                        ]
+                        marker = round(float(args["cut_seconds"]), 3)
+                        if source == "render":
+                            pending_render_checks = [
+                                center
+                                for center in pending_render_checks
+                                if abs(center - marker) > 0.1
+                            ]
+                        else:
+                            seen_waveforms.add((source, marker))
+                        result = {
+                            "source": source,
+                            "file": path.name,
+                            "waveform": target.name,
+                            "cut_seconds": args["cut_seconds"],
+                            "attached": True,
+                        }
+                    elif name == "get_transcript":
+                        text = whisperx_transcript(
+                            render_transcript(path)
+                            if source == "render"
+                            else transcripts[source]
+                        )
+                        result = {
+                            "source": source,
+                            "file": path.name,
+                            "transcript": text,
+                        }
+                        if source == "render":
+                            result["quiet_intervals_seconds_below_minus_35_db"] = (
+                                quiet_intervals(path, minimum_seconds=0.1)
+                            )
+                            reviewed_transcript = True
+                    else:
+                        raise ValueError(f"Unknown tool: {name}")
+                    if source != "render":
+                        inspected.add(source)
+            except (
+                ValueError,
+                KeyError,
+                TypeError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                result = {"error": str(exc)}
+            append_message(
+                {
+                    "role": "tool",
+                    "tool_call_id": call["id"],
+                    "name": name,
+                    "content": json.dumps(result),
+                },
+                tool_timing={
+                    "started_at": tool_started_at,
+                    "ended_at": timestamp(),
+                    "elapsed_ms": round((perf_counter() - tool_start) * 1000, 3),
+                },
+            )
+            if media:
+                observations.append(
+                    (
+                        call["id"],
                         {
                             "role": "user",
                             "content": [
@@ -646,12 +678,16 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                                 },
                                 *media,
                             ],
-                        }
+                        },
                     )
-            messages.extend(observations)
-    raise RuntimeError(
-        f"Agent did not finish within 16 turns. See {output / 'trace.jsonl'}"
+                )
+        for call_id, observation in observations:
+            append_message(observation, tool_observation=call_id)
+    message = f"Agent did not finish within 16 turns. See {trace.path}"
+    trace.append(
+        "error", turn_id=1, error={"class": "RuntimeError", "message": message}
     )
+    raise RuntimeError(message)
 
 
 def main():

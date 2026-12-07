@@ -39,6 +39,8 @@ minute. Local clock changes, daylight-saving fallback, or concurrent processes
 scheduled out of timestamp order can affect that ordering. Use record timestamps
 and session IDs for authoritative data; filenames are a human browsing aid.
 
+For the shared viewer-compatible minimum, see the [Agent trace message format](../TRACE_FORMAT.md).
+
 ## Common envelope
 
 Every record has:
