@@ -57,6 +57,25 @@ def _fmt_mib(n):
     return f"{n} MiB"
 
 
+def _service_name(pid):
+    """Return the first systemd ``.service`` unit a PID belongs to, or None.
+
+    Reads ``/proc/<pid>/cgroup``; e.g. ``.../app.slice/rag.service`` →
+    ``rag.service``.  Used to correlate a process with the service that owns
+    it when the cmdline alone gives no hint (e.g. ``python -m inference.server``).
+    """
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            cgroups = f.read()
+    except Exception:
+        return None
+    for line in cgroups.splitlines():
+        unit = line.rsplit("/", 1)[-1].strip()
+        if unit.endswith(".service"):
+            return unit
+    return None
+
+
 def _proc_text(proc, colors):
     """Return a rich Text for a cmdline with extracted fields highlighted."""
     _, spans = parse_process(proc)
@@ -68,7 +87,16 @@ def _proc_text(proc, colors):
         "host": f"bold {colors['number']}",
         "port": f"bold {colors['number']}",
     }
-    return highlight_cmdline(Text(proc), spans, field_style)
+    # The backend span covers the full path (e.g. /usr/local/bin/vllm); color
+    # only the basename so the path stays plain and just "vllm" pops out.
+    adjusted = []
+    for start, end, field in spans:
+        if field == "backend":
+            base_idx = proc[start:end].rfind("/")
+            if base_idx != -1:
+                start += base_idx + 1
+        adjusted.append((start, end, field))
+    return highlight_cmdline(Text(proc), adjusted, field_style)
 
 
 def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
@@ -149,6 +177,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         summary.add_column("BACKEND", style=f"bold {colors['keyword']}", no_wrap=True)
         summary.add_column("HOST", style=text_style, no_wrap=True)
         summary.add_column("PORT", style=text_style, no_wrap=True)
+        summary.add_column("SERVICE", style=text_style, no_wrap=True)
         for uuid in shown:
             for pid, _, proc in devices[uuid]["procs"]:
                 info, _ = parse_process(proc)
@@ -157,12 +186,14 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
                 backend = info["backend"] or "n/a"
                 host = info["host"] or "n/a"
                 port = info["port"] or "n/a"
+                service = _service_name(pid) or "n/a"
                 summary.add_row(
                     pid,
                     Text(model, style=f"bold {colors['string']}" if info["model"] else na),
                     Text(backend, style=f"bold {colors['keyword']}" if info["backend"] else na),
                     Text(host, style=text_style if info["host"] else na),
                     Text(port, style=text_style if info["port"] else na),
+                    Text(service, style=text_style if service != "n/a" else na),
                 )
         console.print(summary)
         return 0
@@ -202,9 +233,16 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
                           header_style="bold", pad_edge=False, padding=(0, 2))
             table.add_column("PID", justify="right", style=pid_style, no_wrap=True)
             table.add_column("VRAM", justify="right", style=mem_style, no_wrap=True)
+            table.add_column("SERVICE", style=text_style, no_wrap=True)
             table.add_column("GPU PROC / ARGS", style=text_style, overflow="fold")
             for pid, mem, proc in dev["procs"]:
-                table.add_row(pid, _fmt_mib(mem), _proc_text(proc, colors))
+                service = _service_name(pid) or "n/a"
+                table.add_row(
+                    pid,
+                    _fmt_mib(mem),
+                    Text(service, style=text_style if service != "n/a" else colors["comment"]),
+                    _proc_text(proc, colors),
+                )
             gpu.add(table)
 
         root.blank_line()
