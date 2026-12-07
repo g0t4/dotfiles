@@ -70,6 +70,28 @@ The result includes the model's source-relative in/out times, reasons, and joins
 to preview. The prompts use speech transcripts and leave visual and delivery
 continuity to playback review.
 
+## Render and review an intro with tools
+
+With the same A and B WhisperX JSON files, run the standalone editing agent.
+
+```sh
+python3 tools/slop_reel/edit_agent_experiment.py "$eval_dir"
+```
+
+Gemma starts with the brief, the two source IDs and durations, and three tools.
+`get_video` retrieves audio, sampled frames, or both. `get_transcript` returns
+the cached source transcript or runs WhisperX on the latest render.
+`make_video` renders a new MP4 from source-relative cut ranges. The harness
+requires both sources to be inspected before rendering. It requires a fresh
+transcript and audio with sampled frames from the latest render before accepting
+a final answer. A new render resets that review requirement.
+
+Every run creates a new directory with its MP4s, tool trace, and `final.json`
+containing the actual rendered cut list and the model's review. The agent can
+take up to 16 inference turns. Render length is capped at 29 seconds so the
+complete soundtrack fits Gemma E4B's audio input. Video observations use four
+still frames per clip, so judging motion across joins still requires playback.
+
 ## On-screen sensitive-element review
 
 Evaluate whether a vision-capable model can notice potentially sensitive elements in screenshots or video frames. Initial synthetic fixtures should include:
