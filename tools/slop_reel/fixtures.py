@@ -2,13 +2,13 @@
 
 import argparse
 import json
-import subprocess
 import os
+import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-DEFAULT = Path(os.getenv("dropbox_sync_dir")) / "auto-edit-videos/face2camera/slop_reel"
+SYNC_ASSET_PATH = Path("auto-edit-videos/slop_reel")
 
 
 def generate(directory):
@@ -163,6 +163,17 @@ def generate_change_review(directory):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("directory", nargs="?", type=Path, default=DEFAULT)
-    print(generate(parser.parse_args().directory))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "directory",
+        nargs="?",
+        type=Path,
+        help=f"output directory (default: $dropbox_sync_dir/{SYNC_ASSET_PATH})",
+    )
+    directory = parser.parse_args().directory
+    if directory is None:
+        sync_dir = os.environ.get("dropbox_sync_dir")
+        if not sync_dir:
+            parser.error("set dropbox_sync_dir to your Sync directory or pass an output directory")
+        directory = Path(sync_dir).expanduser() / SYNC_ASSET_PATH
+    print(generate(directory))

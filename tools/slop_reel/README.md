@@ -59,9 +59,7 @@ move `~/Applications/Slop Reel.app` to Trash; source files and traces remain.
 The editable icon master is [assets/slop-reel.svg](assets/slop-reel.svg).
 `build_icon.py` renders the PNG preview and multi-resolution ICNS used by the app.
 
-Your course clips are in `face2camera/video1/`.
-Generated fixtures and derivatives belong under its sibling `slop_reel/` directory;
-original course files are never modified.
+See the [test media policy](NOTES.md#test-media-policy) for course clips and fixtures.
 
 ## Controls
 
@@ -139,8 +137,9 @@ uv sync --project tools/slop_reel
 ./tools/slop_reel/.venv/bin/ruff check tools/slop_reel tools/wes_package
 ```
 
-Fixture generation defaults to `face2camera/slop_reel/`; tests use temporary fixture
-copies. Fixtures cover numbered frames, single/multiple black frames, nonuniform
+Set `dropbox_sync_dir` to your Sync directory to generate fixtures in the
+[project asset root](NOTES.md#test-media-policy), or pass an output directory to
+`fixtures.py`. Tests use temporary fixture copies. Fixtures cover numbered frames, single/multiple black frames, nonuniform
 frame intervals, silent video, and audio tones. Native smoke tests require a desktop
 OpenGL context; they check rendering, playback, both step directions, seek, seven-frame
 zoom, and optionally live image chat plus follow-up. Screenshots and traces persist

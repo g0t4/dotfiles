@@ -98,8 +98,12 @@ identify words; treat this as a hypothesis to test, not an assumed capability.
 
 ## Test media policy
 
-Original course clips: `face2camera/video1/*.mp4`. Preserve them.
-Generated fixtures, sliced/resampled derivatives, and future downloaded test assets:
-`face2camera/slop_reel/`.
+Set `dropbox_sync_dir` to your local Sync directory. The
+[fixture generator](fixtures.py) defines the project asset root relative to Sync
+and shows the path in `--help`.
+
+- Preserve the original course clips in `video1/*.mp4` under the asset root.
+- Store generated fixtures, sliced/resampled derivatives, and downloaded test
+  assets in the asset root.
 Keep provenance and exact ground truth alongside future eval assets. No outside
 media downloads are needed for the initial checks.
