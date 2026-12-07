@@ -13,12 +13,14 @@ search path — but the results are rendered as a tree.
     tree --icons txt            # prepend Nerd Font icons per filetype
     tree --color never          # disable color explicitly
 
-Everything except ``--ascii`` and ``--icons`` is passed straight to ``fd``.
-``--null``/-0 is shared: it is forwarded to both ``fd`` (as ``--print0``)
-and ``treeify``.
-When writing to a terminal, ``--color always`` is added to ``fd`` so file
-names stay colored; pass ``--color never`` (or any ``--color`` value) to
-choose otherwise.
+Everything except ``--ascii``, ``--icons``, and ``--color`` is passed
+straight to ``fd``. ``--null``/-0 is shared: it is forwarded to both ``fd``
+(as ``--print0``) and ``treeify``.
+``--color always|never|auto`` (default ``auto``: colorize when writing to a
+terminal and NO_COLOR is unset) is treeify's, not fd's: entry names are
+colored from the wes.syntax palette's ``fs_*`` roles — directories,
+symlinks, executables, and special files — while fd runs without color
+flags. Any ANSI codes in fd's output are stripped.
 """
 
 from __future__ import annotations
@@ -26,21 +28,28 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
+from wes.treeify.color import scheme_for_color_option
 from wes.treeify.tree import treeify_paths
 
 
-def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, list[str]]:
+def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, str, list[str]]:
     """Split argv into treeify flags and the args to forward to fd.
 
-    Returns ``(ascii_mode, null_mode, icons, fd_args)``.
+    Returns ``(ascii_mode, null_mode, icons, color_option, fd_args)``.
+
+    Raises ValueError for a color option with no value.
     """
     ascii_mode = False
     null_mode = False
     icons = False
+    color_option = "auto"
     fd_args: list[str] = []
     fd_only = False
 
-    for arg in argv:
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        index += 1
         if fd_only:
             fd_args.append(arg)
         elif arg == "--":
@@ -52,27 +61,17 @@ def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, list[str]]:
             icons = True
         elif arg in ("--null", "-0"):
             null_mode = True
+        elif arg in ("--color", "-c"):
+            if index >= len(argv):
+                raise ValueError(f"{arg} requires a value")
+            color_option = argv[index]
+            index += 1
+        elif arg.startswith("--color="):
+            color_option = arg.split("=", 1)[1]
         else:
             fd_args.append(arg)
 
-    return ascii_mode, null_mode, icons, fd_args
-
-
-def _color_explicitly_set(fd_args: list[str]) -> bool:
-    """True if the user passed a --color option that we shouldn't override.
-
-    We inject ``--color always`` so fd colorizes file names even though we
-    capture its output (which makes fd think stdout isn't a tty). If the user
-    already chose a color mode (always/never/auto), respect their choice.
-    """
-    for arg in fd_args:
-        if arg == "--":
-            break
-        if arg == "--color" or arg == "-c":
-            return True
-        if arg.startswith("--color=") or (arg.startswith("-c") and len(arg) > 2):
-            return True
-    return False
+    return ascii_mode, null_mode, icons, color_option, fd_args
 
 
 def _add_fd_options(fd_args: list[str], *options: str) -> None:
@@ -89,14 +88,15 @@ def run(argv: Sequence[str]) -> int:
     """Run fd with the given args and pipe the results through treeify."""
     import subprocess
 
-    ascii_mode, null_mode, icons, fd_args = _split_args(argv)
+    try:
+        ascii_mode, null_mode, icons, color_option, fd_args = _split_args(argv)
+        scheme = scheme_for_color_option(color_option, isatty=sys.stdout.isatty())
+    except ValueError as error:
+        sys.stderr.write(f"tree: {error}\n")
+        return 2
 
     if null_mode:
         _add_fd_options(fd_args, "--print0")
-    # fd disables color when its output is captured; force it so file names
-    # stay colored when we're writing to a terminal, unless the user chose.
-    if sys.stdout.isatty() and not _color_explicitly_set(fd_args):
-        _add_fd_options(fd_args, "--color", "always")
 
     try:
         result = subprocess.run(["fd", *fd_args], capture_output=True, text=True)
@@ -112,7 +112,7 @@ def run(argv: Sequence[str]) -> int:
     else:
         paths = result.stdout.splitlines()
 
-    output = treeify_paths(paths, ascii_mode=ascii_mode, icons=icons)
+    output = treeify_paths(paths, ascii_mode=ascii_mode, icons=icons, scheme=scheme)
     if output:
         sys.stdout.write(output + "\n")
     return 0

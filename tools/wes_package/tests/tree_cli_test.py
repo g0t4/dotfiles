@@ -8,7 +8,7 @@ from pathlib import Path
 
 from wes.treeify.icons import FILE_ICONS, FOLDER_ICON
 from wes.treeify.tree import _strip_ansi
-from tools.tree.__main__ import _add_fd_options, _color_explicitly_set, _split_args
+from tools.tree.__main__ import _add_fd_options, _split_args
 
 
 WES_PACKAGE_DIR = Path(__file__).parents[1]
@@ -19,18 +19,34 @@ def test_tree_flags_after_double_dash_are_forwarded() -> None:
         False,
         False,
         False,
+        "auto",
         ["--", "--icons", "--ascii", "-0"],
     )
+
+
+def test_color_option_after_double_dash_is_forwarded_to_fd() -> None:
+    _, _, _, color_option, fd_args = _split_args(["--", "--color", "never"])
+    assert color_option == "auto"
+    assert fd_args == ["--", "--color", "never"]
+
+
+def test_color_option_is_intercepted_for_treeify() -> None:
+    assert _split_args(["--color", "never", "."]) == (
+        False,
+        False,
+        False,
+        "never",
+        ["."],
+    )
+    assert _split_args(["--color=never"])[3] == "never"
+    assert _split_args(["-c", "always"])[3] == "always"
+    assert _split_args(["."])[3] == "auto"
 
 
 def test_generated_fd_options_go_before_double_dash() -> None:
     fd_args = ["pattern", "--", "--icons"]
     _add_fd_options(fd_args, "--print0")
     assert fd_args == ["pattern", "--print0", "--", "--icons"]
-
-
-def test_color_filename_after_double_dash_is_not_an_option() -> None:
-    assert not _color_explicitly_set(["--", "--color"])
 
 
 def run_tree(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -203,17 +219,29 @@ def _run_tree_with_tty(cwd: Path, *args: str) -> bytes:
 
 
 def test_tree_color_when_tty(tmp_path: Path) -> None:
-    """tree injects --color always when stdout is a terminal."""
+    """tree colorizes from the palette when stdout is a terminal."""
     (tmp_path / "a.txt").write_text("")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "c.txt").write_text("")
 
     output = _run_tree_with_tty(tmp_path, ".")
-    assert b"\x1b[" in output  # ANSI color codes present
+    # Bold truecolor SGR: the palette's fs_directory convention for dirs.
+    assert b"\x1b[1;38;2;" in output
+
+
+def test_tree_color_always_when_piped(tmp_path: Path) -> None:
+    """--color always colorizes even when stdout is not a terminal."""
+    (tmp_path / "a.txt").write_text("")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "c.txt").write_text("")
+
+    result = run_tree(tmp_path, "--color", "always", ".")
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[1;38;2;" in result.stdout  # bold palette color for the dir
 
 
 def test_tree_color_never_respected(tmp_path: Path) -> None:
-    """tree does not inject color when the user passes --color never."""
+    """tree does not colorize when the user passes --color never."""
     (tmp_path / "a.txt").write_text("")
 
     output = _run_tree_with_tty(tmp_path, ".", "--color", "never")
@@ -245,12 +273,12 @@ def test_tree_icons(tmp_path: Path) -> None:
 
 
 def test_colored_fd_output_does_not_duplicate_directories(tmp_path: Path) -> None:
-    """Regression: ``fd --color always | treeify`` renders one node per directory.
+    """Regression: ``fd --color always | treeify --color always`` is correct.
 
     fd colors a directory differently on its own entry line (name and '/'
     colored separately) than as part of a file path (whole prefix colored as
     one unit), so the same directory arrives in two raw forms. treeify must
-    merge them into a single node.
+    merge them into a single node; its own palette coloring replaces fd's.
     """
     (tmp_path / "a.txt").write_text("")
     (tmp_path / "sub").mkdir()
@@ -266,13 +294,14 @@ def test_colored_fd_output_does_not_duplicate_directories(tmp_path: Path) -> Non
     assert "\x1b[" in fd_result.stdout  # sanity check: fd emitted colors
 
     treeified = subprocess.run(
-        [sys.executable, "-m", "tools.treeify"],
+        [sys.executable, "-m", "tools.treeify", "--color", "always"],
         cwd=WES_PACKAGE_DIR,
         input=fd_result.stdout,
         capture_output=True,
         text=True,
     )
     assert treeified.returncode == 0, treeified.stderr
+    assert "\x1b[1;38;2;" in treeified.stdout  # treeify's palette colors
 
     # Structure must match the uncolored pipeline; colors are preserved.
     plain = run_tree(tmp_path, ".")

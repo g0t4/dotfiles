@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 from wes.treeify.icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
+from wes.syntax import load_palette
+from wes.treeify.color import sgr_color
 
 
 WES_PACKAGE_DIR = Path(__file__).parents[1]
@@ -108,3 +110,33 @@ def test_icons_flag_unknown_extension() -> None:
     result = run_treeify("--icons", input="./a.unknown\n")
     assert result.returncode == 0, result.stderr
     assert result.stdout == f"{FOLDER_ICON} .\n└── {FILE_ICON} a.unknown\n"
+
+
+def test_color_always_uses_palette_roles() -> None:
+    """--color always colors entry names from the palette's fs_* roles."""
+    colors = load_palette()
+    directory_sgr = sgr_color(colors["fs_directory"], bold=True)
+    result = run_treeify("--color", "always", input="./sub/c.txt\n")
+    assert result.returncode == 0, result.stderr
+    # "." and "sub" are directories (bold fs_directory); "sub/c.txt" is not
+    # statable from this process's cwd and stays in the default text color.
+    assert result.stdout == (
+        f"{directory_sgr}.\x1b[0m\n"
+        f"└── {directory_sgr}sub\x1b[0m\n"
+        "    └── c.txt\n"
+    )
+
+
+def test_color_never_strips_input_colors() -> None:
+    """--color never renders plain text even when input carries ANSI codes."""
+    result = run_treeify("--color", "never", input="\x1b[1;34msub/\x1b[0mc.txt\n")
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[" not in result.stdout
+    assert result.stdout == "sub\n└── c.txt\n"
+
+
+def test_color_auto_is_off_when_piped() -> None:
+    """The default --color auto does not colorize when stdout is not a terminal."""
+    result = run_treeify(input="./sub/c.txt\n")
+    assert result.returncode == 0, result.stderr
+    assert "\x1b[" not in result.stdout

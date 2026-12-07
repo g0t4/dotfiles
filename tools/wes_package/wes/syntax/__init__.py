@@ -25,6 +25,17 @@ PALETTE_ROLES = (
     "error",
 )
 
+# Roles for coloring filesystem entries (wes.treeify), kept separate from the
+# syntax PALETTE_ROLES above so fs coloring tasks get distinct names. Themes
+# mirror these values; the loader passes unknown theme keys through, so a
+# palette missing any of them simply leaves that entry type uncolored.
+FS_PALETTE_ROLES = (
+    "fs_directory",
+    "fs_symlink",
+    "fs_executable",
+    "fs_special",
+)
+
 
 def source_lexer(language=None, *, filename=None):
     if language in ("apply-patch", "apply_patch"):

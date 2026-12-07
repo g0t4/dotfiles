@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
+from wes.treeify.color import ColorScheme, sgr_color
 from wes.treeify.icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
 from wes.treeify.tree import (
     Node,
     _icon_for_filename,
-    _strip_ansi,
     build_tree,
     render_tree,
     render_trees,
@@ -270,34 +274,34 @@ FD_COLOR_ALWAYS_LINES = [
     "\x1b[1;32muv_tools.pipx.installs.xsh\x1b[0m",
 ]
 
-# Each directory appears exactly once. Colors are preserved; pieces whose
-# color fd left open get a reset appended so the style cannot bleed into
-# the branch characters of following lines.
-FD_COLOR_ALWAYS_EXPECTED = (
-    "\x1b[1;32mbrews.fish\x1b[0m\n"
-    "\x1b[1;32mcargo.installs.fish\x1b[0m\n"
-    "\x1b[1;34mcloud-init\x1b[0m\n"
-    "└── \x1b[0mwsl-dotfiles.yaml\x1b[0m\n"
-    "\x1b[1;34mdebian\x1b[0m\n"
-    "└── \x1b[0mlinux.fish\x1b[0m\n"
+# Input ANSI colors are stripped (treeify owns coloring via ColorScheme),
+# so the rendered tree is plain and each directory appears exactly once,
+# merged across fd's two color forms.
+FD_COLOR_ALWAYS_PLAIN = (
+    "brews.fish\n"
+    "cargo.installs.fish\n"
+    "cloud-init\n"
+    "└── wsl-dotfiles.yaml\n"
+    "debian\n"
+    "└── linux.fish\n"
     "go.installs.fish\n"
-    "\x1b[1;34mmacos\x1b[0m\n"
-    "├── \x1b[0m\x1b[1;32mluarocks.fish\x1b[0m\n"
-    "├── \x1b[0m\x1b[1;32mopen-with.fish\x1b[0m\n"
-    "└── \x1b[0mopen-with.md\x1b[0m\n"
-    "\x1b[1;32mnpms.installs.xsh\x1b[0m\n"
-    "\x1b[1;32msymlinks.py\x1b[0m\n"
+    "macos\n"
+    "├── luarocks.fish\n"
+    "├── open-with.fish\n"
+    "└── open-with.md\n"
+    "npms.installs.xsh\n"
+    "symlinks.py\n"
     "symlinks_test.py\n"
-    "\x1b[1;32mupdate_dotfiles_et_al.py\x1b[0m\n"
-    "\x1b[1;32muv_tools.pipx.installs.xsh\x1b[0m"
+    "update_dotfiles_et_al.py\n"
+    "uv_tools.pipx.installs.xsh"
 )
 
 
 class TestColoredFdOutput:
     """Regression tests: ``fd --color always`` input renders one node per path."""
 
-    def test_captured_fd_output(self) -> None:
-        assert treeify_paths(FD_COLOR_ALWAYS_LINES) == FD_COLOR_ALWAYS_EXPECTED
+    def test_captured_fd_output_strips_colors_and_merges(self) -> None:
+        assert treeify_paths(FD_COLOR_ALWAYS_LINES) == FD_COLOR_ALWAYS_PLAIN
 
     def test_colored_dir_entry_merges_with_file_prefix(self) -> None:
         """A dir entry and the same dir as a file prefix become one node."""
@@ -307,8 +311,8 @@ class TestColoredFdOutput:
         ]
         roots = build_tree(lines)
         assert len(roots) == 1
-        assert _strip_ansi(roots[0].name) == "sub"
-        assert [_strip_ansi(child.name) for child in roots[0].children] == ["c.txt"]
+        assert roots[0].name == "sub"
+        assert [child.name for child in roots[0].children] == ["c.txt"]
 
     def test_colored_trailing_slash_marks_directory(self) -> None:
         """A '/' followed by color resets still marks the component a directory."""
@@ -316,17 +320,24 @@ class TestColoredFdOutput:
         assert len(roots) == 1
         assert roots[0].is_dir
 
-    def test_unclosed_color_gets_reset_appended(self) -> None:
-        """A piece whose color fd left open ends with a reset (no bleed)."""
-        output = treeify_paths(["\x1b[1;34msub/\x1b[0mc.txt"])
-        assert output == "\x1b[1;34msub\x1b[0m\n└── \x1b[0mc.txt\x1b[0m"
+    def test_scheme_colors_directory_names(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With a scheme, dir names are colored from the fs_* palette roles."""
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "c.txt").write_text("")
+        monkeypatch.chdir(tmp_path)
+        scheme = ColorScheme.from_palette()
+        directory_sgr = sgr_color(scheme.colors["fs_directory"], bold=True)
+        output = treeify_paths(["sub/", "sub/c.txt"], scheme=scheme)
+        assert output == f"{directory_sgr}sub\x1b[0m\n└── c.txt"
 
-    def test_icons_with_colored_output(self) -> None:
+    def test_icons_with_colored_input(self) -> None:
         output = treeify_paths(
             ["\x1b[1;34msub\x1b[0m\x1b[1;34m/\x1b[0m", "\x1b[1;34msub/\x1b[0mx.py"],
             icons=True,
         )
         assert output == (
-            f"{FOLDER_ICON} \x1b[1;34msub\x1b[0m\n"
-            f"└── {FILE_ICONS['py']} \x1b[0mx.py\x1b[0m"
+            f"{FOLDER_ICON} sub\n"
+            f"└── {FILE_ICONS['py']} x.py"
         )

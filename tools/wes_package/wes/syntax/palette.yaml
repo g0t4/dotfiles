@@ -29,6 +29,14 @@ themes:
     diff_hunk: '#8ecbbb'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
+    #
+    # filesystem entry colors (wes.treeify): distinct roles for fs coloring
+    # tasks; regular files stay uncolored (terminal default text).
+    #
+    fs_directory: '#82b0df'  # reuse function's blue (fd/ls dir convention)
+    fs_symlink: '#8ecbbb'    # reuse builtin's teal (ls symlink convention)
+    fs_executable: '#acd095' # reuse string's green (fd executable convention)
+    fs_special: '#dfa477'    # reuse number's orange (sockets, fifos, devices)
 
   keychron_player:
     background: '#1f2229'
@@ -61,6 +69,14 @@ themes:
     diff_hunk: '#8ecbbb'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
+    #
+    # filesystem entry colors (wes.treeify): distinct roles for fs coloring
+    # tasks; regular files stay uncolored (terminal default text).
+    #
+    fs_directory: '#82b0df'  # reuse function's blue (fd/ls dir convention)
+    fs_symlink: '#8ecbbb'    # reuse builtin's teal (ls symlink convention)
+    fs_executable: '#acd095' # reuse string's green (fd executable convention)
+    fs_special: '#dfa477'    # reuse number's orange (sockets, fifos, devices)
     #
     # FYI use your new color picker to quickly select a list of colors and paste them below
     #

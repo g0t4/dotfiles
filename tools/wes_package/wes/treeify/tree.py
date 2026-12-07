@@ -7,11 +7,10 @@ behavior matches the original cargo ``treeify`` tool:
 - ``/tmp/foo`` → root ``/``, children ``tmp``, ``foo``
 - ``subdir/c.txt`` → root ``subdir``, child ``c.txt``
 
-Paths may carry ANSI color escape sequences (``fd --color always``).
-Structure and merging use only the visible characters — so the same
-directory arriving in different color forms (its own entry line versus a
-file's path prefix) still merges into one node — while the colors are
-preserved in the rendered names.
+Paths may carry ANSI color escape sequences (``fd --color always``); they
+are stripped. Coloring is opt-in via a ColorScheme built from the
+wes.syntax palette's ``fs_*`` roles, so treeify owns the output's colors
+instead of preserving whatever the input carried.
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator
 
+from .color import RESET, ColorScheme, fs_entry_role
 from .icons import FILE_ICON, FILE_ICONS, FOLDER_ICON
 
 __all__ = [
@@ -33,8 +33,6 @@ __all__ = [
 
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-_TRAILING_ANSI_RE = re.compile(r"(?:\x1b\[[0-?]*[ -/]*[@-~])+$")
-_RESET_AT_END_RE = re.compile(r"\x1b\[(?:0+)?m$")
 
 
 def _strip_ansi(text: str) -> str:
@@ -77,70 +75,19 @@ def _path_components(path_str: str) -> list[str]:
 
 
 def _find_node(roots: list[Node], name: str) -> Node | None:
-    """Find a root node by its visible (ANSI-stripped) name."""
+    """Find a root node by name."""
     for root in roots:
-        if _strip_ansi(root.name) == name:
+        if root.name == name:
             return root
     return None
 
 
 def _find_child(parent: Node, name: str) -> Node | None:
-    """Find a child node by its visible (ANSI-stripped) name."""
+    """Find a child node by name."""
     for child in parent.children:
-        if _strip_ansi(child.name) == name:
+        if child.name == name:
             return child
     return None
-
-
-def _balanced_display_name(piece: str) -> str:
-    """Normalize a raw path piece for use as a tree node's display name.
-
-    fd can leave a color style open at the end of a piece: a directory entry
-    colors the trailing '/' separately, leaving a dangling color code on the
-    name piece, while a file's directory prefix may open a color without
-    ever closing it. A style left active at the end of a name would bleed
-    into the branch characters of following lines, so drop escape sequences
-    that trail the last visible character and append a reset if the piece
-    would still end with an active style.
-    """
-    if not _ANSI_ESCAPE_RE.search(piece):
-        return piece  # no color codes; nothing to balance
-    balanced = _TRAILING_ANSI_RE.sub("", piece)
-    if not _strip_ansi(balanced):
-        return balanced  # escapes only, no visible name
-    if not _RESET_AT_END_RE.search(balanced):
-        balanced += "\x1b[0m"
-    return balanced
-
-
-def _display_names(raw_path: str, components: list[str]) -> list[str]:
-    """Pair visible path components with their raw, colored pieces.
-
-    Structure comes from the ANSI-stripped ``components``; the raw pieces of
-    ``raw_path`` supply display names so colors survive into the rendered
-    tree. Raw pieces without visible characters are coloring artifacts (the
-    empty piece before an absolute path's leading '/', a lone reset after a
-    colored trailing slash) and are skipped.
-    """
-    pieces = raw_path.split("/")
-    displays: list[str] = []
-    index = 0
-    for component in components:
-        if component == "/":
-            # Absolute path: the piece before the first '/' is a coloring
-            # artifact standing in for the '/' root; consume it.
-            if pieces and not _strip_ansi(pieces[0]):
-                index = 1
-            displays.append(component)
-        else:
-            while index < len(pieces) and not _strip_ansi(pieces[index]):
-                index += 1
-            if index < len(pieces):
-                displays.append(_balanced_display_name(pieces[index]))
-                index += 1
-            else:
-                displays.append(component)
-    return displays
 
 
 def build_tree(paths: Iterable[str]) -> list[Node]:
@@ -148,36 +95,29 @@ def build_tree(paths: Iterable[str]) -> list[Node]:
 
     Duplicate path components are merged so each path contributes its
     unique portion of the tree. Empty strings are ignored.
-
-    Paths may carry ANSI color codes (``fd --color always``). Components are
-    merged by their visible characters, so the same directory arriving in
-    different color forms — its own entry line versus a file's path prefix —
-    still merges into a single node; the raw pieces are kept for display.
+    ANSI color codes in the input are stripped: treeify owns coloring via a
+    ColorScheme instead of preserving input codes.
     """
     roots: list[Node] = []
 
     for raw_path in paths:
         if not raw_path:
             continue
-        # Structure is driven by the visible characters; the raw pieces keep
-        # their color codes for display.
-        clean_path = _strip_ansi(raw_path)
-        if not clean_path:
+        path_str = _strip_ansi(raw_path)
+        if not path_str:
             continue
         # fd emits directories with a trailing '/', which tells us the last
         # component is a directory (even when it has no children listed).
-        # The '/' may be followed by color resets, so check the stripped path.
-        ends_in_dir = clean_path.endswith("/") or clean_path.endswith("\\")
-        components = _path_components(clean_path)
+        ends_in_dir = path_str.endswith("/") or path_str.endswith("\\")
+        components = _path_components(path_str)
         if not components:
             continue
-        displays = _display_names(raw_path, components)
 
         # Find or create the root node
         root_name = components[0]
         root = _find_node(roots, root_name)
         if root is None:
-            root = Node(name=displays[0])
+            root = Node(name=root_name)
             roots.append(root)
         # A root is a directory if it's a path prefix (more components
         # follow), the listed path is itself a directory (trailing slash),
@@ -195,7 +135,7 @@ def build_tree(paths: Iterable[str]) -> list[Node]:
             is_dir = offset < last_index - 1 or ends_in_dir
             child = _find_child(current, component)
             if child is None:
-                child = Node(name=displays[offset + 1])
+                child = Node(name=component)
                 current.children.append(child)
             child.is_dir = child.is_dir or is_dir
             current = child
@@ -225,7 +165,21 @@ def _node_icon(node: Node) -> str:
     return _icon_for_filename(node.name)
 
 
-def _render_line(name: str, lasts: list[bool], ascii_mode: bool, icon: str | None = None) -> str:
+def _join_path(parent: str, name: str) -> str:
+    """Join a child path component onto its parent path."""
+    if parent == "/":
+        return "/" + name
+    return f"{parent}/{name}"
+
+
+def _render_line(
+    name: str,
+    lasts: list[bool],
+    ascii_mode: bool,
+    icon: str | None = None,
+    scheme: ColorScheme | None = None,
+    role: str | None = None,
+) -> str:
     """Render a single tree line with branch characters."""
     if ascii_mode:
         vertical = "|"
@@ -237,6 +191,10 @@ def _render_line(name: str, lasts: list[bool], ascii_mode: bool, icon: str | Non
         last_branch = "└── "
 
     display_name = f"{icon} {name}" if icon else name
+    if scheme is not None and role is not None:
+        sgr = scheme.sgr(role)
+        if sgr is not None:
+            display_name = f"{sgr}{display_name}{RESET}"
     if not lasts:
         return display_name
 
@@ -248,36 +206,71 @@ def _render_line(name: str, lasts: list[bool], ascii_mode: bool, icon: str | Non
 
 
 def _render_tree_lines(
-    root: Node, ascii_mode: bool, lasts: list[bool], icons: bool = False
+    root: Node,
+    ascii_mode: bool,
+    lasts: list[bool],
+    icons: bool = False,
+    scheme: ColorScheme | None = None,
+    path: str | None = None,
 ) -> list[str]:
-    """Render a tree node and all of its descendants."""
+    """Render a tree node and all of its descendants.
+
+    ``path`` is the node's filesystem path (relative to this process's cwd),
+    used to lstat entry types when a scheme is active.
+    """
+    if path is None:
+        path = root.name
+    role = (
+        fs_entry_role(root.name, path, has_children=bool(root.children))
+        if scheme is not None
+        else None
+    )
     icon = _node_icon(root) if icons else None
-    lines = [_render_line(root.name, lasts, ascii_mode, icon)]
+    lines = [_render_line(root.name, lasts, ascii_mode, icon, scheme, role)]
 
     lasts.append(False)
     for i, child in enumerate(root.children):
         if i + 1 == len(root.children):
             lasts[-1] = True
-        lines.extend(_render_tree_lines(child, ascii_mode, lasts, icons))
+        lines.extend(
+            _render_tree_lines(
+                child, ascii_mode, lasts, icons, scheme, _join_path(path, child.name)
+            )
+        )
     lasts.pop()
 
     return lines
 
 
-def render_tree(root: Node, ascii_mode: bool = False, icons: bool = False) -> str:
+def render_tree(
+    root: Node,
+    ascii_mode: bool = False,
+    icons: bool = False,
+    scheme: ColorScheme | None = None,
+) -> str:
     """Render a single tree node to a string."""
-    return "\n".join(_render_tree_lines(root, ascii_mode, [], icons))
+    return "\n".join(_render_tree_lines(root, ascii_mode, [], icons, scheme))
 
 
-def render_trees(roots: Iterable[Node], ascii_mode: bool = False, icons: bool = False) -> str:
+def render_trees(
+    roots: Iterable[Node],
+    ascii_mode: bool = False,
+    icons: bool = False,
+    scheme: ColorScheme | None = None,
+) -> str:
     """Render multiple trees to a string, separated by newlines."""
     lines: list[str] = []
     for root in roots:
-        lines.extend(_render_tree_lines(root, ascii_mode, [], icons))
+        lines.extend(_render_tree_lines(root, ascii_mode, [], icons, scheme))
     return "\n".join(lines)
 
 
-def treeify_paths(paths: Iterable[str], ascii_mode: bool = False, icons: bool = False) -> str:
+def treeify_paths(
+    paths: Iterable[str],
+    ascii_mode: bool = False,
+    icons: bool = False,
+    scheme: ColorScheme | None = None,
+) -> str:
     """Convenience: build trees from paths and render them."""
     roots = build_tree(paths)
-    return render_trees(roots, ascii_mode=ascii_mode, icons=icons)
+    return render_trees(roots, ascii_mode=ascii_mode, icons=icons, scheme=scheme)
