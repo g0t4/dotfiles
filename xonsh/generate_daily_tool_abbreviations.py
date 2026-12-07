@@ -9,7 +9,7 @@ from fish_to_xonsh import parse_abbreviation
 
 REPO_ROOT = Path(os.getenv("WES_DOTFILES"))
 SOURCES = {
-    "audio_video": "fish/load_last_interactive_only/audio-vido-specific.fish",
+    "audio_video": "fish/load_last_interactive_only/audio-video-specific.fish",
     "http": "fish/load_last_interactive_only/curl_http.fish",
     "network": "fish/load_last_interactive_only/network-specific.fish",
     "gitignore": "fish/load_last_interactive_only/gitignore-wrappers.fish",

@@ -1,13 +1,15 @@
-"""Generated from fish/load_last_interactive_only/audio-vido-specific.fish; edit Fish/Zsh and rerun the generator."""
+"""Generated from fish/load_last_interactive_only/audio-video-specific.fish; edit Fish/Zsh and rerun the generator."""
 
 from wes_abbreviations import abbr
 from wes_daily_tool_bridges import audio_abbreviation
 
-SOURCE_FUNCTIONS = ('_exiftool_et', '_exiftool_etc', '_exiftool_ets', 'ffmpeg', 'ffprobe', 'ffplay', '_create_abbr_ff_help_filter', '_ff_volumedetect', '_ff_wav', '_ff_silencedetect', '_ff_astats', '_ff_astats_per_frame', '_ff_astats_overall', '_ff_astats_perchannel', '_ffprobe_expand_cmd', '_ffpshow_chapters', '_ffpshow_packets_video', '_ffpshow_packets_audio', '_ffpshow_streams', '_ffpshow_stream_groups', '_ffpshow_frames_video', '_ffpshow_frames_audio', '_ffpshow_format', '_ffpcount_frames', '_ffpcount_packets', '_ffpcount_both')
+SOURCE_FUNCTIONS = ('_exiftool_et', '_exiftool_et_set_image_description', '_exiftool_et_set_model', '_exiftool_etc', '_exiftool_ets', 'ffmpeg', 'ffprobe', 'ffplay', '_create_abbr_ff_help_filter', '_ff_volumedetect', '_ff_wav', '_ff_silencedetect', '_ff_astats', '_ff_astats_per_frame', '_ff_astats_overall', '_ff_astats_perchannel', '_ffprobe_expand_cmd', '_ffpshow_chapters', '_ffpshow_packets_video', '_ffpshow_packets_audio', '_ffpshow_streams', '_ffpshow_stream_groups', '_ffpshow_frames_video', '_ffpshow_frames_audio', '_ffpshow_format', '_ffpcount_frames', '_ffpcount_packets', '_ffpcount_both')
 
 
 def register_audio_video_abbreviations():
     abbr('et', audio_abbreviation('_exiftool_et', cursor=False))
+    abbr('et_set_image_description', audio_abbreviation('_exiftool_et_set_image_description', cursor=True))
+    abbr('et_set_model', audio_abbreviation('_exiftool_et_set_model', cursor=True))
     abbr('etc', audio_abbreviation('_exiftool_etc', cursor=False))
     abbr('ets', audio_abbreviation('_exiftool_ets', cursor=False))
     abbr('ff', 'ffmpeg')

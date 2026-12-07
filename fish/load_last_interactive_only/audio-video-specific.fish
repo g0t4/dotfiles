@@ -2,19 +2,33 @@
 
 abbr et --function _exiftool_et
 function _exiftool_et
-    set file (_find_first_video_file_any_type; or echo _)
+    set file (_find_first_media_file_any_type; or echo _)
     echo -n "grc exiftool $file"
+end
+
+# FYI https://exiftool.org/TagNames/EXIF.html for tags you can use
+
+abbr --set-cursor et_set_image_description --function _exiftool_et_set_image_description
+function _exiftool_et_set_image_description
+    set file (_find_first_media_file_any_type; or echo _)
+    echo -n "exiftool -overwrite_original -ImageDescription=% $file"
+end
+
+abbr --set-cursor et_set_model --function _exiftool_et_set_model
+function _exiftool_et_set_model
+    set file (_find_first_media_file_any_type; or echo _)
+    echo -n "exiftool -overwrite_original -Model=% $file"
 end
 
 abbr etc --function _exiftool_etc
 function _exiftool_etc
-    set file (_find_first_video_file_any_type; or echo _)
+    set file (_find_first_media_file_any_type; or echo _)
     echo -n "grc exiftool -common -duration -AudioFormat -CompressorName -AudioSampleRate $file"
 end
 
 abbr ets --function _exiftool_ets
 function _exiftool_ets
-    set file (_find_first_video_file_any_type; or echo _)
+    set file (_find_first_media_file_any_type; or echo _)
     echo -n "grc exiftool -s $file"
 end
 
@@ -104,7 +118,6 @@ function _ff_wav
     set out (path change-extension .wav $input)
     echo -n "ffmpeg -i $input $out"
 end
-
 
 abbr --add ff_silencedetect --set-cursor --function _ff_silencedetect
 function _ff_silencedetect

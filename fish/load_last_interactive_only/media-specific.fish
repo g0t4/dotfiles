@@ -178,6 +178,19 @@ function _find_first_video_file_for_extension
     return 1
 end
 
+function _find_first_media_file_any_type
+    # todo other types
+    # audio + video + images
+    for ext in mp4 mkv mov webp png jpg jpeg gif wav mp3
+        set path (_find_first_video_file_for_extension $ext)
+        if test "$path" != ""
+            echo $path
+            return
+        end
+    end
+    return 1
+end
+
 function _find_first_video_file_any_type
     # todo other types
     for ext in mp4 mkv mov

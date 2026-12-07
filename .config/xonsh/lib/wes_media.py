@@ -36,6 +36,7 @@ def register_wes_media():
         '_get_output_file_based_on_first_file',
         '_ffmpeg_concat',
         '_find_first_video_file_for_extension',
+        '_find_first_media_file_any_type',
         '_find_first_video_file_any_type',
         'video_editing_3_dropped_frames',
         '_ffp',
