@@ -217,3 +217,4 @@ aliases["nsfull"] = nvidia_smi_full
 abbr("nsfa", "nsfull %", cursor_marker="%")  # nsfull with grep filter
 
 abbr("ns", "nsfull")  # override fish nvidia-smi to nsfull (full cmdline + args)
+abbr("nss", "nsfull --short")  # nsfull with short (compact) output
