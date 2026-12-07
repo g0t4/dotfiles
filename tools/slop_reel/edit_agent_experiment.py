@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from array import array
+from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -33,6 +34,10 @@ first selected word and the final source out-point about 0.25 seconds after
 its last selected word, where the source has room. At internal joins, keep
 enough room for the speech to breathe. Use get_waveform around your proposed
 first in-point and last out-point to look for sound that crosses a cut.
+For every internal join, use get_waveform centered on the outgoing source's
+out time and on the incoming source's in time before calling make_video.
+If you adjust a join, inspect both proposed boundary times before rendering.
+A transcript word endpoint can omit an audible consonant or breath.
 Produce a real video with make_video. Use the tools to review the actual latest
 render before finishing. Call get_video with source render and media both, and
 call get_transcript with source render. Check the flow of adjacent excerpts, whether each
@@ -89,7 +94,8 @@ TOOLS = [
     tool(
         "make_video",
         "Render an ordered cut list. Times are seconds on the original "
-        "clip, with an inclusive in and exclusive out.",
+        "clip, with an inclusive in and exclusive out. Each internal join requires "
+        "previously returned waveforms centered on both source boundaries.",
         {
             "cuts": {
                 "type": "array",
@@ -341,23 +347,42 @@ def transcribe(path):
     return whisperx_transcript(output)
 
 
-def preserve_internal_cuts(cuts, prior):
+def require_join_waveforms(cuts, seen):
+    missing = []
+    for outgoing, incoming in pairwise(cuts):
+        for cut, edge in ((outgoing, "out"), (incoming, "in")):
+            boundary = (cut["source"], round(float(cut[edge]), 3))
+            if boundary not in seen:
+                missing.append(
+                    {
+                        "source": boundary[0],
+                        "cut_seconds": boundary[1],
+                        "context_seconds": 0.6,
+                    }
+                )
+    if missing:
+        raise ValueError(
+            f"Inspect these join boundaries with get_waveform first: {json.dumps(missing)}"
+        )
+
+
+def preserve_revision_scope(cuts, prior, revise_joins):
     if len(cuts) != len(prior):
         raise ValueError("Keep the approved number of cuts")
     for index, (cut, original) in enumerate(zip(cuts, prior, strict=True)):
         fixed = ["source"]
-        if index > 0:
+        if (index == 0) == revise_joins:
             fixed.append("in")
-        if index < len(prior) - 1:
+        if (index == len(prior) - 1) == revise_joins:
             fixed.append("out")
         if any(cut[key] != original[key] for key in fixed):
             raise ValueError(
-                "Change only the first cut's in and the last cut's out. "
+                "Keep the approved source order and any boundaries outside the revision scope. "
                 f"Approved cut list: {json.dumps(prior)}."
             )
 
 
-def run(sources, transcripts, output, prior_cuts):
+def run(sources, transcripts, output, prior_cuts, revise_joins, brief):
     base_url = os.environ.get(
         "SLOP_REEL_BASE_URL", "http://build21.lan:8011/v1"
     ).rstrip("/")
@@ -368,12 +393,19 @@ def run(sources, transcripts, output, prior_cuts):
     lengths = {key: round(duration(path), 3) for key, path in sources.items()}
     prompt = f"{BRIEF}\nAvailable source durations in seconds: {json.dumps(lengths)}."
     if prior_cuts:
-        prompt += (
-            "\nRevise this approved edit list. Preserve its source order and content, "
-            "and adjust only the FIRST cut's in and the LAST cut's out for room tone. "
-            "Keep all internal join times exactly as approved. "
-            f"Approved cut list: {json.dumps(prior_cuts)}."
+        scope = (
+            "Keep the outside edges fixed. Review each internal join and adjust "
+            "its boundaries as needed."
+            if revise_joins
+            else "Adjust only the first cut's in and the last cut's out for room tone. "
+            "Keep all internal join times exactly as approved."
         )
+        prompt += (
+            "\nRevise this approved edit list. Preserve its source order and content. "
+            f"{scope} Approved cut list: {json.dumps(prior_cuts)}."
+        )
+    if brief:
+        prompt += f"\nEditor note: {brief}"
     messages = [{"role": "user", "content": prompt}]
     inspected = set()
     latest = None
@@ -381,6 +413,7 @@ def run(sources, transcripts, output, prior_cuts):
     cuts = []
     render_number = 0
     waveform_number = 0
+    seen_waveforms = set()
     with (output / "trace.jsonl").open("w") as trace:
 
         def record(event, **data):
@@ -422,6 +455,7 @@ def run(sources, transcripts, output, prior_cuts):
                 )
                 continue
             observations = []
+            previously_seen = seen_waveforms.copy()
             for call in calls:
                 name = call["function"]["name"]
                 media = []
@@ -433,7 +467,10 @@ def run(sources, transcripts, output, prior_cuts):
                                 "Inspect both sources with get_transcript or get_video first"
                             )
                         if prior_cuts:
-                            preserve_internal_cuts(args["cuts"], prior_cuts)
+                            preserve_revision_scope(
+                                args["cuts"], prior_cuts, revise_joins
+                            )
+                        require_join_waveforms(args["cuts"], previously_seen)
                         render_number += 1
                         target = output / f"intro-{render_number:02d}.mp4"
                         cuts = render_video(args["cuts"], sources, target)
@@ -478,6 +515,9 @@ def run(sources, transcripts, output, prior_cuts):
                                     target,
                                 )
                             ]
+                            seen_waveforms.add(
+                                (source, round(float(args["cut_seconds"]), 3))
+                            )
                             result = {
                                 "source": source,
                                 "file": path.name,
@@ -545,7 +585,15 @@ def main():
         help="directory containing the A and B WhisperX JSON files",
     )
     parser.add_argument("--revise", type=Path, help="prior final.json to revise")
+    parser.add_argument(
+        "--review-joins",
+        action="store_true",
+        help="revise internal joins while keeping the outside edges fixed",
+    )
+    parser.add_argument("--brief", help="editor note for this run")
     args = parser.parse_args()
+    if args.review_joins and not args.revise:
+        parser.error("--review-joins requires --revise")
     if not (sync := os.environ.get("dropbox_sync_dir")):
         parser.error("set dropbox_sync_dir to your Sync directory")
     video_dir = Path(sync).expanduser() / SYNC_ASSET_PATH / "video1"
@@ -561,7 +609,9 @@ def main():
     )
     print(f"Run directory: {output}", flush=True)
     prior_cuts = json.loads(args.revise.read_text())["cuts"] if args.revise else None
-    result = run(sources, transcripts, output, prior_cuts)
+    result = run(
+        sources, transcripts, output, prior_cuts, args.review_joins, args.brief
+    )
     final = json.dumps(result, indent=2)
     (output / "final.json").write_text(final + "\n")
     print(final)
