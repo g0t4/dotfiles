@@ -61,6 +61,22 @@ The editable icon master is [assets/slop-reel.svg](assets/slop-reel.svg).
 
 See the [test media policy](NOTES.md#test-media-policy) for course clips and fixtures.
 
+## Normalize clips before editing
+
+Make new MP4s with a shared zero start for picture and sound.
+
+```sh
+python3 tools/slop_reel/normalize_video.py --output-dir ./zero-start ./clips/*.mp4
+```
+
+The tool keeps the first video and audio tracks, or video alone for a silent
+clip. It cuts at the first video frame at or after audio begins and trims both
+tracks on the same source clock. Output uses H.264 without B-frames and ALAC
+audio to avoid negative packet times from frame reordering or encoder priming.
+The tool verifies the container, decoded starts, and every packet before
+writing the final filename. Use a separate output directory for the copies.
+Existing files are preserved.
+
 ## Controls
 
 - **?** outside the chat editor (or the **?** button): show keyboard shortcuts; Escape closes the reference.
