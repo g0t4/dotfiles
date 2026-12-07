@@ -93,7 +93,7 @@ def soundtrack(pcm, chunk_seconds):
     return parts
 
 
-def quiet_intervals(video):
+def quiet_intervals(video, minimum_seconds=0.65):
     result = subprocess.run(
         [
             "ffmpeg",
@@ -103,7 +103,7 @@ def quiet_intervals(video):
             str(video),
             "-vn",
             "-af",
-            "silencedetect=noise=-35dB:d=0.65",
+            f"silencedetect=noise=-35dB:d={minimum_seconds}",
             "-f",
             "null",
             "-",

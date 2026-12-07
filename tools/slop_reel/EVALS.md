@@ -75,16 +75,25 @@ continuity to playback review.
 With the same A and B WhisperX JSON files, run the standalone editing agent.
 
 ```sh
-python3 tools/slop_reel/edit_agent_experiment.py "$eval_dir"
+./tools/slop_reel/.venv/bin/python tools/slop_reel/edit_agent_experiment.py "$eval_dir"
 ```
 
-Gemma starts with the brief, the two source IDs and durations, and three tools.
+Gemma starts with the brief, the two source IDs and durations, and four tools.
 `get_video` retrieves audio, sampled frames, or both. `get_transcript` returns
 the cached source transcript or runs WhisperX on the latest render.
+`get_waveform` gives Gemma a PNG with source timestamps and a red marker at a
+proposed cut, with up to two seconds of context either side. Each image is
+scaled to its own peak and saved in the run directory for comparison.
 `make_video` renders a new MP4 from source-relative cut ranges. The harness
 requires both sources to be inspected before rendering. It requires a fresh
 transcript and audio with sampled frames from the latest render before accepting
 a final answer. A new render resets that review requirement.
+
+The edit brief asks for about 0.25 seconds of source room tone at each outside
+edge. The render's media observation reports quiet intervals of at least 0.10
+seconds below −35 dB to help Gemma check both ends. Pass `--revise` with a
+previous run's `final.json` to adjust the outer edges while preserving the
+internal cut points.
 
 Every run creates a new directory with its MP4s, tool trace, and `final.json`
 containing the actual rendered cut list and the model's review. The agent can

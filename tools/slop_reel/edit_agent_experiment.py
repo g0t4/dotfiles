@@ -6,13 +6,18 @@ import json
 import math
 import os
 import subprocess
+import sys
 import tempfile
+from array import array
 from pathlib import Path
+
+from PIL import Image, ImageDraw
 
 from fixtures import SYNC_ASSET_PATH
 from usable_take_experiment import (
     audio_part,
     decode_soundtrack,
+    quiet_intervals,
     request,
     whisperx_transcript,
 )
@@ -21,11 +26,19 @@ BRIEF = """Edit an intro to a hypothetical project using sources A and B. Decide
 what the intro is about from the footage. Both clips are already available
 through get_transcript and get_video. Call those tools with source IDs A and B
 to inspect the footage yourself. You may select and reorder excerpts.
+Leave about a quarter second of natural room tone before the first word and
+after the last word of the rendered intro. Use quiet source material next
+to the speech. Set the first source in-point about 0.25 seconds before its
+first selected word and the final source out-point about 0.25 seconds after
+its last selected word, where the source has room. At internal joins, keep
+enough room for the speech to breathe. Use get_waveform around your proposed
+first in-point and last out-point to look for sound that crosses a cut.
 Produce a real video with make_video. Use the tools to review the actual latest
 render before finishing. Call get_video with source render and media both, and
 call get_transcript with source render. Check the flow of adjacent excerpts, whether each
-thought is complete, and whether any speech is duplicated or clipped. Revise
-and render again if needed. When the video is ready, report the final cut list
+thought is complete, and whether any speech is duplicated or clipped. Check the
+quiet lead-in and tail using the measured quiet intervals returned with the
+rendered soundtrack. Revise and render again if needed. When the video is ready, report the final cut list
 and what you verified in the render."""
 
 SOURCE = {"type": "string", "enum": ["A", "B", "render"]}
@@ -54,6 +67,17 @@ TOOLS = [
         {
             "source": SOURCE,
             "media": {"type": "string", "enum": ["audio", "video", "both"]},
+        },
+    ),
+    tool(
+        "get_waveform",
+        "See an actual waveform image centered on a candidate cut. The red line marks "
+        "the cut. Seconds refer to the source or render timeline. Use up to 2 seconds "
+        "of context per side.",
+        {
+            "source": SOURCE,
+            "cut_seconds": {"type": "number"},
+            "context_seconds": {"type": "number"},
         },
     ),
     tool(
@@ -210,6 +234,75 @@ def media_parts(path, mode):
     return parts
 
 
+def waveform(path, cut, context, target):
+    cut, context = float(cut), float(context)
+    length = duration(path)
+    if not (0 <= cut <= length and 0.1 <= context <= 2):
+        raise ValueError("Use a cut within the video and 0.10–2 seconds of context")
+    start, end = max(0, cut - context), min(length, cut + context)
+    samples = array("h", decode_soundtrack(path))
+    if sys.byteorder != "little":
+        samples.byteswap()
+    start_sample, end_sample = round(start * 16000), round(end * 16000)
+    # The decoded audio can end slightly before the video.
+    window = samples[start_sample:end_sample]
+    window.extend([0] * (end_sample - start_sample - len(window)))
+    image = Image.new("RGB", (820, 290), "#101820")
+    draw = ImageDraw.Draw(image)
+    left, right, center, height = 42, 778, 141, 94
+    width = right - left
+    peak = max(1, abs(min(window)), abs(max(window)))
+    draw.text(
+        (left, 13),
+        f"{path.name}   |   proposed cut {cut:.3f} s",
+        fill="#ffffff",
+        font_size=18,
+    )
+    draw.line((left, center, right, center), fill="#516170")
+    for column in range(width):
+        lo = column * len(window) // width
+        hi = (column + 1) * len(window) // width
+        values = window[lo:hi]
+        x = left + column
+        draw.line(
+            (
+                x,
+                center - max(values) * height / peak,
+                x,
+                center - min(values) * height / peak,
+            ),
+            fill="#78dce8",
+        )
+    for index in range(5):
+        fraction = index / 4
+        x = left + fraction * width
+        draw.line((x, 238, x, 247), fill="#aab6c0")
+        draw.text(
+            (x, 253),
+            f"{start + fraction * (end - start):.2f} s",
+            anchor="mt",
+            fill="#ffffff",
+            font_size=15,
+        )
+    marker = left + (cut - start) / (end - start) * width
+    draw.line((marker, 40, marker, 237), fill="#ff625e", width=2)
+    draw.text(
+        (right, 16),
+        "Amplitude scaled to this window",
+        anchor="rt",
+        fill="#aab6c0",
+        font_size=13,
+    )
+    image.save(target)
+    return {
+        "type": "image_url",
+        "image_url": {
+            "url": "data:image/png;base64,"
+            + base64.b64encode(target.read_bytes()).decode(),
+        },
+    }
+
+
 def transcribe(path):
     output = path.with_suffix(".json")
     if not output.exists():
@@ -248,7 +341,23 @@ def transcribe(path):
     return whisperx_transcript(output)
 
 
-def run(sources, transcripts, output):
+def preserve_internal_cuts(cuts, prior):
+    if len(cuts) != len(prior):
+        raise ValueError("Keep the approved number of cuts")
+    for index, (cut, original) in enumerate(zip(cuts, prior, strict=True)):
+        fixed = ["source"]
+        if index > 0:
+            fixed.append("in")
+        if index < len(prior) - 1:
+            fixed.append("out")
+        if any(cut[key] != original[key] for key in fixed):
+            raise ValueError(
+                "Change only the first cut's in and the last cut's out. "
+                f"Approved cut list: {json.dumps(prior)}."
+            )
+
+
+def run(sources, transcripts, output, prior_cuts):
     base_url = os.environ.get(
         "SLOP_REEL_BASE_URL", "http://build21.lan:8011/v1"
     ).rstrip("/")
@@ -258,12 +367,20 @@ def run(sources, transcripts, output):
     )
     lengths = {key: round(duration(path), 3) for key, path in sources.items()}
     prompt = f"{BRIEF}\nAvailable source durations in seconds: {json.dumps(lengths)}."
+    if prior_cuts:
+        prompt += (
+            "\nRevise this approved edit list. Preserve its source order and content, "
+            "and adjust only the FIRST cut's in and the LAST cut's out for room tone. "
+            "Keep all internal join times exactly as approved. "
+            f"Approved cut list: {json.dumps(prior_cuts)}."
+        )
     messages = [{"role": "user", "content": prompt}]
     inspected = set()
     latest = None
     reviewed = set()
     cuts = []
     render_number = 0
+    waveform_number = 0
     with (output / "trace.jsonl").open("w") as trace:
 
         def record(event, **data):
@@ -315,6 +432,8 @@ def run(sources, transcripts, output):
                             raise ValueError(
                                 "Inspect both sources with get_transcript or get_video first"
                             )
+                        if prior_cuts:
+                            preserve_internal_cuts(args["cuts"], prior_cuts)
                         render_number += 1
                         target = output / f"intro-{render_number:02d}.mp4"
                         cuts = render_video(args["cuts"], sources, target)
@@ -342,8 +461,30 @@ def run(sources, transcripts, output):
                                 "duration": duration(path),
                                 "attached": True,
                             }
+                            if source == "render" and mode in {"audio", "both"}:
+                                result["quiet_intervals_seconds_below_minus_35_db"] = (
+                                    quiet_intervals(path, minimum_seconds=0.1)
+                                )
                             if source == "render" and mode == "both":
                                 reviewed.add("media")
+                        elif name == "get_waveform":
+                            waveform_number += 1
+                            target = output / f"waveform-{waveform_number:02d}.png"
+                            media = [
+                                waveform(
+                                    path,
+                                    args["cut_seconds"],
+                                    args["context_seconds"],
+                                    target,
+                                )
+                            ]
+                            result = {
+                                "source": source,
+                                "file": path.name,
+                                "waveform": target.name,
+                                "cut_seconds": args["cut_seconds"],
+                                "attached": True,
+                            }
                         elif name == "get_transcript":
                             text = (
                                 transcribe(path)
@@ -403,6 +544,7 @@ def main():
         type=Path,
         help="directory containing the A and B WhisperX JSON files",
     )
+    parser.add_argument("--revise", type=Path, help="prior final.json to revise")
     args = parser.parse_args()
     if not (sync := os.environ.get("dropbox_sync_dir")):
         parser.error("set dropbox_sync_dir to your Sync directory")
@@ -418,7 +560,8 @@ def main():
         tempfile.mkdtemp(prefix="edit-agent-", dir=args.transcript_dir.resolve())
     )
     print(f"Run directory: {output}", flush=True)
-    result = run(sources, transcripts, output)
+    prior_cuts = json.loads(args.revise.read_text())["cuts"] if args.revise else None
+    result = run(sources, transcripts, output, prior_cuts)
     final = json.dumps(result, indent=2)
     (output / "final.json").write_text(final + "\n")
     print(final)
