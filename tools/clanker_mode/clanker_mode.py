@@ -63,7 +63,7 @@ def find_use_fd():
     return "", "use fd instead\n", 1
 
 
-AGENT_ALIAS_OVERRIDES = {"cat": None, "find": find_use_fd}
+AGENT_ALIAS_OVERRIDES = {"cat": None, "find": find_use_fd, "python": ["python3"]}
 
 
 def recursive_option(command, args):
@@ -248,6 +248,8 @@ def make_shell_tool(xsh):
                     else:
                         if compiled is not None:
                             xsh.execer.exec(compiled, glbs=xsh.ctx, locs=xsh.ctx)
+            except subprocess.CalledProcessError as exc:
+                print(exc, file=output)
             except (Exception, SystemExit):
                 traceback.print_exc(file=output)
             output.flush()

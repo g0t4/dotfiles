@@ -911,3 +911,24 @@ def test_recursive_commands_in_agent_shell(shell, tmp_path):
         assert tool.invoke({"code": code}).strip() == hint
     assert "visible" in tool.invoke({"code": "ls -r @(directory) | grep visible"})
     assert "-R" in tool.invoke({"code": "echo -- -R | grep -e -R"})
+
+
+@pytest.mark.parametrize("commands", [
+    "echo before; /bin/sh -c 'echo diagnostic >&2; exit 3'; echo after",
+    "echo before; echo data | /bin/sh -c 'echo diagnostic >&2; exit 3'",
+])
+def test_command_failure_preserves_output_and_reports_command(shell, commands):
+    shell.env["XONSH_SUBPROC_CMD_RAISE_ERROR"] = True
+    result = make_shell_tool(shell).invoke({"code": commands})
+    assert result.splitlines() == [
+        "before",
+        "diagnostic",
+        """Command '['/bin/sh', '-c', 'echo diagnostic >&2; exit 3']' returned non-zero exit status 3.""",
+    ]
+
+
+def test_python_alias_runs_python3_only_inside_tool(shell):
+    shell.aliases["python"] = ["echo", "interactive"]
+    result = make_shell_tool(shell).invoke({"code": 'python -c "import sys; print(sys.version_info.major)"'})
+    assert result == "3\n"
+    assert shell.aliases["python"] == ["echo", "interactive"]
