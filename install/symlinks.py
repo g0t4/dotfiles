@@ -26,6 +26,7 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
         DesiredLink(config / "tree-sitter/config.json", configs / "tree-sitter/config.json", target_is_directory=False),
         DesiredLink(config / "bat", configs / "bat", target_is_directory=True),
         DesiredLink(home / ".grc", repo / ".grc", target_is_directory=True),
+        DesiredLink(config / "git/attributes", configs / "git/attributes", target_is_directory=False),
         DesiredLink(config / "git/ignore", configs / "git/ignore", target_is_directory=False),
         DesiredLink(config / "git/hooks", configs / "git/hooks", target_is_directory=True),
         DesiredLink(
