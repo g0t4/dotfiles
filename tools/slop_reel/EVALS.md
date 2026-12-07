@@ -84,12 +84,18 @@ the cached source transcript or runs WhisperX on the latest render.
 `get_waveform` gives Gemma a PNG with source timestamps and a red marker at a
 proposed cut, with up to two seconds of context either side. Each image uses
 the same native-rate peak buckets as the app, overlays WhisperX word brackets,
-and is saved in the run directory for comparison.
+and is saved in the run directory for comparison. The word brackets are
+approximate timing cues. The waveform is used to check the actual boundary.
 `make_video` renders a new MP4 from source-relative cut ranges. The harness
 requires both sources to be inspected before rendering. Each internal join
 also requires a waveform centered on each exact source boundary in an earlier
 tool round. If the model moves either boundary, it must retrieve the waveform at
-the new time before rendering. The harness requires a fresh transcript and a
+the new time before rendering. The ordinary cut tool rejects an in- or out-point
+when the median peak over 12 ms on each side is at least −40 dBFS. For a rejected
+boundary it proposes a nearby quiet point that extends the excerpt. That
+candidate has at least 50 ms of quiet on both sides. This rule applies to
+ordinary speech edits. Joining partial takes through a word would be a separate
+editing operation. The harness requires a fresh transcript and a
 waveform near each estimated join in the latest render before accepting a final
 answer. For a single cut, it requires a waveform at the ending. A new render
 resets that review requirement. No audio attachments are sent to the model.

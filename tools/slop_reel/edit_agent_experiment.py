@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from itertools import pairwise
 from pathlib import Path
+from statistics import median
 
 from PIL import Image, ImageDraw
 
@@ -38,8 +39,11 @@ first in-point and last out-point to look for sound that crosses a cut.
 For every internal join, use get_waveform centered on the outgoing source's
 out time and on the incoming source's in time before calling make_video.
 If you adjust a join, inspect both proposed boundary times before rendering.
-The waveform image includes aligned word brackets. If the waveform extends
-past a word bracket, preserve the trailing sound before cutting.
+Ordinary cuts through sustained waveform activity are rejected by make_video.
+WhisperX timestamps and word brackets are approximate anchors. The sound
+can begin before a bracket or continue after it. Look for the quiet gap on
+the waveform before choosing a boundary, including when a bracket ends or begins
+in the middle of audible activity.
 Produce a real video with make_video. Review the actual latest render using
 get_transcript and get_waveform. Inspect a waveform at every estimated join
 time returned by make_video; for a single cut inspect the ending. Check that
@@ -92,7 +96,8 @@ TOOLS = [
         "make_video",
         "Render an ordered cut list. Times are seconds on the original "
         "clip, with an inclusive in and exclusive out. Each internal join requires "
-        "previously returned waveforms centered on both source boundaries.",
+        "previously returned waveforms centered on both source boundaries. "
+        "Rejects cuts through sustained waveform activity.",
         {
             "cuts": {
                 "type": "array",
@@ -284,7 +289,9 @@ def waveform(path, cut, context, target, words=()):
     draw.line((marker, 60, marker, 237), fill="#ff625e", width=2)
     draw.text(
         (right, 16),
-        "Amplitude scaled to this window",
+        "Approximate word brackets · amplitude scaled to this window"
+        if words
+        else "Amplitude scaled to this window",
         anchor="rt",
         fill="#aab6c0",
         font_size=13,
@@ -322,6 +329,64 @@ def require_join_waveforms(cuts, seen):
     if missing:
         raise ValueError(
             f"Inspect these join boundaries with get_waveform first: {json.dumps(missing)}"
+        )
+
+
+# A conservative check for ordinary spoken-speech edits. Adjacent buckets must
+# show sustained activity on both sides so a single spike does not veto a cut.
+ACTIVE_PEAK = 0.01  # Peak amplitude at -40 dBFS.
+EDGE_BUCKETS = 6  # 12 ms at the timeline's 500 peaks per second.
+
+
+def cut_activity(peaks, seconds):
+    index = round(seconds * WAVEFORM_PEAKS_PER_SECOND)
+    left = peaks[max(0, index - EDGE_BUCKETS) : index]
+    right = peaks[index : index + EDGE_BUCKETS]
+    return median(left) if left else 0.0, median(right) if right else 0.0
+
+
+def outward_quiet_marker(peaks, seconds, edge):
+    center = round(seconds * WAVEFORM_PEAKS_PER_SECOND)
+    direction = -1 if edge == "in" else 1
+    radius = WAVEFORM_PEAKS_PER_SECOND // 2
+    quiet_margin = WAVEFORM_PEAKS_PER_SECOND // 20  # 50 ms on each side.
+    for distance in range(1, radius + 1):
+        index = center + direction * distance
+        if not quiet_margin <= index <= len(peaks) - quiet_margin:
+            continue
+        if max(peaks[index - quiet_margin : index + quiet_margin]) < ACTIVE_PEAK:
+            return index / WAVEFORM_PEAKS_PER_SECOND
+    return None
+
+
+def require_quiet_cut_boundaries(cuts, source_peaks):
+    blocked = []
+    for cut in cuts:
+        source = cut["source"]
+        peaks = source_peaks[source]
+        for edge in ("in", "out"):
+            seconds = float(cut[edge])
+            before, after = cut_activity(peaks, seconds)
+            if min(before, after) >= ACTIVE_PEAK:
+                blocked.append(
+                    {
+                        "source": source,
+                        "edge": edge,
+                        "cut_seconds": seconds,
+                        "median_peaks_before_after": [
+                            round(before, 4),
+                            round(after, 4),
+                        ],
+                        "outward_quiet_marker": outward_quiet_marker(
+                            peaks, seconds, edge
+                        ),
+                    }
+                )
+    if blocked:
+        raise ValueError(
+            "Ordinary cuts cannot cross sustained waveform activity. Inspect the "
+            "suggested outward quiet markers to keep the selected speech. If none "
+            f"is available, inspect a wider window: {json.dumps(blocked)}"
         )
 
 
@@ -387,6 +452,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
     render_number = 0
     waveform_number = 0
     seen_waveforms = set()
+    source_peaks = {}
     with (output / "trace.jsonl").open("w") as trace:
 
         def record(event, **data):
@@ -463,6 +529,11 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                             preserve_revision_scope(
                                 args["cuts"], prior_cuts, revise_joins
                             )
+                        for cut in args["cuts"]:
+                            key = cut["source"]
+                            if key not in source_peaks:
+                                _, source_peaks[key] = waveform_peaks(sources[key])
+                        require_quiet_cut_boundaries(args["cuts"], source_peaks)
                         require_join_waveforms(args["cuts"], previously_seen)
                         render_number += 1
                         target = output / f"intro-{render_number:02d}.mp4"
