@@ -209,7 +209,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     dev_name_style = colors["type"]
     sep_style = colors["operator"]
     pid_style = f"bold {colors['number']}"
-    mem_style = f"bold {colors['function']}"
+    mem_style = f"bold {colors['func']}"
     text_style = colors["text"]
 
     if short:
@@ -259,7 +259,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         free = total - used
         vram = Text()
         vram.append("VRAM ", style=colors["comment"])
-        vram.append(f"{_fmt_mib(used)}", style=f"bold {colors['function']}")
+        vram.append(f"{_fmt_mib(used)}", style=f"bold {colors['func']}")
         vram.append(f" / {_fmt_mib(total)} ", style=text_style)
         vram.append(f"({pct:.0f}%)", style=colors["comment"])
         if free:

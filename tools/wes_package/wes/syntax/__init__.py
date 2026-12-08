@@ -13,7 +13,7 @@ PALETTE_ROLES = (
     "text",
     "comment",
     "keyword",
-    "function",
+    "func",
     "type",
     "string",
     "number",
@@ -143,7 +143,7 @@ def make_style(colors):
             Keyword: colors["keyword"],
             Keyword.Type: colors["type"],
             Name: colors["text"],
-            Name.Function: colors["function"],
+            Name.Function: colors["func"],
             Name.Class: colors["type"],
             Name.Builtin: colors["builtin"],
             Name.Builtin.Pseudo: colors["text"],
@@ -161,7 +161,7 @@ def make_style(colors):
             Token.Generic: colors["text"],
             Generic.Inserted: colors["string"],
             Generic.Deleted: colors["error"],
-            Generic.Heading: colors["function"],
+            Generic.Heading: colors["func"],
             Generic.Subheading: colors["builtin"],
         }
 
@@ -175,7 +175,7 @@ def style_for_yaml(colors, base_style):
         """ legacy pygment token to color mapping, prefer treesitter """
         styles = {
             **base_style.styles,
-            Token.Name.Tag: colors["function"],
+            Token.Name.Tag: colors["func"],
             Token.Name.Label: colors["builtin"],
             Token.Name.Variable: colors["keyword"],
             # Token.Literal.String: colors["string"],
@@ -196,10 +196,10 @@ def style_for_markdown(colors, base_style):
             Generic.Emph: colors["builtin"],
             Generic.Deleted: colors["comment"],
             String.Backtick: colors["builtin"],
-            Name.Tag: colors["function"],
+            Name.Tag: colors["func"],
             Name.Attribute: colors["comment"],
-            Name.Label: colors["function"],
-            Name.Entity: colors["function"],
+            Name.Label: colors["func"],
+            Name.Entity: colors["func"],
         }
 
     return WesMarkdown
@@ -213,7 +213,7 @@ def style_for_diff(colors, base_style):
             **base_style.styles,
             Generic.Inserted: colors.get("diff_add", colors["string"]),
             Generic.Deleted: colors.get("diff_delete", colors["error"]),
-            Generic.Heading: colors.get("diff_header", colors["function"]),
+            Generic.Heading: colors.get("diff_header", colors["func"]),
             Generic.Subheading: colors.get("diff_hunk", colors["builtin"]),
         }
 

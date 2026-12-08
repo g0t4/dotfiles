@@ -35,7 +35,7 @@ local groups = {
     Constant = { fg = colors.number },
     String = { fg = colors.string },
     Identifier = { fg = colors.text },
-    Function = { fg = colors["function"] },
+    Function = { fg = colors.func },
     Statement = { fg = colors.keyword },
     Keyword = { fg = colors.keyword },
     Operator = { fg = colors.operator },
@@ -56,7 +56,7 @@ local groups = {
     CmpItemMenu = { fg = colors.comment }, -- "skill" annotation stays quiet
     CmpItemKind = { fg = colors.comment },
     CmpItemKindClassIcon = { fg = colors.type }, -- skill icon
-    CmpItemKindFunctionIcon = { fg = colors["function"] }, -- command icon
+    CmpItemKindFunctionIcon = { fg = colors.func }, -- command icon
 }
 
 for group, attrs in pairs(groups) do

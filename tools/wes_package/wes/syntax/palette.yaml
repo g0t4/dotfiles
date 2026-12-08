@@ -9,7 +9,7 @@ themes:
     # keyword: '#b394e3'
     keyword: '#c6aeea' # lighten the purple so as to avoid conflict with my function_call blue/purple below
     #
-    function: '#82b0df'
+    func: '#82b0df'
     # function_call: '#7181f4'
     function_call: '#97a3f7'
     type: '#d9bd83'
@@ -46,7 +46,7 @@ themes:
     # keyword: '#b394e3'
     keyword: '#c6aeea' # lighten the purple so as to avoid conflict with my function_call blue/purple below
     #
-    function: '#82b0df'
+    func: '#82b0df'
     function_call: '#97a3f7'
     #
     # * type (currently) used for markdown **emphasis**, python class names

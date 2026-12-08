@@ -180,7 +180,7 @@ def _diff_colors():
         "diff_add": palette.get("diff_add", palette["string"]),
         "diff_delete": palette.get("diff_delete", palette["error"]),
         "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
-        "diff_header": palette.get("diff_header", palette["function"]),
+        "diff_header": palette.get("diff_header", palette["func"]),
         "diff_rename": palette.get("diff_rename", palette["number"]),
     }
 

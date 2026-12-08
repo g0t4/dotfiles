@@ -112,7 +112,7 @@ class ProcessTreeApp(App):
         self.register_theme(
             Theme(
                 name="wes-processes",
-                primary=COLORS["function"],
+                primary=COLORS["func"],
                 secondary=COLORS["keyword"],
                 accent=MATCH,
                 foreground=COLORS["text"],

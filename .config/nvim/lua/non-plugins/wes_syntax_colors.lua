@@ -68,7 +68,7 @@ local common = {
         "keyword.directive.define", "boolean", "markup.heading", "markup.heading.1", "markup.heading.2",
         "markup.heading.3", "markup.heading.4", "markup.heading.5", "markup.heading.6",
     },
-    ["function"] = { "function", "function.method", "markup.link", "markup.link.label" },
+    func = { "function", "function.method", "markup.link", "markup.link.label" },
     function_call = { "function.call", "function.method.call" },
     type = { "type", "type.definition", "type.builtin", "constructor", "markup.strong", "tag" },
     string = { "string", "string.regexp", "string.special", "string.special.path", "string.special.url" },
@@ -89,10 +89,10 @@ local common = {
 }
 
 local fallback_roles = {
-    function_call = "function",
+    function_call = "func",
     diff_add = "string",
     diff_delete = "error",
-    diff_header = "function",
+    diff_header = "func",
     diff_hunk = "builtin",
 }
 
