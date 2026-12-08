@@ -74,5 +74,5 @@ set_comment_hl("triple_question", { bg = comment_annotation_colors.single_questi
 
 -- cell dividers (iron.nvim REPL notebooks) keep the default fg; the underline
 -- alone is enough of a marker, and coloring them fights the annotations above.
-set_comment_hl("cell_devider", { underline = true }) -- %%
-set_comment_hl("cell_devider_bang", { bold = true, underline = true }) -- %%!
+set_comment_hl("cell_divider", { underline = true }) -- %%
+set_comment_hl("cell_divider_bang", { bold = true, underline = true }) -- %%!
