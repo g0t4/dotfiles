@@ -43,6 +43,20 @@ local groups = {
     Type = { fg = colors.type },
     Special = { fg = colors.escape },
     Error = { fg = colors.error },
+
+    -- nvim-cmp completion menu (see ask-openai.nvim cmp_slash_commands.lua for
+    -- which groups the AskAgentInput slash command menu actually uses):
+    --   kind -> role mapping is semantic: skills are CompletionItemKind.Class
+    --   (type's color, same role used for class names), other commands are
+    --   CompletionItemKind.Function (function's color)
+    CmpItemAbbr = { fg = colors.text },
+    CmpItemAbbrMatch = { fg = colors.builtin }, -- matched prefix stands out (teal)
+    CmpItemAbbrMatchFuzzy = { fg = colors.comment }, -- fuzzy matches recede
+    CmpItemAbbrDeprecated = { fg = colors.comment },
+    CmpItemMenu = { fg = colors.comment }, -- "skill" annotation stays quiet
+    CmpItemKind = { fg = colors.comment },
+    CmpItemKindClassIcon = { fg = colors.type }, -- skill icon
+    CmpItemKindFunctionIcon = { fg = colors["function"] }, -- command icon
 }
 
 for group, attrs in pairs(groups) do
