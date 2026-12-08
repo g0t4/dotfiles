@@ -35,20 +35,44 @@ end)
 
 
 
-vim.api.nvim_set_hl(0, '@comment_todo', { fg = '#ffcc00' }) -- TODO test
-vim.api.nvim_set_hl(0, '@comment_todo_bang', { bg = '#ffcc00', fg = "#1f1f1f", bold = true }) -- TODO! test
---
-vim.api.nvim_set_hl(0, '@comment_asterisks', { fg = '#ff00c3' }) -- *** test
-vim.api.nvim_set_hl(0, '@comment_asterisks_bang', { bg = '#ff00c3', fg = "#1f1f1f", bold = true }) -- ***! test
+-- *** comment annotation colors
+-- Deliberately NOT taken from palette.yaml: these must out-shout code colors.
+-- They are tuned to the palette instead: same dark background (#1f2229), same
+-- mid-lightness / muted chroma (~S40 L70) as the syntax roles, so they read as
+-- "loud but part of the scheme" rather than neon. Hue families are kept
+-- separate so no annotation can be confused with a syntax role.
 
-vim.api.nvim_set_hl(0, '@comment_prn', { fg = "#27AE60" }) -- PRN test
-vim.api.nvim_set_hl(0, '@comment_prn_bang', { bg = "#27AE60", fg = "#1f1f1f", bold = true }) -- PRN! test
+---@type table<string, string> -- suffix (without @comment_) => fg hex
+local comment_annotation_colors = {
+    todo = "#e5c07b", -- amber: warm, classic TODO, distinct from tan type/escape
+    asterisks = "#d091c9", -- orchid: magenta-adjacent but softer, distinct from keyword purple
+    prn = "#86d0a8", -- mint green: distinct from string's olive green (#acd095)
+    single_bang = "#e0697e", -- rose red: alarm, distinct from error (#ee7e78)
+    single_question = "#7cc4e0", -- sky blue: question, distinct from func blue (#82b0df)
+}
 
-vim.api.nvim_set_hl(0, '@comment_single_bang', { fg = "#cc0000" }) -- ! test
-vim.api.nvim_set_hl(0, '@comment_triple_bang', { bg = "#cc0000", fg = "#ffffff", bold = true }) -- !!! test
+-- foreground for "bang" (emphasized) variants: the palette background, so a
+-- filled marker looks like a badge cut out of the editor rather than a sticker.
+local badge_fg = "#1f2229"
 
-vim.api.nvim_set_hl(0, '@comment_single_question', { fg = "#3498DB" }) -- ? test
-vim.api.nvim_set_hl(0, '@comment_triple_question', { bg = "#3498DB", fg = "#1f1f1f", bold = true }) -- ??? test
+---@param suffix string
+---@param attrs vim.api.keyset.highlight
+local function set_comment_hl(suffix, attrs)
+    vim.api.nvim_set_hl(0, "@comment_" .. suffix, attrs)
+end
 
-vim.api.nvim_set_hl(0, '@comment_cell_devider', { underline = true }) --%%
-vim.api.nvim_set_hl(0, '@comment_cell_devider_bang', { bold = true, underline = true }) --%%! test
+for suffix, fg in pairs(comment_annotation_colors) do
+    set_comment_hl(suffix, { fg = fg }) -- e.g. TODO / *** / PRN / ! / ?
+end
+
+-- "bang" markers get filled badges: same hue as the plain marker, inverted.
+set_comment_hl("todo_bang", { bg = comment_annotation_colors.todo, fg = badge_fg, bold = true }) -- TODO!
+set_comment_hl("asterisks_bang", { bg = comment_annotation_colors.asterisks, fg = badge_fg, bold = true }) -- ***!
+set_comment_hl("prn_bang", { bg = comment_annotation_colors.prn, fg = badge_fg, bold = true }) -- PRN! / FYI!
+set_comment_hl("triple_bang", { bg = comment_annotation_colors.single_bang, fg = badge_fg, bold = true }) -- !!!
+set_comment_hl("triple_question", { bg = comment_annotation_colors.single_question, fg = badge_fg, bold = true }) -- ???
+
+-- cell dividers (iron.nvim REPL notebooks) keep the default fg; the underline
+-- alone is enough of a marker, and coloring them fights the annotations above.
+set_comment_hl("cell_devider", { underline = true }) -- %%
+set_comment_hl("cell_devider_bang", { bold = true, underline = true }) -- %%!
