@@ -122,7 +122,7 @@ def main():
     elif args.action == 'forget':
         history.forget(args.value)
     else:
-        from wes_fish_z import FishZ, FishZError
+        from wes_z import ZDatabase as FishZ, ZError as FishZError
         try:
             directories = FishZ().entries(recent=not args.value.strip())
         except FishZError as error:

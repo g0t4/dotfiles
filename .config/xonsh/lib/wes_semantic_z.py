@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Sequence
 import tomllib
 
-from wes_fish_z import FishZEntry
+from wes_z import ZEntry as FishZEntry
 from wes_semantic_history import InferenceClient, RerankRequest, rank_by_embedding
 
 

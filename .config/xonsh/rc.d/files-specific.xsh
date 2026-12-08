@@ -22,7 +22,7 @@ from xonsh.parsers.completion_context import CompletionContextParser
 
 from wes_files_abbreviations import register_files_abbreviations
 from wes_fish_bridge import FishFunctionError, fish_function_stream_tty_invoke
-from wes_fish_z import FishZ, FishZError
+from wes_z import ZDatabase as FishZ, ZError as FishZError
 from wes_interactive_cat import InteractiveCat
 from wes_shell_highlight import shell_highlight
 from wes_recent_directories import pick_recent_directory

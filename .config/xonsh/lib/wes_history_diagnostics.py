@@ -6,7 +6,7 @@ import stat
 import time
 
 from wes_file_history import FileHistory, match_score
-from wes_fish_z import FishZ
+from wes_z import ZDatabase as FishZ
 
 
 def filesystem(path):
