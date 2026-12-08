@@ -13,6 +13,25 @@ TODO:
 
 Basically customizations to `rich.print` (i.e. combine with my `wes.syntax` theme)
 
+## wes.spotlight
+
+Draw a colored frame (and optional label) around a region of the screen — handy for
+"click here" style attention drawing when explaining an app. Two engines: `hs`
+(Hammerspoon `hs.canvas` over `hs -c`, no resident process) and `py` (detached
+PyObjC overlay that lives for `seconds` or until `clear()`). `auto` prefers `hs`.
+
+```sh
+spotlight 1 1013 955 48 --label "click here" --seconds 20
+spotlight --clear
+```
+
+```python
+from wes.spotlight import spotlight, clear
+
+used_engine = spotlight((1, 1013, 955, 48), seconds=20, label="click here")
+clear()
+```
+
 ## wes.treeify
 
 Convert a flat list of paths into a tree view. The core library (`wes.treeify`)

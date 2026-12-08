@@ -28,6 +28,7 @@ tree = "tools.tree.__main__:main"
 wes-diff = "wes.diff.__main__:main"
 clanker-box = "wes.clanker_box:main"
 walk-of-shame = "wes.ai.walk_of_shame:main"
+spotlight = "wes.spotlight.__main__:main"
 
 [tool.setuptools]
 py-modules = ["explorer"]
