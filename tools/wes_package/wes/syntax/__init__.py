@@ -36,6 +36,19 @@ FS_PALETTE_ROLES = (
     "fs_special",
 )
 
+# Roles for comment annotations in Neovim (the @comment_* captures in
+# .config/nvim/queries/*/highlights.scm). Kept separate from the syntax
+# PALETTE_ROLES because an annotation must out-shout code colors while staying
+# in the same chroma family. Applied by the Lua side (wes_syntax_colors.lua);
+# listed here so tooling can validate themes ship them.
+COMMENT_PALETTE_ROLES = (
+    "comment_todo",     # TODO       (amber)
+    "comment_note",     # ***        (orchid)
+    "comment_print",    # PRN / FYI  (mint green)
+    "comment_warning",  # ! and !!!  (rose red)
+    "comment_question", # ? and ???  (sky blue)
+)
+
 
 def source_lexer(language=None, *, filename=None):
     if language in ("apply-patch", "apply_patch"):

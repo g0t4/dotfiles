@@ -63,3 +63,4 @@ for group, attrs in pairs(groups) do
     set_hl(0, group, attrs)
 end
 wes.apply(colors)
+wes.apply_comment_annotations(colors)

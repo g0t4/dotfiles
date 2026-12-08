@@ -128,6 +128,7 @@ local function inspect(input, buf)
         end
         if ok and not applied[lang] then
             wes.apply(input.colors, { lang })
+            wes.apply_comment_annotations(input.colors)
             applied[lang] = true
         end
 

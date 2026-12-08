@@ -35,44 +35,9 @@ end)
 
 
 
--- *** comment annotation colors
--- Deliberately NOT taken from palette.yaml: these must out-shout code colors.
--- They are tuned to the palette instead: same dark background (#1f2229), same
--- mid-lightness / muted chroma (~S40 L70) as the syntax roles, so they read as
--- "loud but part of the scheme" rather than neon. Hue families are kept
--- separate so no annotation can be confused with a syntax role.
-
----@type table<string, string> -- suffix (without @comment_) => fg hex
-local comment_annotation_colors = {
-    todo = "#e5c07b", -- amber: warm, classic TODO, distinct from tan type/escape
-    asterisks = "#d091c9", -- orchid: magenta-adjacent but softer, distinct from keyword purple
-    prn = "#86d0a8", -- mint green: distinct from string's olive green (#acd095)
-    single_bang = "#e0697e", -- rose red: alarm, distinct from error (#ee7e78)
-    single_question = "#7cc4e0", -- sky blue: question, distinct from func blue (#82b0df)
-}
-
--- foreground for "bang" (emphasized) variants: the palette background, so a
--- filled marker looks like a badge cut out of the editor rather than a sticker.
-local badge_fg = "#1f2229"
-
----@param suffix string
----@param attrs vim.api.keyset.highlight
-local function set_comment_hl(suffix, attrs)
-    vim.api.nvim_set_hl(0, "@comment_" .. suffix, attrs)
-end
-
-for suffix, fg in pairs(comment_annotation_colors) do
-    set_comment_hl(suffix, { fg = fg }) -- e.g. TODO / *** / PRN / ! / ?
-end
-
--- "bang" markers get filled badges: same hue as the plain marker, inverted.
-set_comment_hl("todo_bang", { bg = comment_annotation_colors.todo, fg = badge_fg, bold = true }) -- TODO!
-set_comment_hl("asterisks_bang", { bg = comment_annotation_colors.asterisks, fg = badge_fg, bold = true }) -- ***!
-set_comment_hl("prn_bang", { bg = comment_annotation_colors.prn, fg = badge_fg, bold = true }) -- PRN! / FYI!
-set_comment_hl("triple_bang", { bg = comment_annotation_colors.single_bang, fg = badge_fg, bold = true }) -- !!!
-set_comment_hl("triple_question", { bg = comment_annotation_colors.single_question, fg = badge_fg, bold = true }) -- ???
-
--- cell dividers (iron.nvim REPL notebooks) keep the default fg; the underline
--- alone is enough of a marker, and coloring them fights the annotations above.
-set_comment_hl("cell_divider", { underline = true }) -- %%
-set_comment_hl("cell_divider_bang", { bold = true, underline = true }) -- %%!
+-- *** comment annotation colors (TODO, ***, PRN, !, ?, %%)
+-- Colors live in palette.yaml under the comment_* roles and are applied by the
+-- palette machinery, so a theme change recolors annotations along with code.
+-- See wes_syntax_colors.lua (comment_annotations) for the capture => role map.
+local wes = require("non-plugins.wes_syntax_colors")
+wes.apply_comment_annotations(wes.load_palette())

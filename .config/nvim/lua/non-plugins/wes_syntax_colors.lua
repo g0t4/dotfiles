@@ -96,6 +96,64 @@ local fallback_roles = {
     diff_hunk = "builtin",
 }
 
+---@class CommentAnnotation
+---@field capture string -- capture name suffix after "@comment_" (queries/*/highlights.scm)
+---@field role? string -- palette.yaml role supplying the color
+---@field badge? boolean -- "bang" marker: filled badge (role color as background)
+---@field attributes? table<string, boolean> -- extra attrs for uncolored annotations
+---@type CommentAnnotation[]
+-- Comment annotations are language agnostic captures (no ".<language>" suffix),
+-- so unlike `apply` they are not derived from a capture map per language.
+local comment_annotations = {
+    { capture = "todo", role = "comment_todo" },
+    { capture = "asterisks", role = "comment_note" },
+    { capture = "prn", role = "comment_print" },
+    { capture = "single_bang", role = "comment_warning" },
+    { capture = "single_question", role = "comment_question" },
+    -- "bang" markers reuse their plain sibling's role, inverted into a badge
+    { capture = "todo_bang", role = "comment_todo", badge = true },
+    { capture = "asterisks_bang", role = "comment_note", badge = true },
+    { capture = "prn_bang", role = "comment_print", badge = true },
+    { capture = "triple_bang", role = "comment_warning", badge = true },
+    { capture = "triple_question", role = "comment_question", badge = true },
+    -- cell dividers (iron.nvim REPL notebooks) are structural only: coloring them
+    -- would compete with the annotations above.
+    { capture = "cell_divider", attributes = { underline = true } },
+    { capture = "cell_divider_bang", attributes = { bold = true, underline = true } },
+}
+
+--- Used when a theme omits a comment role, so an annotation never silently
+--- loses its color (these are the same values the palette ships with).
+---@type table<string, string>
+local default_comment_annotation_colors = {
+    comment_todo = "#e5c07b", -- amber: warm, distinct from tan type/escape
+    comment_note = "#d091c9", -- orchid: distinct from keyword purple
+    comment_print = "#86d0a8", -- mint green: distinct from string's olive green
+    comment_warning = "#e0697e", -- rose red: distinct from error
+    comment_question = "#7cc4e0", -- sky blue: distinct from func blue
+}
+
+--- Highlights @comment_* captures from the palette's comment_* roles.
+---@param colors table<string, string> palette colors from M.load_palette()
+function M.apply_comment_annotations(colors)
+    -- badge foreground is the palette background: a badge looks cut out of the
+    -- editor instead of stickered on top of it.
+    local badge_fg = colors.background or "#1f2229"
+    for _, annotation in ipairs(comment_annotations) do
+        local color
+        if annotation.role then
+            color = colors[annotation.role] or default_comment_annotation_colors[annotation.role]
+            assert(color, "No color for comment annotation role: " .. annotation.role)
+        end
+        local attrs = vim.tbl_extend(
+            "keep",
+            annotation.attributes or {},
+            annotation.badge and { bg = color, fg = badge_fg, bold = true } or { fg = color }
+        )
+        vim.api.nvim_set_hl(0, "@comment_" .. annotation.capture, attrs)
+    end
+end
+
 local overrides = {
     lua = {
         punctuation = { "constructor" },

@@ -16,6 +16,26 @@ describe("Neovim palette loading", function()
         vim.fn.delete(root, "rf")
     end)
 
+    --- nvim_get_hl returns 24-bit integers; render them back as hex like the themes do
+    ---@param group string
+    ---@return table<string, string>
+    local function hl(group)
+        local attributes = vim.api.nvim_get_hl(0, { name = group, link = false })
+        local rendered = {}
+        for _, color_key in ipairs({ "fg", "bg" }) do
+            local color = attributes[color_key]
+            if color then
+                rendered[color_key] = string.format("#%06x", color)
+            end
+        end
+        for _, flag in ipairs({ "bold", "underline" }) do
+            if attributes[flag] then
+                rendered[flag] = true
+            end
+        end
+        return rendered
+    end
+
     it("reads the named default or an explicit theme directly from YAML", function()
         local lines = {
             "# theme fixtures",
@@ -34,5 +54,38 @@ describe("Neovim palette loading", function()
         lines[2] = "default_theme: default"
         vim.fn.writefile(lines, palette)
         assert.same({ text = "#112233" }, wes.load_palette())
+    end)
+
+    it("colors comment annotations from the palette's comment_* roles", function()
+        vim.fn.writefile({
+            "default_theme: default",
+            "themes:",
+            "  default:",
+            "    background: '#101010'",
+            "    comment_todo: '#eeeeee'",
+            "    comment_note: '#dddddd'",
+            "    comment_print: '#cccccc'",
+            "    comment_warning: '#bbbbbb'",
+            "    comment_question: '#aaaaaa'",
+        }, palette)
+        wes.apply_comment_annotations(wes.load_palette())
+        assert.same({ fg = "#eeeeee" }, hl("@comment_todo"))
+        -- a "bang" marker inverts its role color into a badge on the palette background
+        assert.same({ bg = "#eeeeee", fg = "#101010", bold = true }, hl("@comment_todo_bang"))
+        assert.same({ fg = "#bbbbbb" }, hl("@comment_single_bang"))
+        assert.same({ bg = "#aaaaaa", fg = "#101010", bold = true }, hl("@comment_triple_question"))
+        -- cell dividers are structural: no color at all
+        assert.same({ underline = true }, hl("@comment_cell_divider"))
+        assert.same({ bold = true, underline = true }, hl("@comment_cell_divider_bang"))
+    end)
+
+    it("falls back to built-in colors when a theme omits a comment role", function()
+        vim.fn.writefile({
+            "default_theme: default",
+            "themes:",
+            "  default: { text: '#112233' }",
+        }, palette)
+        wes.apply_comment_annotations(wes.load_palette())
+        assert.same({ fg = "#e5c07b" }, hl("@comment_todo"))
     end)
 end)

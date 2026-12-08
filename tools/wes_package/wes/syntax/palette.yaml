@@ -22,6 +22,22 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    #
+    # comment annotation colors (see queries/*/highlights.scm @comment_* captures,
+    # applied by non-plugins/wes_syntax_colors.apply_comment_annotations).
+    # These roles exist only for annotations: they are deliberately *not* shared
+    # with syntax roles, and are tuned to stay louder than code while keeping the
+    # same muted chroma as everything above.
+    #   comment_todo     => TODO            (amber)
+    #   comment_note     => ***             (orchid)
+    #   comment_print    => PRN / FYI       (mint green)
+    #   comment_warning  => ! and !!!       (rose red)
+    #   comment_question => ? and ???       (sky blue)
+    comment_todo: '#e5c07b'
+    comment_note: '#d091c9'
+    comment_print: '#86d0a8'
+    comment_warning: '#e0697e'
+    comment_question: '#7cc4e0'
     diff_add: '#a6e3a1'
     diff_delete: '#f38ba8'
     diff_header: '#82b0df'
@@ -62,6 +78,15 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    #
+    # comment annotation colors: same roles/values as the default theme; adjust
+    # per theme if a keycap-driven palette ever needs its own accents.
+    #
+    comment_todo: '#e5c07b'
+    comment_note: '#d091c9'
+    comment_print: '#86d0a8'
+    comment_warning: '#e0697e'
+    comment_question: '#7cc4e0'
     diff_add: '#a6e3a1'
     diff_delete: '#f38ba8'
     diff_header: '#82b0df'
