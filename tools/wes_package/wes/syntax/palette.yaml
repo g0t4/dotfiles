@@ -28,14 +28,14 @@ themes:
     # These roles exist only for annotations: they are deliberately *not* shared
     # with syntax roles, and are tuned to stay louder than code while keeping the
     # same muted chroma as everything above.
-    #   comment_todo     => TODO            (amber)
-    #   comment_note     => ***             (orchid)
-    #   comment_print    => PRN / FYI       (mint green)
-    #   comment_warning  => ! and !!!       (rose red)
-    #   comment_question => ? and ???       (sky blue)
+    #   comment_todo     => TODO       (amber)
+    #   comment_section  => ***        (orchid)
+    #   comment_fyi      => PRN / FYI  (mint green)
+    #   comment_warning  => ! and !!!  (rose red)
+    #   comment_question => ? and ???  (sky blue)
     comment_todo: '#e5c07b'
-    comment_note: '#d091c9'
-    comment_print: '#86d0a8'
+    comment_section: '#d091c9'
+    comment_fyi: '#86d0a8'
     comment_warning: '#e0697e'
     comment_question: '#7cc4e0'
     diff_add: '#a6e3a1'
@@ -83,8 +83,8 @@ themes:
     # per theme if a keycap-driven palette ever needs its own accents.
     #
     comment_todo: '#e5c07b'
-    comment_note: '#d091c9'
-    comment_print: '#86d0a8'
+    comment_section: '#d091c9'
+    comment_fyi: '#86d0a8'
     comment_warning: '#e0697e'
     comment_question: '#7cc4e0'
     diff_add: '#a6e3a1'

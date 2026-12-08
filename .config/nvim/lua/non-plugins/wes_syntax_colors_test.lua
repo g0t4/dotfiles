@@ -63,8 +63,8 @@ describe("Neovim palette loading", function()
             "  default:",
             "    background: '#101010'",
             "    comment_todo: '#eeeeee'",
-            "    comment_note: '#dddddd'",
-            "    comment_print: '#cccccc'",
+            "    comment_section: '#dddddd'",
+            "    comment_fyi: '#cccccc'",
             "    comment_warning: '#bbbbbb'",
             "    comment_question: '#aaaaaa'",
         }, palette)

@@ -106,14 +106,14 @@ local fallback_roles = {
 -- so unlike `apply` they are not derived from a capture map per language.
 local comment_annotations = {
     { capture = "todo", role = "comment_todo" },
-    { capture = "asterisks", role = "comment_note" },
-    { capture = "prn", role = "comment_print" },
+    { capture = "asterisks", role = "comment_section" },
+    { capture = "prn", role = "comment_fyi" },
     { capture = "single_bang", role = "comment_warning" },
     { capture = "single_question", role = "comment_question" },
     -- "bang" markers reuse their plain sibling's role, inverted into a badge
     { capture = "todo_bang", role = "comment_todo", badge = true },
-    { capture = "asterisks_bang", role = "comment_note", badge = true },
-    { capture = "prn_bang", role = "comment_print", badge = true },
+    { capture = "asterisks_bang", role = "comment_section", badge = true },
+    { capture = "prn_bang", role = "comment_fyi", badge = true },
     { capture = "triple_bang", role = "comment_warning", badge = true },
     { capture = "triple_question", role = "comment_question", badge = true },
     -- cell dividers (iron.nvim REPL notebooks) are structural only: coloring them
@@ -127,8 +127,8 @@ local comment_annotations = {
 ---@type table<string, string>
 local default_comment_annotation_colors = {
     comment_todo = "#e5c07b", -- amber: warm, distinct from tan type/escape
-    comment_note = "#d091c9", -- orchid: distinct from keyword purple
-    comment_print = "#86d0a8", -- mint green: distinct from string's olive green
+    comment_section = "#d091c9", -- orchid: distinct from keyword purple
+    comment_fyi = "#86d0a8", -- mint green: distinct from string's olive green
     comment_warning = "#e0697e", -- rose red: distinct from error
     comment_question = "#7cc4e0", -- sky blue: distinct from func blue
 }

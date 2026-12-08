@@ -43,8 +43,8 @@ FS_PALETTE_ROLES = (
 # listed here so tooling can validate themes ship them.
 COMMENT_PALETTE_ROLES = (
     "comment_todo",     # TODO       (amber)
-    "comment_note",     # ***        (orchid)
-    "comment_print",    # PRN / FYI  (mint green)
+    "comment_section",  # ***        (orchid)
+    "comment_fyi",      # PRN / FYI  (mint green)
     "comment_warning",  # ! and !!!  (rose red)
     "comment_question", # ? and ???  (sky blue)
 )
