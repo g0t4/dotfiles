@@ -182,12 +182,37 @@ def _wes_z_alias(args, stdin=None, stdout=None, stderr=None, **_):
 
     except ZError as error:
         print(f"z: {error}", file=error_stream)
-        # Show suggestions from pinned directories
-        suggestions = _wes_z_db.suggest(query_args, limit=5)
+        # Interactive fallback: fzf picker from pinned directories
+        suggestions = _wes_z_db.suggest(query_args, limit=20)
         if suggestions:
-            print("\nz: suggestions from pinned directories:", file=error_stream)
-            for path in suggestions:
-                print(f"  {path}", file=error_stream)
+            query = " ".join(query_args)
+            try:
+                fzf = subprocess.run(
+                    [
+                        "fzf",
+                        "--height", "50%",
+                        "--border",
+                        "--header", "Suggestions from pinned directories",
+                        "--query", query,
+                    ],
+                    input="".join(f"{path}\n" for path in suggestions),
+                    stdout=subprocess.PIPE,
+                    text=True,
+                )
+                if fzf.returncode == 0 and fzf.stdout.strip():
+                    selected = Path(fzf.stdout.strip())
+                    cd_stdout, cd_stderr, return_code = _xonsh_cd([str(selected)])
+                    if cd_stdout:
+                        print(cd_stdout, end="", file=output_stream)
+                    if cd_stderr:
+                        print(cd_stderr, end="", file=error_stream)
+                    return return_code
+            except (FileNotFoundError, subprocess.SubprocessError) as fzf_error:
+                print(f"z: fzf unavailable: {fzf_error}", file=error_stream)
+                # Fall back to printing suggestions
+                print("\nz: suggestions:", file=error_stream)
+                for path in suggestions:
+                    print(f"  {path}", file=error_stream)
         return 1
 
     cd_stdout, cd_stderr, return_code = _xonsh_cd([str(destination)])
