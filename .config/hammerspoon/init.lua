@@ -100,6 +100,7 @@ require("config.launcher").init()
 require("config.launcher.file_actions").init()
 require("config.launcher.directory_picker").init()
 require("config.launcher.pip_rot_windows").init()
+require("config.launcher.app_switcher").init()
 
 
 
