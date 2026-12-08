@@ -17,6 +17,40 @@ vim.keymap.set("n", "]H", function() require("clanker_pair").step_history(-1) en
 -- `q:` opens Ex history as a normal buffer; `i` starts a new command there.
 vim.keymap.set("n", ":", "q:i", default_options)
 
+-- The `q:` window is a throwaway buffer: edit a command there, close the window
+-- without running it (<CR>), and the edit is gone. The regular `:` prompt does
+-- NOT lose it (an aborted line is kept in history), so mirror that behavior:
+-- when the Ex cmdline window closes, push the line under the cursor into
+-- :history unless it is already there.
+--   * Skipping lines already in history avoids re-ordering :history when you
+--     merely peek at an entry, and avoids a redundant add when you <CR> a
+--     command (Nvim already saved that one; histadd() de-dupes regardless).
+vim.api.nvim_create_autocmd("CmdwinLeave", {
+    desc = "Persist cmdline-window (q:) edits into :history",
+    pattern = ":", -- Ex commands only (leave `q/`/`q?` search history alone)
+    callback = function()
+        -- CmdwinLeave fires before the window/buffer is torn down, so the line
+        -- under the cursor (the command being edited) is still readable.
+        local edited_command = vim.api.nvim_get_current_line()
+        if edited_command == "" then
+            return -- nothing typed, nothing to persist
+        end
+
+        -- histget() yields "" once past the end of the history.
+        for history_index_base1 = 1, 100000 do
+            local existing_entry = vim.fn.histget(":", -history_index_base1)
+            if existing_entry == "" then
+                break
+            end
+            if existing_entry == edited_command then
+                return -- already remembered; do not duplicate / re-order it
+            end
+        end
+
+        vim.fn.histadd(":", edited_command)
+    end,
+})
+
 
 -- *** window keymaps
 for _, arrow in ipairs({ "right", "left", "up", "down" }) do
