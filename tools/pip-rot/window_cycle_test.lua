@@ -5,9 +5,9 @@ local function window(id, title)
         unminimize = function(self) self.restored = true end,
         focus = function(self) focused = self end}
 end
-local function app(pid, windows)
+local function app(pid, windows, bundle)
     return {pid = function() return pid end, allWindows = function() return windows end,
-        focusedWindow = function() return focused end, bundleID = function() return 'python' end}
+        focusedWindow = function() return focused end, bundleID = function() return bundle or 'python' end}
 end
 hs = {
     application = {runningApplications = function() scans = scans + 1; return apps end,
@@ -79,6 +79,10 @@ frontApp = {
 }
 activation('Pip Rot', hs.application.watcher.activated, frontApp)
 assert(tapping, 'bundle activation should work before its window gains focus')
+apps = {app(1, {a, b}, 'com.g0t4.pip-rot')}
+focused = a
+assert(#cycle.windows() == 2)
+assert(cycle.cycle(1)); assert(focused == b)
 cycle.shutdown()
 assert(not tapping and not watching)
 print('Pip Rot cross-process window cycling passed')

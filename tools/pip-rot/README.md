@@ -274,13 +274,12 @@ From Pip Rot, open the Hammerspoon action picker (`Option+Command+/`) and choose
 **Restart App**. File → Restart App is also available inside Pip Rot. Relaunch
 once after installing this feature so the running process advertises support.
 
-Pip Rot writes a private session snapshot, starts a new process using the same
-Python virtualenv and current checkout, then closes the original window only
-when the replacement publishes a ready context. The snapshot restores tab roots,
-active tab, current item, scroll position, window size, and hidden-file setting.
-Back/Forward history and preview windows are not restored yet. If startup fails
-(including a directory no longer existing), the original stays open and reports
-the local `~/.local/state/pip-rot/restart-<pid>.log` path.
+Pip Rot snapshots every open window and starts a replacement process using the
+same Python virtualenv and checkout. The originals close once the replacement
+restores the windows. The snapshot captures tab roots, active tabs, current
+items, scroll positions, window sizes, and hidden-file settings. If startup
+fails, the originals stay open and Pip Rot reports the log path at
+`~/.local/state/pip-rot/restart-<pid>.log`.
 
 `app_actions.lua` holds app-specific restart handlers. Pip Rot advertises the
 `restart` capability in its context. The picker atomically writes:
@@ -605,14 +604,20 @@ loads this checkout and virtualenv directly: edit and restart as usual. Reinstal
 if you move the checkout or replace the Python environment. This is a local
 development installation, not a portable app distribution.
 
-The launcher and `pip-rot` command prefer the installed bundle executable;
-without it they retain source execution. Relative CLI paths resolve from the
-calling shell's working directory, so
-`pip-rot .` opens that directory, including when its path contains spaces.
-Explicit macOS folder opens work with
-`open -a 'Pip Rot' ~/Downloads`. Folder-open events create new windows in the
-existing process; direct command/launcher invocations retain separate processes.
-Restart App uses the bundle too and preserves the selected window's session.
+The Hammerspoon launcher, `pip-rot` command, and macOS folder opens reuse the
+installed Pip Rot process. Each request opens a new window, with one tab per path.
+Relative paths resolve in the calling shell.
+
+```sh
+pip-rot .                               # Open the current directory
+pip-rot ~/Movies ~/Downloads             # Open one window with two tabs
+pip-rot --reveal ~/Movies/clip.mp4        # Select a file in its parent folder
+open -a 'Pip Rot' ~/Downloads            # Send a native macOS folder open
+```
+
+Without the bundle, the launcher and command use source execution. Use
+`pip-rot --foreground .` for a separate process attached to your terminal.
+Restart App preserves all windows, including their tabs and active selections.
 
 Finder remains the system default. Optional `install-macos.sh --set-default`
 tries `duti` registration for `public.folder`; this macOS installation rejects
@@ -722,11 +727,9 @@ before another transfer because their old paths no longer exist.
 Regression checks (real temporary-file transfers and simulated Qt key presses):
 `QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/clipboard_test.py`.
 
-The `pip-rot` shell command now detaches by default and returns your prompt immediately.
-Use `pip-rot --foreground ...` to keep it attached for debugging. Startup output goes
-to `~/.local/share/devtools/pip-rot-launch.log`. Launch wrapper checks:
-`python3 tools/pip-rot/launch_test.py`. Each invocation still requests a separate
-process; this change does not introduce a singleton service.
+Launch dispatch checks run with `python3 tools/pip-rot/launch_test.py`.
+The detached source fallback writes startup output to
+`~/.local/share/devtools/pip-rot-launch.log`.
 
 ### Ask Inkling what an image is
 
@@ -766,15 +769,13 @@ QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/image_des
 
 ### Shell launch paths and macOS file-open events
 
-The wrapper inserts `--` before directory/file operands, including after
-`--reveal`. This prevents Cocoa from also delivering those operands as document-open
-events after Pip Rot has already opened its CLI window. Existing explicit `--`
-is preserved. No-argument shell launch opens cwd; Finder/Dock bundle activation
-continues to use its file-open-event startup path.
+The shell command opens the current directory when called without arguments.
+Installed-app requests send an encoded list of paths and the reveal flag through
+Launch Services. For direct launches, the wrapper inserts `--` before path
+operands so Cocoa does not deliver those same paths a second time as native
+document-open events. Pass an explicit separator for a path beginning with a
+dash, for example `pip-rot -- -drafts`.
 
-Diagnosed on 2026-12-03: the same PID logged `app-cli-window` for `.` followed by
-`app-file-open` and `app-open-window` for the absolute cwd. The user confirmed
-`pip-rot -- .` opened one window; the Hammerspoon launcher already supplies `--`.
-`launch_test.py` now covers relative/absolute paths, reveal, explicit separators,
-and no-argument invocation. Startup routing events (`app-*`) remain available in
+`launch_test.py` covers relative and absolute paths, reveal, explicit separators,
+and no-argument invocation. Startup routing events (`app-*`) are recorded in
 `~/.local/share/devtools/pip-rot.log`.

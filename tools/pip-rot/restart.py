@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from PySide6.QtCore import QObject, QTimer
+from PySide6.QtWidgets import QApplication
 
 from action_context import context_path
 from macos_app import launch_command
@@ -54,11 +55,11 @@ class RestartController(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(200)
         self.timer.timeout.connect(self.poll)
-        request_path().unlink(missing_ok=True)
+        if not getattr(QApplication.instance(), 'windows', []):
+            request_path().unlink(missing_ok=True)
         self.timer.start()
 
     def poll(self):
-        from PySide6.QtWidgets import QApplication
         active = getattr(QApplication.instance(), "last_browser", None) or QApplication.activeWindow()
         if not self.child and active not in (None, self.window):
             return
@@ -69,8 +70,13 @@ class RestartController(QObject):
                 ready = json.loads(ready_file.read_text())
             except (OSError, ValueError):
                 ready = {}
-            if ready.get('pid') == self.child.pid and 'restart' in ready.get('capabilities', []):
-                self.window.close()
+            if (ready.get('pid') == self.child.pid and 'restart' in ready.get('capabilities', [])
+                    and (len(self.restarting_windows) == 1 or not self.session_path.exists())
+                    and self.application_windows() == self.restarting_windows
+                    and not any(window.transfers.busy for window in self.restarting_windows)):
+                self.child = None
+                for window in self.restarting_windows:
+                    window.close()
                 return
             if self.child.poll() is not None or time.monotonic() - self.started > 15:
                 if self.child.poll() is None:
@@ -125,12 +131,17 @@ class RestartController(QObject):
                 success=payload.get('success') is True,
             )
 
+    def application_windows(self):
+        return list(getattr(QApplication.instance(), 'windows', [self.window]))
+
     def restart(self):
-        if self.window.transfers.busy:
+        windows = self.application_windows()
+        if any(window.transfers.busy for window in windows):
             self.window.statusBar().showMessage('Let the file transfer finish before restarting.', 5000, warning=True)
             return
-        if self.child:
+        if self.child or any(window.restart_controller and window.restart_controller.child for window in windows):
             return
+        self.restarting_windows = windows
         directory = context_path().parent
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         descriptor, filename = tempfile.mkstemp(prefix='restart-', suffix='.json', dir=directory)
@@ -138,7 +149,12 @@ class RestartController(QObject):
         self.log_path = directory / f'restart-{os.getpid()}.log'
         try:
             with os.fdopen(descriptor, 'w') as stream:
-                json.dump(snapshot(self.window), stream)
+                if len(windows) == 1:
+                    state = snapshot(self.window)
+                else:
+                    ordered = [window for window in windows if window is not self.window] + [self.window]
+                    state = {'version': 2, 'windows': [snapshot(window) for window in ordered]}
+                json.dump(state, stream)
             with self.log_path.open('w') as log:
                 self.child = subprocess.Popen(
                     launch_command(['--restore-session', filename]),
@@ -152,4 +168,5 @@ class RestartController(QObject):
 
     def close(self):
         self.timer.stop()
-        request_path().unlink(missing_ok=True)
+        if len(self.application_windows()) <= 1:
+            request_path().unlink(missing_ok=True)

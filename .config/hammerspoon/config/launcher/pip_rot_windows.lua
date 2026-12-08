@@ -1,4 +1,4 @@
--- Treat independent Pip Rot processes as one family for window cycling.
+-- Cycle Pip Rot windows across the bundle and any source processes.
 local M = {}
 local tap, watcher
 local suffix = ' — Pip Rot'
@@ -6,17 +6,18 @@ local suffix = ' — Pip Rot'
 function M.windows()
     local windows = {}
     for _, app in ipairs(hs.application.runningApplications()) do
+        local bundled = app:bundleID() == 'com.g0t4.pip-rot'
         local context
         for _, window in ipairs(app:allWindows()) do
             local title = window:title() or ''
             if title:sub(-#suffix) == suffix then
-                if context == nil then
+                if not bundled and context == nil then
                     context = hs.json.read(os.getenv('HOME') .. '/.local/state/pip-rot/context-'
                         .. app:pid() .. '.json') or false
                 end
-                if type(context) == 'table' and context.version == 1
+                if bundled or (type(context) == 'table' and context.version == 1
                     and context.source == 'pip-rot' and context.pid == app:pid()
-                    and context.window_title == title then
+                    and context.window_title == title) then
                     table.insert(windows, window)
                 end
             end

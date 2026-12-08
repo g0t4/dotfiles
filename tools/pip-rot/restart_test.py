@@ -97,4 +97,24 @@ with tempfile.TemporaryDirectory() as directory:
             controller.poll()
             popen.assert_not_called()
         failed.close()
+        first = Browser([str(one)])
+        second = Browser([str(two)])
+        app.windows = [first, second]
+        for browser in app.windows:
+            browser.restart_controller = RestartController(browser)
+            browser.show()
+        with patch('restart.subprocess.Popen', return_value=fake_child):
+            first.restart_controller.restart()
+            session_file = first.restart_controller.session_path
+            saved = json.loads(session_file.read_text())
+            assert saved['version'] == 2
+            assert [item['tabs'][0]['directory'] for item in saved['windows']] == [str(two), str(one)]
+            ready.write_text(json.dumps({'pid': fake_child.pid, 'capabilities': ['restart']}))
+            first.restart_controller.poll()
+            assert first.isVisible() and second.isVisible()
+            session_file.unlink()
+            first.restart_controller.poll()
+            assert not first.isVisible() and not second.isVisible()
+            ready.unlink()
+        del app.windows
 print('PASS: tabs/active selection restored, JSON request dispatch, wait for readiness, keep original on failure, reject wrong PID')

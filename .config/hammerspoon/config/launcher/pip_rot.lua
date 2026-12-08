@@ -4,10 +4,13 @@ local log = require("config.logs").hammerspoons()
 
 local function launch(paths, reveal)
     local project = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles/tools/pip-rot"
-    local args = { "run", "--project", project, "--", "python", project .. "/pip_rot.py" }
-    local executable = "/opt/homebrew/bin/uv"
+    local executable = project .. "/pip-rot"
+    local args = {}
     local bundle = os.getenv("HOME") .. "/Applications/Pip Rot.app/Contents/MacOS/Pip Rot"
-    if hs.fs.attributes(bundle) then executable = bundle; args = {} end
+    if not hs.fs.attributes(bundle) then
+        executable = "/opt/homebrew/bin/uv"
+        args = { "run", "--project", project, "--", "python", project .. "/pip_rot.py" }
+    end
     if reveal then table.insert(args, "--reveal") end
     table.insert(args, "--")
     for _, path in ipairs(paths) do

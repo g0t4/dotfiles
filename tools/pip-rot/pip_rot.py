@@ -1,5 +1,4 @@
 """Pip Rot: small independent filesystem trees in tabs."""
-import argparse
 import json
 import subprocess
 import os
@@ -20,12 +19,13 @@ from action_context import publish_context, remove_context
 from preview import PreviewController
 from directory_picker import DirectoryHistory, DirectoryPicker
 from path_picker import PathPicker, PROVIDERS
-from restart import RestartController, restore
+from restart import RestartController
 from file_tree import FileTree, dropped_paths
 from transfers import CrossVolumeMove, Transfers, name_parts
 from status_line import StatusLine
 from diagnostics import log_refresh
 from file_history import open_tracked_files
+from launch import argument_parser, absolute_paths
 
 
 def finder_trash_executable():
@@ -356,7 +356,7 @@ class Browser(QMainWindow):
         close_window = self.action(file_menu, "Close Window", "Ctrl+W", self.close)
         close_window.setShortcuts([QKeySequence(QKeySequence.StandardKey.Close), QKeySequence("F9")])
         self.action(file_menu, "Restart App", "", self.restart_app)
-        self.action(file_menu, "Quit Pip Rot", "Ctrl+Q", self.close)
+        self.action(file_menu, "Quit Pip Rot", "Ctrl+Q", self.quit_app)
         self.action(view_menu, "Go to Directory…", "Ctrl+L", self.focus_location)
         parent_directory = self.action(view_menu, "Parent Directory", "Ctrl+Up", self.go_parent)
         parent_directory.setShortcuts([QKeySequence("Ctrl+Up"), QKeySequence("Alt+Up")])
@@ -728,6 +728,9 @@ class Browser(QMainWindow):
         return [Path(tab.model.filePath(row)) for row in rows] or [tab.root]
 
     def publish_selection(self, *_):
+        app = QApplication.instance()
+        if hasattr(app, "last_browser") and app.last_browser is not self:
+            return
         if self.current():
             try:
                 publish_context(
@@ -743,7 +746,20 @@ class Browser(QMainWindow):
             self.restart_controller = RestartController(self)
         self.restart_controller.restart()
 
+    def quit_app(self):
+        windows = list(getattr(QApplication.instance(), 'windows', [self]))
+        if any(window.transfers.busy for window in windows):
+            self.statusBar().showMessage("File transfer in progress; let it finish before quitting.", 5000, warning=True)
+            return
+        if any(window.restart_controller and window.restart_controller.child for window in windows):
+            return
+        for window in windows:
+            window.close()
+
     def closeEvent(self, event):
+        if self.restart_controller and self.restart_controller.child:
+            event.ignore()
+            return
         if self.transfers.busy:
             self.statusBar().showMessage("File transfer in progress; let it finish before closing.", 5000, warning=True)
             event.ignore()
@@ -751,7 +767,13 @@ class Browser(QMainWindow):
         if self.restart_controller:
             self.restart_controller.close()
         self.preview.close()
-        remove_context()
+        app = QApplication.instance()
+        if hasattr(app, "forget_window"):
+            if app.last_browser is self:
+                remove_context()
+            app.forget_window(self)
+        else:
+            remove_context()
         super().closeEvent(event)
 
     def copy_paths(self):
@@ -986,23 +1008,26 @@ class Browser(QMainWindow):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="*", default=[str(Path.cwd())])
-    parser.add_argument("--reveal", action="store_true", help="Show each item selected in its parent directory")
-    parser.add_argument("--restore-session", type=Path, help=argparse.SUPPRESS)
+    parser = argument_parser()
     args = parser.parse_args()
-    session = None
+    sessions = []
     if args.restore_session:
         try:
             session = json.loads(args.restore_session.read_text())
-            if session['version'] != 1 or not session['tabs']:
+            if session['version'] == 1:
+                sessions = [session]
+            elif session['version'] == 2:
+                sessions = session['windows']
+            else:
+                raise ValueError('Invalid session version')
+            if not sessions or any(item['version'] != 1 or not item['tabs'] for item in sessions):
                 raise ValueError('Invalid session')
-            args.paths = [entry['directory'] for entry in session['tabs']]
+            for item in sessions:
+                item['paths'] = absolute_paths(parser, [entry['directory'] for entry in item['tabs']])
         except (OSError, ValueError, KeyError, TypeError) as error:
             parser.error(f"Could not restore session: {error}")
-    for path in args.paths:
-        if not Path(path).expanduser().exists():
-            parser.error(f"Path does not exist: {path}")
+    else:
+        args.paths = absolute_paths(parser, args.paths)
     from macos_app import Application
     app = Application(sys.argv[:1])
     app.setApplicationName("Pip Rot")
@@ -1013,18 +1038,12 @@ def main():
         return app.exec()
     log_refresh("app-cli-window", Path.cwd(), {"paths": args.paths, "argv": sys.argv})
     app.ready = True
-    window = Browser(args.paths, args.reveal, record_history=True)
-    if session:
-        restore(window, session)
-    app.windows.append(window)
-    app.last_browser = window
-    window.restart_controller = RestartController(window)
-    window.show()
-    window.publish_selection()
-    if args.restore_session:
+    if sessions:
+        for item in sessions:
+            app.open_paths(item['paths'], session=item)
         args.restore_session.unlink(missing_ok=True)
-    window.raise_()
-    window.activateWindow()
+    else:
+        app.open_paths(args.paths, args.reveal)
     return app.exec()
 
 
