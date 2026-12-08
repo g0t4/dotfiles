@@ -631,8 +631,9 @@ local function handleLLM(query, searchId, callback)
                 local ok, json = pcall(hs.json.decode, data)
                 if ok and json.choices and json.choices[1] and json.choices[1].delta then
                     local delta = json.choices[1].delta
-                    if delta.reasoning_content then
-                        thinkingContent = thinkingContent .. delta.reasoning_content
+                    local reasoning = delta.reasoning_content or delta.reasoning
+                    if reasoning then
+                        thinkingContent = thinkingContent .. reasoning
                         llmIsThinking = true
                     end
                     if delta.content and delta.content ~= "" then
