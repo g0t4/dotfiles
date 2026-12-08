@@ -98,6 +98,13 @@ Existing files are preserved.
   aligned words, and the current word highlights during playback. Hover a word to
   see its exact interval and alignment score. The first toggle runs English
   WhisperX locally via `uvx` and caches the result. Zoom in to read individual labels.
+- **B** or **Breaths** marks predicted breaths in purple. Hover for their times
+  and peak model scores. It works with word timings and either waveform scale.
+  The first use downloads a pinned [Respiro-en ONNX export](https://huggingface.co/pbTechLab/respiro-en-onnx)
+  and sets up its separate Python environment via `uv`. Inference runs locally
+  and results are cached per clip. The overlay includes runs of five or more
+  consecutive 10 ms predictions above the upstream score threshold of 0.064
+  so short candidates are visible for listening and review.
 - Frame zoom button or Z outside the editor pauses and opens the seven-frame
   inspection popup: three before, current, three after. Click a thumbnail to seek
   there. Missing boundary frames are marked; closing the popup leaves playback paused.

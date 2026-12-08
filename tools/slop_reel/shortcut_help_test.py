@@ -28,6 +28,8 @@ class Review(Window):
         self.words_button = SimpleNamespace(click=self.toggle_words)
         self.log_scale_button = QPushButton('Log scale · L')
         self.log_scale_button.setCheckable(True)
+        self.breaths_button = QPushButton('Breaths · B')
+        self.breaths_button.setCheckable(True)
         self.jump_change = self.jumps.append
         root = QWidget()
         self.setCentralWidget(root)
@@ -38,6 +40,7 @@ class Review(Window):
         layout.addWidget(self.input)
         layout.addWidget(self.button)
         layout.addWidget(self.log_scale_button)
+        layout.addWidget(self.breaths_button)
     def toggle_words(self):
         self.word_toggles += 1
     def closeEvent(self, event):
@@ -50,10 +53,11 @@ window.show()
 window.activateWindow()
 app.processEvents()
 window.input.setFocus()
-QTest.keyClicks(window.input, '?tl')
-assert window.input.toPlainText() == '?tl'
+QTest.keyClicks(window.input, '?tlb')
+assert window.input.toPlainText() == '?tlb'
 assert window.word_toggles == 0
 assert not window.log_scale_button.isChecked()
+assert not window.breaths_button.isChecked()
 assert window.shortcut_help is None
 window.button.setFocus()
 app.processEvents()
@@ -70,6 +74,10 @@ QTest.keyClick(window.button, Qt.Key.Key_L)
 assert window.log_scale_button.isChecked()
 QTest.keyClick(window.button, Qt.Key.Key_L)
 assert not window.log_scale_button.isChecked()
+QTest.keyClick(window.button, Qt.Key.Key_B)
+assert window.breaths_button.isChecked()
+QTest.keyClick(window.button, Qt.Key.Key_B)
+assert not window.breaths_button.isChecked()
 QTest.keyClicks(window.button, '?')
 app.processEvents()
 dialog = window.shortcut_help
@@ -77,6 +85,7 @@ assert dialog is not None and dialog.isVisible()
 labels = [item.text() for item in dialog.findChildren(QLabel)]
 assert 'Previous / next material change' in labels
 assert 'Toggle logarithmic waveform amplitude' in labels
+assert 'Toggle Respiro-en breath predictions' in labels
 assert 'F6 (hold)' in labels
 assert 'Send message' in labels
 QTest.keyClick(dialog, Qt.Key.Key_Up)

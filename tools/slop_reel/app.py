@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from breath_detection import detect_breaths
 from changes import next_change, page_changes, scan, sequence
 from chat import Chat, request_content
 from chat_theme import append_markdown, apply_chat_theme, trace_link
@@ -109,6 +110,9 @@ class Window(QMainWindow):
         self.word_jobs = Jobs(self)
         self.words_loading = False
         self.words_loaded = False
+        self.breath_jobs = Jobs(self)
+        self.breaths_loading = False
+        self.breaths_loaded = False
         self.wave.seek.connect(self.player.seek)
         self.clock = QLabel("Loading media…")
         left = QWidget()
@@ -129,6 +133,11 @@ class Window(QMainWindow):
         self.words_button.setToolTip("Show WhisperX word timings on the waveform (T)")
         self.words_button.toggled.connect(self.toggle_words)
         controls.addWidget(self.words_button)
+        self.breaths_button = QPushButton("Breaths · B")
+        self.breaths_button.setCheckable(True)
+        self.breaths_button.setToolTip("Show Respiro-en breath predictions (B)")
+        self.breaths_button.toggled.connect(self.toggle_breaths)
+        controls.addWidget(self.breaths_button)
         self.log_scale_button = QPushButton("Log scale · L")
         self.log_scale_button.setCheckable(True)
         self.log_scale_button.setToolTip("Toggle logarithmic waveform amplitude (L)")
@@ -283,6 +292,9 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_T and not modifiers:
                 if not event.isAutoRepeat():
                     self.words_button.click()
+            elif key == Qt.Key.Key_B and not modifiers:
+                if not event.isAutoRepeat():
+                    self.breaths_button.click()
             elif key == Qt.Key.Key_L and not modifiers:
                 if not event.isAutoRepeat():
                     self.log_scale_button.click()
@@ -494,6 +506,33 @@ class Window(QMainWindow):
         if not words and self.wave.words_visible:
             self.status.setText("WhisperX found no aligned words.")
 
+    def toggle_breaths(self, visible):
+        self.wave.set_breaths_visible(visible)
+        if visible and not (self.breaths_loading or self.breaths_loaded):
+            self.breaths_loading = True
+            self.breaths_button.setText("Detecting… · B")
+            self.breath_jobs.submit(
+                lambda: detect_breaths(self.path, self.commands), self.breaths_ready
+            )
+
+    def breaths_ready(self, breaths, error):
+        if self.closed:
+            return
+        self.breaths_loading = False
+        self.breaths_button.setText("Breaths · B")
+        if error:
+            self.breaths_button.setChecked(False)
+            self.notice("Breath detection unavailable", str(error)[-1500:])
+            return
+        self.breaths_loaded = True
+        self.wave.set_breaths(breaths)
+        if breaths:
+            self.breaths_button.setToolTip(
+                f"Respiro-en · {len(breaths)} predicted breaths (B)"
+            )
+        else:
+            self.breaths_button.setToolTip("Respiro-en found no breaths (B)")
+
     def notice(self, title, text):
         QMessageBox.warning(self, title, text)
 
@@ -664,6 +703,7 @@ class Window(QMainWindow):
             self.chat_jobs,
             self.change_jobs,
             self.word_jobs,
+            self.breath_jobs,
         ):
             jobs.pool.shutdown(wait=False)
         event.accept()

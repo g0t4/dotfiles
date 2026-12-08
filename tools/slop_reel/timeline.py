@@ -1,7 +1,7 @@
 """Waveform viewport with fixed-scale zoom and optional aligned speech."""
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 
 from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
@@ -30,6 +30,8 @@ class Waveform(QWidget):
         self.words_visible = False
         self.words = ()
         self.word_starts = ()
+        self.breaths_visible = False
+        self.breaths = ()
         self.background = None
         self.setFixedHeight(192)
         self.setMouseTracking(True)
@@ -62,6 +64,16 @@ class Waveform(QWidget):
 
     def set_log_scale(self, enabled):
         self.log_scale = enabled
+        self.background = None
+        self.update()
+
+    def set_breaths_visible(self, visible):
+        self.breaths_visible = visible
+        self.background = None
+        self.update()
+
+    def set_breaths(self, breaths):
+        self.breaths = breaths
         self.background = None
         self.update()
 
@@ -111,6 +123,8 @@ class Waveform(QWidget):
         bottom = self.height() - 24
         top = p.fontMetrics().height() + 17 if self.words_visible else 0
         mid = (top + bottom) // 2
+        if self.breaths_visible:
+            self.draw_breaths(p, top, bottom)
         p.setPen(QColor("#2a3644"))
         p.drawLine(0, mid, self.width(), mid)
         p.setPen(QColor("#6ab7c8"))
@@ -153,6 +167,22 @@ class Waveform(QWidget):
             p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
         p.end()
         return pixmap
+
+    def draw_breaths(self, p, top, bottom):
+        first = bisect_right(self.breaths, self.start, key=lambda breath: breath.end)
+        last = bisect_left(
+            self.breaths, self.start + self.span, key=lambda breath: breath.start
+        )
+        label_width = p.fontMetrics().horizontalAdvance("Breath")
+        for breath in self.breaths[first:last]:
+            left = max(0, min(self.width() - 1, self.x_at(breath.start)))
+            right = min(self.width(), self.x_at(breath.end))
+            width = max(1, right - left)
+            p.fillRect(left, top, width, bottom - top, QColor("#322644"))
+            p.fillRect(left, bottom - 3, width, 3, QColor("#b599e6"))
+            if width >= label_width + 8:
+                p.setPen(QColor("#e1d0ff"))
+                p.drawText(left + 4, bottom - 7, "Breath")
 
     def draw_words(self, p):
         first = max(0, bisect_left(self.word_starts, self.start) - 1)
@@ -205,10 +235,23 @@ class Waveform(QWidget):
         position = self.time_at(event.position().x())
         index = bisect_left(self.word_starts, position) - 1
         word = self.words[index] if self.words_visible and index >= 0 else None
-        tooltip = "Click to seek"
+        labels = []
         if word and position <= word.end:
-            tooltip = f"{word.text}   {word.start:.3f}–{word.end:.3f}s"
+            label = f"{word.text}   {word.start:.3f}–{word.end:.3f}s"
             if word.score is not None:
-                tooltip += f"   Alignment {word.score:.2f}"
+                label += f"   Alignment {word.score:.2f}"
+            labels.append(label)
+        if self.breaths_visible:
+            index = (
+                bisect_right(self.breaths, position, key=lambda breath: breath.start)
+                - 1
+            )
+            if index >= 0 and position < self.breaths[index].end:
+                breath = self.breaths[index]
+                labels.append(
+                    f"Predicted breath   {breath.start:.3f}–{breath.end:.3f}s"
+                    f"   Peak score {breath.score:.2f}"
+                )
+        tooltip = "\n".join(labels) or "Click to seek"
         if tooltip != self.toolTip():
             self.setToolTip(tooltip)

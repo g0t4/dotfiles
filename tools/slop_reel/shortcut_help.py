@@ -37,6 +37,7 @@ class ShortcutHelp(QDialog):
                 "Seek by a quarter of the visible timeline",
             ),
             ("T", "Toggle WhisperX word timings"),
+            ("B", "Toggle Respiro-en breath predictions"),
             ("L", "Toggle logarithmic waveform amplitude"),
             ("Z", "Frame zoom"),
             ("Shift+Z", "Changed-frame sequence"),

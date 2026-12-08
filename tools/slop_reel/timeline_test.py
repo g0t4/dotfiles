@@ -8,7 +8,10 @@ import sys
 def test_zoom_keeps_fixed_time_scale_and_scrolls_with_playhead():
     script = """
 import math
+from PySide6.QtCore import QPoint
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from breath_detection import Breath
 from timeline import Waveform
 
 app = QApplication([])
@@ -67,6 +70,23 @@ assert peak_height(linear_background, 300) <= 3
 assert abs(peak_height(wave.background, 300) - peak_height(wave.background, 100) / 3) <= 2
 assert peak_height(wave.background, 500) <= 1
 wave.set_log_scale(False)
+app.processEvents()
+assert wave.background.toImage() == linear_background.toImage()
+
+breath = Breath(0.4, 0.6, 0.8)
+wave.set_breaths([breath])
+assert not wave.breaths_visible
+wave.set_breaths_visible(True)
+app.processEvents()
+image = wave.background.toImage()
+assert image.pixelColor(wave.x_at(0.5), 5).name() == "#322644"
+assert image.pixelColor(wave.x_at(0.35), 5).name() == "#171b23"
+assert image.pixelColor(wave.x_at(0.65), 5).name() == "#171b23"
+QTest.mouseMove(wave, QPoint(wave.x_at(0.5), 5))
+assert "Predicted breath   0.400–0.600s" in wave.toolTip()
+QTest.mouseMove(wave, QPoint(wave.x_at(0.65), 5))
+assert wave.toolTip() == "Click to seek"
+wave.set_breaths_visible(False)
 app.processEvents()
 assert wave.background.toImage() == linear_background.toImage()
 """
