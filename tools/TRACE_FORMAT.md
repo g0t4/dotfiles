@@ -32,10 +32,13 @@ the record. Put its kind in the top-level `type` field.
 - Use `reasoning_content` for provider-returned reasoning when available.
   A writer may map an equivalent provider field to this viewer key.
 - Append each history message once. A new request can reuse earlier messages
-  without writing them again. If a tool result is followed by an image
-  observation sent as a user message, record both in the order sent.
-  `metadata.tool_call_id` links that image message to the original call for
-  display. Readers may also accept the older `metadata.tool_observation` key.
+  without writing them again.
+- The user-role fallback applies to **image attachments**. When a backend
+  needs that fallback, send the text reply as `role: "tool"` with its
+  `tool_call_id`, then send the image and its caption as a separate
+  `role: "user"` message. Record both in the order sent. On the image record,
+  `metadata.tool_call_id` links the image to the original call for display.
+  Readers may also accept the older `metadata.tool_observation` key.
 
 ## Timing and optional records
 
