@@ -10,7 +10,7 @@ The change index is an in-memory list of threshold-crossing transitions rebuilt 
 
 See [README.md](README.md) for implemented behavior and [NOTES.md](NOTES.md) for the broader black-frame, audio/video synchronization, model-input sizing, and ASR-timing evaluation backlog. This document expands the sensitive-content and editorial-review experiments; it does not replace that backlog. Existing fixture and player tests validate mechanics, not model detection quality.
 
-For future eval runs, reuse the shared append-only JSONL trace format with `trace_type=slop_reel`, but save validation traces/artifacts under the sibling `~/.local/state/nvim/ask-openai/slop_reel_validation/` directory. Retain exact model-visible inputs, model/backend/settings, prompt and tool versions, preprocessing transforms, source-frame mappings, responses, failures, and human judgments. Chat records tool replies with text and image blocks linked by `message.tool_call_id`. On DeepSeek, a single user-role reply carries both text and images and links back via `metadata.tool_call_id`. Additional eval judgments/metrics will need an explicit schema. Follow the [test media policy](NOTES.md#test-media-policy) for original course clips and generated assets.
+For future eval runs, reuse the shared append-only JSONL trace format with `trace_type=slop_reel`, but save validation traces/artifacts under the sibling `~/.local/state/nvim/ask-openai/slop_reel_validation/` directory. Retain exact model-visible inputs, model/backend/settings, prompt and tool versions, preprocessing transforms, source-frame mappings, responses, failures, and human judgments. Chat records tool replies with text and image blocks linked by `message.tool_call_id`. Additional eval judgments/metrics will need an explicit schema. Follow the [test media policy](NOTES.md#test-media-policy) for original course clips and generated assets.
 
 ## Verifying text and images in tool replies
 
@@ -22,17 +22,19 @@ image color and a code word, then an assistant message containing a
 A successful answer must contain both `blue` and `cedar`.
 
 - Qwen4 accepted the text and image in one `role: "tool"` reply.
-- DeepSeek returned HTTP 500 for that format with
+- The previous DeepSeek template returned HTTP 500 for that format with
   `Failed to apply prompt replacement for mm_items['image'][0]`. It accepted one
   `role: "user"` reply containing both blocks, with no separate tool-role reply.
   The Slop Reel and Neovim message builders both passed that live check.
 - DeepSeek also read two user-role replies for two calls in the same assistant
   message. It matched blue with cedar and red with maple.
-- In JSONL, check that the DeepSeek result has one `type: "message"` record with
-  `message.role: "user"`, both content blocks, and
-  `metadata.tool_call_id` matching the assistant call. The viewer uses that ID
-  to display the result under the matching tool. The probe used synthetic
-  images and measured delivery, not waveform interpretation.
+- With the updated template on vLLM 0.32.0, Slop Reel chat repeated the test
+  using one `role: "tool"` reply. DeepSeek returned both blue and cedar.
+  The JSONL contains a single tool result with both content blocks and
+  `message.tool_call_id` matching the assistant call. The edit experiment
+  also returned the correct color and filename, with one multimodal result
+  and five text results linked to their calls. Older traces can contain the
+  user-role result linked via `metadata.tool_call_id`.
 
 With `stream: true` and `stream_options.include_usage: true`, read the final SSE
 usage event. On these deployments, `usage.prompt_tokens_details.multimodal_tokens.image`

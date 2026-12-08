@@ -53,12 +53,9 @@ def test_tool_pagination_bounds_and_exact_frame_identity(video):
         access.execute({"mode": "current"})
 
 
-@pytest.mark.parametrize(
-    ("model_name", "reply_type"),
-    [("qwen4-35b-a3b", "tool"), ("deepseek-v4-flash-vision", "human")],
-)
+@pytest.mark.parametrize("model_name", ["qwen4-35b-a3b", "deepseek-v4-flash-vision"])
 def test_agent_gets_images_without_user_attachment_and_replays_tools(
-    tmp_path, video, model_name, reply_type
+    tmp_path, video, model_name
 ):
     class Agent:
         model = model_name
@@ -84,12 +81,8 @@ def test_agent_gets_images_without_user_attachment_and_replays_tools(
                     ],
                 )
             (result,) = [m for m in messages if isinstance(m.content, list)]
-            assert result.type == reply_type
-            if reply_type == "tool":
-                assert result.tool_call_id == "frames1"
-            else:
-                assert not any(m.type == "tool" for m in messages)
-                assert "frames1" in result.content[0]["text"]
+            assert result.type == "tool"
+            assert result.tool_call_id == "frames1"
             assert result.content[0]["type"] == "text"
             assert any(block["type"] == "image_url" for block in result.content)
             if len(self.requests) == 2:
@@ -108,11 +101,8 @@ def test_agent_gets_images_without_user_attachment_and_replays_tools(
     (reply,) = [
         r for r in records if isinstance(r.get("message", {}).get("content"), list)
     ]
-    if reply_type == "tool":
-        assert reply["message"]["tool_call_id"] == "frames1"
-    else:
-        assert reply["message"]["role"] == "user"
-        assert reply["metadata"]["tool_call_id"] == "frames1"
+    assert reply["message"]["role"] == "tool"
+    assert reply["message"]["tool_call_id"] == "frames1"
     chat.close()
 
 

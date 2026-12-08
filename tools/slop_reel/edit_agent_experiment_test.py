@@ -22,13 +22,8 @@ def test_cut_at_onset_or_isolated_peak_is_allowed():
     require_quiet_cut_boundaries([{"source": "A", "in": 0.2, "out": 0.8}], {"A": peaks})
 
 
-@pytest.mark.parametrize(
-    ("model", "expected_role"),
-    [("qwen4-35b-a3b", "tool"), ("deepseek-v4-flash-vision", "user")],
-)
-def test_agent_sends_and_traces_tool_images(
-    monkeypatch, tmp_path, model, expected_role
-):
+@pytest.mark.parametrize("model", ["qwen4-35b-a3b", "deepseek-v4-flash-vision"])
+def test_agent_sends_and_traces_tool_images(monkeypatch, tmp_path, model):
     import json
     from pathlib import Path
 
@@ -67,7 +62,7 @@ def test_agent_sends_and_traces_tool_images(
     )
     assert len(replies) == 1
     reply = replies[0]
-    assert reply["role"] == expected_role
+    assert reply["role"] == "tool"
     assert reply["content"][-1] == image
     text = reply["content"][0]["text"]
     records = [
@@ -76,10 +71,5 @@ def test_agent_sends_and_traces_tool_images(
     record = [r for r in records if r["type"] == "message"][2]
     assert record["message"] == reply
     assert "elapsed_ms" in record["metadata"]["tool_timing"]
-    if expected_role == "user":
-        header, text = text.split("\n", 1)
-        assert "call_frames" in header
-        assert record["metadata"]["tool_call_id"] == "call_frames"
-    else:
-        assert reply["tool_call_id"] == "call_frames"
+    assert reply["tool_call_id"] == "call_frames"
     assert json.loads(text)["file"] == "a.mp4"

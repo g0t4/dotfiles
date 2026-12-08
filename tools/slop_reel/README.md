@@ -285,8 +285,7 @@ blackout until measured brightness was added to tool results.
 
 Tool calls and images are saved in the same append-only JSONL conversation as
 ordinary chat. Tool-selected images and text share a tool reply linked by
-`message.tool_call_id`. DeepSeek receives each image and its result text in one
-user-role message linked by `metadata.tool_call_id`. Tool status appears in the chat.
+`message.tool_call_id`, including on DeepSeek Vision. Tool status appears in the chat.
 There is a 25-inference-step limit per request. Cancel stops both inference and
 agent-owned media subprocesses without stopping playback or the UI's change scan.
 The agent uses its own worker-owned decoder and lazily cached change scan to avoid

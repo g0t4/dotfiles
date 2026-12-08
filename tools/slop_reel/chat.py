@@ -12,7 +12,7 @@ from PIL import Image
 from wes.ai.models import connect
 from wes.ai.session import Session
 
-from tool_images import tool_image_reply
+from tool_images import tool_content
 
 SYSTEM = """You are Sloppy, the collaborative video inspection agent in Slop Reel.
 Your name is an affectionate jab at anti-AI "slop" rhetoric, not a criticism of
@@ -144,7 +144,6 @@ class Chat:
 
             if self.runner is None:
                 self.runner = asyncio.Runner()
-            model_name = getattr(self.model, "model", "")
             for step in range(25):
                 response = self.runner.run(invoke())
                 if response is None:
@@ -156,7 +155,6 @@ class Chat:
                     )
                 if not response.tool_calls:
                     break
-                user_replies = []
                 for call in response.tool_calls:
                     images = []
                     try:
@@ -172,19 +170,13 @@ class Chat:
                         result, images = self.video.execute(call["args"])
                     except Exception as exc:
                         result = f"Inspection error: {type(exc).__name__}: {exc}"
-                    role, content = tool_image_reply(
-                        model_name, call["id"], result, images
-                    )
-                    if role == "user":
-                        user_replies.append((call["id"], content))
-                    else:
-                        session.add_message(
-                            ToolMessage(
-                                content, tool_call_id=call["id"], name=call["name"]
-                            )
+                    session.add_message(
+                        ToolMessage(
+                            tool_content(result, images),
+                            tool_call_id=call["id"],
+                            name=call["name"],
                         )
-                for call_id, content in user_replies:
-                    session.add_message(HumanMessage(content), tool_call_id=call_id)
+                    )
                 if self.cancelled.is_set():
                     response = None
                     break
