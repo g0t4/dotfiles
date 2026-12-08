@@ -89,7 +89,7 @@ def test_agent_gets_images_without_user_attachment_and_replays_tools(tmp_path, v
     assert chat.session.path.read_bytes().startswith(before)
     records = [json.loads(line) for line in chat.session.path.read_text().splitlines()]
     assert any(
-        r.get("metadata", {}).get("tool_observation") == "frames1" for r in records
+        r.get("metadata", {}).get("tool_call_id") == "frames1" for r in records
     )
     chat.close()
 

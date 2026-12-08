@@ -7,10 +7,10 @@ from io import BytesIO
 from pathlib import Path
 from threading import Event
 
-from wes.ai.models import connect
-from wes.ai.session import Session
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from PIL import Image
+from wes.ai.models import connect
+from wes.ai.session import Session
 
 SYSTEM = """You are Sloppy, the collaborative video inspection agent in Slop Reel.
 Your name is an affectionate jab at anti-AI "slop" rhetoric, not a criticism of
@@ -177,7 +177,7 @@ class Chat:
                     if images:
                         observations.append((call["id"], images))
                 for call_id, images in observations:
-                    session.add_message(HumanMessage(images), tool_observation=call_id)
+                    session.add_message(HumanMessage(images), tool_call_id=call_id)
                 observations.clear()
                 if self.cancelled.is_set():
                     response = None

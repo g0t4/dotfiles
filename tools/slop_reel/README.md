@@ -276,7 +276,7 @@ blackout until measured brightness was added to tool results.
 Tool calls and images are saved in the same append-only JSONL conversation as
 ordinary chat. Tool-selected images use an automatically generated user-role
 observation after tool replies for compatibility with Gemma's image template;
-`metadata.tool_observation` links it to the call. Tool status appears in the chat.
+`metadata.tool_call_id` links it to the call. Tool status appears in the chat.
 There is a 25-inference-step limit per request. Cancel stops both inference and
 agent-owned media subprocesses without stopping playback or the UI's change scan.
 The agent uses its own worker-owned decoder and lazily cached change scan to avoid

@@ -682,7 +682,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                     )
                 )
         for call_id, observation in observations:
-            append_message(observation, tool_observation=call_id)
+            append_message(observation, tool_call_id=call_id)
     message = f"Agent did not finish within 16 turns. See {trace.path}"
     trace.append(
         "error", turn_id=1, error={"class": "RuntimeError", "message": message}

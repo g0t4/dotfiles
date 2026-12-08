@@ -34,7 +34,8 @@ the record. Put its kind in the top-level `type` field.
 - Append each history message once. A new request can reuse earlier messages
   without writing them again. If a tool result is followed by an image
   observation sent as a user message, record both in the order sent.
-  `metadata.tool_observation` can link the image message to the tool call ID.
+  `metadata.tool_call_id` links that image message to the original call for
+  display. Readers may also accept the older `metadata.tool_observation` key.
 
 ## Timing and optional records
 
