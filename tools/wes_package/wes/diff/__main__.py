@@ -190,7 +190,13 @@ def main(argv=None):
                 heading = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in heading)
                 if index:
                     sys.stdout.buffer.write(b"\n")
-                sys.stdout.buffer.write(f"=== {heading} ===\n".encode())
+                if heading.startswith("Net diff "):
+                    heading = f"━━ NET DIFF {heading.removeprefix('Net diff ')} ━━"
+                    if colored:
+                        heading = f"\x1b[1m{heading}\x1b[0m"
+                else:
+                    heading = f"=== {heading} ==="
+                sys.stdout.buffer.write(f"{heading}\n".encode())
                 output = _render(patch, args, width, colored) if patch else b"No changes.\n"
                 sys.stdout.buffer.write(output)
                 sys.stdout.flush()

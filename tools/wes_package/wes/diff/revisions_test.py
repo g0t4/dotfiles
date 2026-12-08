@@ -29,7 +29,7 @@ def history(tmp_path, monkeypatch):
 def test_range_shows_granular_changes_then_net_diff(history, capsysbinary):
     assert main(["--ref", "start..review", "--color", "never"]) == 0
     output = capsysbinary.readouterr().out
-    commits, net = output.split(b"=== Net diff start..review ===\n")
+    commits, net = output.split("━━ NET DIFF start..review ━━\n".encode())
     assert commits.index(b" intermediate ===") < commits.index(b" final ===")
     assert b"-base\n+temporary\n" in commits
     assert b"-temporary\n+result\n" in commits
@@ -37,7 +37,7 @@ def test_range_shows_granular_changes_then_net_diff(history, capsysbinary):
     assert b"temporary" not in net and b"uncommitted" not in output
 
     assert main(["--ref", "start..review", "--view", "net", "--color", "never"]) == 0
-    assert capsysbinary.readouterr().out == b"=== Net diff start..review ===\n" + net
+    assert capsysbinary.readouterr().out == "━━ NET DIFF start..review ━━\n".encode() + net
     assert main(["--ref", "start..review", "--view", "commits", "--color", "never"]) == 0
     assert capsysbinary.readouterr().out.rstrip() == commits.rstrip()
 
@@ -99,8 +99,14 @@ def test_ref_paths_scope_patches_without_selecting_commits(history, capsysbinary
     assert main(["--ref", "start..HEAD", "sample.txt", "missing.txt", "also-missing.txt",
                  "--color", "never"]) == 0
     output = capsysbinary.readouterr().out
-    commits, net = output.split(b"=== Net diff start..HEAD ===\n")
+    commits, net = output.split("━━ NET DIFF start..HEAD ━━\n".encode())
     assert b"+temporary\n" in commits and b"+result\n" in commits
     assert b" other commit ===\nNo changes.\n" in commits
     assert b"-base\n+result\n" in net
     assert b"other.txt" not in output
+
+
+def test_net_heading_is_bold_in_color_output(history, capsysbinary):
+    assert main(["--ref", "HEAD..HEAD", "--view", "net", "--color", "always"]) == 0
+    output = capsysbinary.readouterr().out
+    assert output == "\x1b[1m━━ NET DIFF HEAD..HEAD ━━\x1b[0m\nNo changes.\n".encode()
