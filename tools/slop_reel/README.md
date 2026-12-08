@@ -86,6 +86,9 @@ Existing files are preserved.
   visible peak to about 80% of the plot height, with a gain limit for quiet
   passages. The display groups native-rate audio samples into 2 ms peaks.
   Playback volume is independent. Silent clips still have a seekable timeline.
+- **Log scale** or **L** switches the waveform from linear amplitude to a 60 dB
+  display range below the display's reference peak. Use it to see quiet sounds
+  such as breath and the tails of words. Press again to return to linear.
 - **⌘+ / ⌘−** (Ctrl on other platforms) cycles between Fit, 80 px/s, and 400 px/s.
   Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
   the playhead, and the view follows when playback leaves the visible range.

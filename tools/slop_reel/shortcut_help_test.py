@@ -26,6 +26,8 @@ class Review(Window):
         self.word_toggles = 0
         self.wave = SimpleNamespace(zoom=self.zooms.append, scroll_playhead=self.scrolls.append)
         self.words_button = SimpleNamespace(click=self.toggle_words)
+        self.log_scale_button = QPushButton('Log scale · L')
+        self.log_scale_button.setCheckable(True)
         self.jump_change = self.jumps.append
         root = QWidget()
         self.setCentralWidget(root)
@@ -35,6 +37,7 @@ class Review(Window):
         self.button.clicked.connect(self.show_shortcuts)
         layout.addWidget(self.input)
         layout.addWidget(self.button)
+        layout.addWidget(self.log_scale_button)
     def toggle_words(self):
         self.word_toggles += 1
     def closeEvent(self, event):
@@ -47,9 +50,10 @@ window.show()
 window.activateWindow()
 app.processEvents()
 window.input.setFocus()
-QTest.keyClicks(window.input, '?t')
-assert window.input.toPlainText() == '?t'
+QTest.keyClicks(window.input, '?tl')
+assert window.input.toPlainText() == '?tl'
 assert window.word_toggles == 0
+assert not window.log_scale_button.isChecked()
 assert window.shortcut_help is None
 window.button.setFocus()
 app.processEvents()
@@ -62,12 +66,17 @@ QTest.keyClick(window.button, Qt.Key.Key_T)
 assert window.zooms == [1, 1, -1]
 assert window.scrolls == [1, -1]
 assert window.word_toggles == 1
+QTest.keyClick(window.button, Qt.Key.Key_L)
+assert window.log_scale_button.isChecked()
+QTest.keyClick(window.button, Qt.Key.Key_L)
+assert not window.log_scale_button.isChecked()
 QTest.keyClicks(window.button, '?')
 app.processEvents()
 dialog = window.shortcut_help
 assert dialog is not None and dialog.isVisible()
 labels = [item.text() for item in dialog.findChildren(QLabel)]
 assert 'Previous / next material change' in labels
+assert 'Toggle logarithmic waveform amplitude' in labels
 assert 'F6 (hold)' in labels
 assert 'Send message' in labels
 QTest.keyClick(dialog, Qt.Key.Key_Up)

@@ -129,6 +129,11 @@ class Window(QMainWindow):
         self.words_button.setToolTip("Show WhisperX word timings on the waveform (T)")
         self.words_button.toggled.connect(self.toggle_words)
         controls.addWidget(self.words_button)
+        self.log_scale_button = QPushButton("Log scale · L")
+        self.log_scale_button.setCheckable(True)
+        self.log_scale_button.setToolTip("Toggle logarithmic waveform amplitude (L)")
+        self.log_scale_button.toggled.connect(self.wave.set_log_scale)
+        controls.addWidget(self.log_scale_button)
         controls.addWidget(self.clock)
         help_button = QPushButton("?")
         help_button.setFixedWidth(32)
@@ -278,6 +283,9 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_T and not modifiers:
                 if not event.isAutoRepeat():
                     self.words_button.click()
+            elif key == Qt.Key.Key_L and not modifiers:
+                if not event.isAutoRepeat():
+                    self.log_scale_button.click()
             elif key == Qt.Key.Key_Question or event.text() == "?":
                 self.show_shortcuts()
             elif key == Qt.Key.Key_Up:

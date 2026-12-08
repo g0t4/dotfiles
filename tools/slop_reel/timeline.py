@@ -13,6 +13,7 @@ from media import WAVEFORM_PEAKS_PER_SECOND
 SCALES = (None, 80, 400)
 WAVEFORM_FILL = 0.8
 MINIMUM_SCALE_PEAK = 0.05
+LOG_RANGE_DB = 60
 
 
 class Waveform(QWidget):
@@ -25,6 +26,7 @@ class Waveform(QWidget):
         self.peaks = ()
         self.level = 0
         self.start = 0.0
+        self.log_scale = False
         self.words_visible = False
         self.words = ()
         self.word_starts = ()
@@ -55,6 +57,11 @@ class Waveform(QWidget):
 
     def set_words_visible(self, visible):
         self.words_visible = visible
+        self.background = None
+        self.update()
+
+    def set_log_scale(self, enabled):
+        self.log_scale = enabled
         self.background = None
         self.update()
 
@@ -111,16 +118,22 @@ class Waveform(QWidget):
         first_peak = self.start * WAVEFORM_PEAKS_PER_SECOND
         last_peak = int(first_peak + self.width() * peaks_per_pixel)
         visible_peak = max(self.peaks[int(first_peak) : last_peak], default=0.0)
-        gain = (
-            (bottom - top) / 2 * WAVEFORM_FILL / max(MINIMUM_SCALE_PEAK, visible_peak)
-        )
+        reference_peak = max(MINIMUM_SCALE_PEAK, visible_peak)
+        half_height = (bottom - top) / 2 * WAVEFORM_FILL
+        gain = half_height / reference_peak
+        log_floor = reference_peak * 10 ** (-LOG_RANGE_DB / 20)
         for x in range(self.width()):
             start = int(first_peak + x * peaks_per_pixel)
             if start >= len(self.peaks):
                 break
             stop = max(start + 1, int(first_peak + (x + 1) * peaks_per_pixel))
-            peak = round(max(self.peaks[start:stop]) * gain)
-            p.drawLine(x, mid - peak, x, mid + peak)
+            peak = max(self.peaks[start:stop])
+            if self.log_scale:
+                db = 20 * math.log10(max(log_floor, peak) / reference_peak)
+                height = round(half_height * max(0.0, min(1.0, 1 + db / LOG_RANGE_DB)))
+            else:
+                height = round(peak * gain)
+            p.drawLine(x, mid - height, x, mid + height)
         p.setPen(QColor("#778697"))
         p.drawLine(0, bottom, self.width(), bottom)
         if self.level:

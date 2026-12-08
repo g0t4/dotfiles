@@ -47,6 +47,28 @@ assert abs(height - (wave.height() - 24) * 0.8) <= 2
 wave.set_data(1, [0.0] * 500)
 image = wave.draw_background().toImage()
 assert sum(image.pixelColor(300, y).name() == "#6ab7c8" for y in range(wave.height())) <= 1
+
+# Log scale reveals a peak 40 dB below the loud section and keeps silence flat.
+wave.set_data(1, [0.2] * 150 + [0.002] * 200 + [0.0] * 150)
+wave.show()
+app.processEvents()
+assert not wave.log_scale
+linear_background = wave.background
+
+def peak_height(background, x):
+    image = background.toImage()
+    return sum(image.pixelColor(x, y).name() == "#6ab7c8" for y in range(wave.height()))
+
+wave.set_log_scale(True)
+assert wave.background is None
+app.processEvents()
+assert peak_height(wave.background, 100) == peak_height(linear_background, 100)
+assert peak_height(linear_background, 300) <= 3
+assert abs(peak_height(wave.background, 300) - peak_height(wave.background, 100) / 3) <= 2
+assert peak_height(wave.background, 500) <= 1
+wave.set_log_scale(False)
+app.processEvents()
+assert wave.background.toImage() == linear_background.toImage()
 """
     result = subprocess.run(
         [sys.executable, "-c", script],
