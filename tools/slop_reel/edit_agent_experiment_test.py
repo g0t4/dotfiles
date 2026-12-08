@@ -20,3 +20,60 @@ def test_cut_at_onset_or_isolated_peak_is_allowed():
     peaks[100:200] = [0.04] * 100
     peaks[400] = 0.2
     require_quiet_cut_boundaries([{"source": "A", "in": 0.2, "out": 0.8}], {"A": peaks})
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_roles"),
+    [("qwen4-35b-a3b", ["tool"]), ("deepseek-v4-flash-vision", ["tool", "user"])],
+)
+def test_agent_sends_and_traces_tool_images(
+    monkeypatch, tmp_path, model, expected_roles
+):
+    import json
+    from pathlib import Path
+
+    import edit_agent_experiment as experiment
+
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+    monkeypatch.setenv("SLOP_REEL_MODEL", model)
+    monkeypatch.setattr(experiment, "duration", lambda path: 2.0)
+    monkeypatch.setattr(experiment, "video_frames", lambda path: [image])
+    replies = []
+
+    def request(_url, endpoint, body):
+        assert endpoint == "chat/completions"
+        if len(body["messages"]) == 1:
+            message = {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "call_frames",
+                        "type": "function",
+                        "function": {
+                            "name": "get_video",
+                            "arguments": '{"source":"A"}',
+                        },
+                    }
+                ],
+            }
+        else:
+            replies.extend(body["messages"][2:])
+            message = {"role": "assistant", "content": "A from 0 to 1 seconds."}
+        return {"choices": [{"message": message}]}
+
+    monkeypatch.setattr(experiment, "request", request)
+    result = experiment.run(
+        {"A": tmp_path / "a.mp4"}, {}, tmp_path, None, False, None, list_only=True
+    )
+    assert [message["role"] for message in replies] == expected_roles
+    tool = replies[0]
+    assert tool["tool_call_id"] == "call_frames"
+    assert replies[-1]["content"][-1] == image
+    text = tool["content"][0]["text"] if len(replies) == 1 else tool["content"]
+    assert json.loads(text)["file"] == "a.mp4"
+    records = [
+        json.loads(line) for line in Path(result["trace"]).read_text().splitlines()
+    ]
+    assert [record["message"] for record in records if record["type"] == "message"][
+        2 : 2 + len(replies)
+    ] == replies

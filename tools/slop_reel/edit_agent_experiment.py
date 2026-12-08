@@ -20,6 +20,7 @@ from commands import Commands
 from fixtures import SYNC_ASSET_PATH
 from media import WAVEFORM_PEAKS_PER_SECOND
 from media import waveform as waveform_peaks
+from tool_images import tool_image_content
 from usable_take_experiment import (
     quiet_intervals,
     request,
@@ -652,12 +653,15 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                 subprocess.CalledProcessError,
             ) as exc:
                 result = {"error": str(exc)}
+            content, observation = tool_image_content(
+                model, call["id"], json.dumps(result), media
+            )
             append_message(
                 {
                     "role": "tool",
                     "tool_call_id": call["id"],
                     "name": name,
-                    "content": json.dumps(result),
+                    "content": content,
                 },
                 tool_timing={
                     "started_at": tool_started_at,
@@ -665,24 +669,12 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                     "elapsed_ms": round((perf_counter() - tool_start) * 1000, 3),
                 },
             )
-            if media:
-                observations.append(
-                    (
-                        call["id"],
-                        {
-                            "role": "user",
-                            "content": [
-                                {
-                                    "type": "text",
-                                    "text": f"Media returned by tool call {call['id']}: {result}",
-                                },
-                                *media,
-                            ],
-                        },
-                    )
-                )
+            if observation:
+                observations.append((call["id"], observation))
         for call_id, observation in observations:
-            append_message(observation, tool_call_id=call_id)
+            append_message(
+                {"role": "user", "content": observation}, tool_call_id=call_id
+            )
     message = f"Agent did not finish within 16 turns. See {trace.path}"
     trace.append(
         "error", turn_id=1, error={"class": "RuntimeError", "message": message}

@@ -75,8 +75,12 @@ def test_agent_gets_images_without_user_attachment_and_replays_tools(tmp_path, v
                         }
                     ],
                 )
-            assert any(m.type == "tool" for m in messages)
-            assert "image_url" in str(messages[-1].content) or len(self.requests) == 3
+            result = next(m for m in messages if m.type == "tool")
+            assert result.tool_call_id == "frames1"
+            assert result.content[0]["type"] == "text"
+            assert any(block["type"] == "image_url" for block in result.content)
+            if len(self.requests) == 2:
+                assert messages[-1] == result
             return AIMessage("Black source frame 15 at 0.500000s.")
 
     agent = Agent()
@@ -88,9 +92,7 @@ def test_agent_gets_images_without_user_attachment_and_replays_tools(tmp_path, v
     chat.ask("Thanks")
     assert chat.session.path.read_bytes().startswith(before)
     records = [json.loads(line) for line in chat.session.path.read_text().splitlines()]
-    assert any(
-        r.get("metadata", {}).get("tool_call_id") == "frames1" for r in records
-    )
+    assert any(r.get("message", {}).get("tool_call_id") == "frames1" for r in records)
     chat.close()
 
 

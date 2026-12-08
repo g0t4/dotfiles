@@ -12,6 +12,8 @@ from PIL import Image
 from wes.ai.models import connect
 from wes.ai.session import Session
 
+from tool_images import tool_image_content
+
 SYSTEM = """You are Sloppy, the collaborative video inspection agent in Slop Reel.
 Your name is an affectionate jab at anti-AI "slop" rhetoric, not a criticism of
 you or your work. Wear it with pride; bring care and good judgment to the review.
@@ -23,8 +25,8 @@ changes. For whole-video anomaly checks, paginate changes across the entire vide
 Continue with next_offset using the same selection bounds; never equate one page
 with the entire video. Complete the requested inspection autonomously: do not ask
 permission to fetch remaining pages or confirm neighboring frames. For whole-video
-questions, finish all candidate pages before your final answer (within the budget). Tool-selected images arrive automatically in a following
-user-role message; these are tool observations, not a new user request.
+questions, finish all candidate pages before your final answer (within the budget).
+Tool-selected images are observations from inspect_video.
 Frames carry source timestamps and zero-based indices. Cite these in findings.
 Each tool result includes measured mean luma (0..255) and near-black pixel fraction
 (luma below 12). For black-frame questions, consult these measurements as well as
@@ -142,6 +144,7 @@ class Chat:
 
             if self.runner is None:
                 self.runner = asyncio.Runner()
+            model_name = getattr(self.model, "model", "")
             observations = []
             for step in range(25):
                 response = self.runner.run(invoke())
@@ -169,13 +172,14 @@ class Chat:
                         result, images = self.video.execute(call["args"])
                     except Exception as exc:
                         result = f"Inspection error: {type(exc).__name__}: {exc}"
-                    session.add_message(
-                        ToolMessage(result, tool_call_id=call["id"], name=call["name"])
+                    content, observation = tool_image_content(
+                        model_name, call["id"], result, images
                     )
-                    # Gemma templates accept images in user messages, not tool text.
-                    # Close every call first, then append the associated observations.
-                    if images:
-                        observations.append((call["id"], images))
+                    session.add_message(
+                        ToolMessage(content, tool_call_id=call["id"], name=call["name"])
+                    )
+                    if observation:
+                        observations.append((call["id"], observation))
                 for call_id, images in observations:
                     session.add_message(HumanMessage(images), tool_call_id=call_id)
                 observations.clear()
