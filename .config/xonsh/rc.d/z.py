@@ -182,6 +182,12 @@ def _wes_z_alias(args, stdin=None, stdout=None, stderr=None, **_):
 
     except ZError as error:
         print(f"z: {error}", file=error_stream)
+        # Show suggestions from pinned directories
+        suggestions = _wes_z_db.suggest(query_args, limit=5)
+        if suggestions:
+            print("\nz: suggestions from pinned directories:", file=error_stream)
+            for path in suggestions:
+                print(f"  {path}", file=error_stream)
         return 1
 
     cd_stdout, cd_stderr, return_code = _xonsh_cd([str(destination)])

@@ -306,6 +306,92 @@ class ZDatabase:
         result.sort(key=lambda entry: entry.frecency, reverse=True)
         return result
 
+
+    def suggest(self, args: Sequence[str], *, limit: int = 10) -> list[Path]:
+        """When resolve fails, search pinned dirs' subdirs for partial matches.
+        
+        Returns paths that partially match the query within pinned directories.
+        """
+        if not args:
+            return []
+        
+        query = " ".join(args).lower()
+        query_words = set(query.split())
+        
+        suggestions: list[tuple[int, Path]] = []
+        
+        # Get pinned directories
+        pinned = self.pinned()
+        if not pinned:
+            return []
+        
+        # Search subdirs of each pinned directory (2 levels deep)
+        for entry in pinned:
+            base = entry.path
+            if not base.is_dir():
+                continue
+            
+            # Check immediate subdirs
+            try:
+                for child in base.iterdir():
+                    if not child.is_dir():
+                        continue
+                    
+                    child_name = child.name.lower()
+                    child_str = str(child).lower()
+                    
+                    # Score based on how well it matches
+                    score = 0
+                    
+                    # Exact substring match in name
+                    if query in child_name:
+                        score += 100
+                    
+                    # All query words appear in path
+                    if all(word in child_str for word in query_words):
+                        score += 50
+                    
+                    # Check one level deeper
+                    try:
+                        for grandchild in child.iterdir():
+                            if not grandchild.is_dir():
+                                continue
+                            
+                            grandchild_name = grandchild.name.lower()
+                            grandchild_str = str(grandchild).lower()
+                            
+                            if query in grandchild_name:
+                                score += 80
+                            elif all(word in grandchild_str for word in query_words):
+                                score += 40
+                    except (PermissionError, OSError):
+                        pass
+                    
+                    if score > 0:
+                        suggestions.append((score, child))
+                    
+                    # Also add grandchild if it matches well
+                    if any(word in grandchild_name for word in query_words):
+                        suggestions.append((score, grandchild))
+                        
+            except (PermissionError, OSError):
+                continue
+        
+        # Sort by score descending, then by path for consistency
+        suggestions.sort(key=lambda x: (-x[0], str(x[1])))
+        
+        # Return unique paths, limit results
+        seen = set()
+        result = []
+        for score, path in suggestions:
+            if path not in seen:
+                seen.add(path)
+                result.append(path)
+                if len(result) >= limit:
+                    break
+        
+        return result
+
     # ── diagnostics ──────────────────────────────────────────────
 
     def diagnostic_snapshot(self) -> tuple[str, list[dict]]:
