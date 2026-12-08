@@ -82,9 +82,9 @@ function M.setup()
     cmp.setup.cmdline(':', {
         mapping = mapping,
         sources = cmp.config.sources({
-            { name = 'path', entry_filter = has_prefix }
-        }, {
             { name = 'cmdline', entry_filter = has_prefix }
+        }, {
+            { name = 'path', entry_filter = has_prefix }
         })
     })
 end
