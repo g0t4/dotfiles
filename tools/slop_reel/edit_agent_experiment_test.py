@@ -23,11 +23,11 @@ def test_cut_at_onset_or_isolated_peak_is_allowed():
 
 
 @pytest.mark.parametrize(
-    ("model", "expected_roles"),
-    [("qwen4-35b-a3b", ["tool"]), ("deepseek-v4-flash-vision", ["tool", "user"])],
+    ("model", "expected_role"),
+    [("qwen4-35b-a3b", "tool"), ("deepseek-v4-flash-vision", "user")],
 )
 def test_agent_sends_and_traces_tool_images(
-    monkeypatch, tmp_path, model, expected_roles
+    monkeypatch, tmp_path, model, expected_role
 ):
     import json
     from pathlib import Path
@@ -65,15 +65,21 @@ def test_agent_sends_and_traces_tool_images(
     result = experiment.run(
         {"A": tmp_path / "a.mp4"}, {}, tmp_path, None, False, None, list_only=True
     )
-    assert [message["role"] for message in replies] == expected_roles
-    tool = replies[0]
-    assert tool["tool_call_id"] == "call_frames"
-    assert replies[-1]["content"][-1] == image
-    text = tool["content"][0]["text"] if len(replies) == 1 else tool["content"]
-    assert json.loads(text)["file"] == "a.mp4"
+    assert len(replies) == 1
+    reply = replies[0]
+    assert reply["role"] == expected_role
+    assert reply["content"][-1] == image
+    text = reply["content"][0]["text"]
     records = [
         json.loads(line) for line in Path(result["trace"]).read_text().splitlines()
     ]
-    assert [record["message"] for record in records if record["type"] == "message"][
-        2 : 2 + len(replies)
-    ] == replies
+    record = [r for r in records if r["type"] == "message"][2]
+    assert record["message"] == reply
+    assert "elapsed_ms" in record["metadata"]["tool_timing"]
+    if expected_role == "user":
+        header, text = text.split("\n", 1)
+        assert "call_frames" in header
+        assert record["metadata"]["tool_call_id"] == "call_frames"
+    else:
+        assert reply["tool_call_id"] == "call_frames"
+    assert json.loads(text)["file"] == "a.mp4"

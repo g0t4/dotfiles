@@ -20,7 +20,7 @@ from commands import Commands
 from fixtures import SYNC_ASSET_PATH
 from media import WAVEFORM_PEAKS_PER_SECOND
 from media import waveform as waveform_peaks
-from tool_images import tool_image_content
+from tool_images import tool_image_reply
 from usable_take_experiment import (
     quiet_intervals,
     request,
@@ -537,7 +537,7 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                 }
             )
             continue
-        observations = []
+        user_replies = []
         previously_seen = seen_waveforms.copy()
         for call in calls:
             name = call["function"]["name"]
@@ -653,27 +653,31 @@ def run(sources, transcripts, output, prior_cuts, revise_joins, brief, list_only
                 subprocess.CalledProcessError,
             ) as exc:
                 result = {"error": str(exc)}
-            content, observation = tool_image_content(
+            role, content = tool_image_reply(
                 model, call["id"], json.dumps(result), media
             )
+            tool_timing = {
+                "started_at": tool_started_at,
+                "ended_at": timestamp(),
+                "elapsed_ms": round((perf_counter() - tool_start) * 1000, 3),
+            }
+            if role == "user":
+                user_replies.append((call["id"], content, tool_timing))
+            else:
+                append_message(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "name": name,
+                        "content": content,
+                    },
+                    tool_timing=tool_timing,
+                )
+        for call_id, content, tool_timing in user_replies:
             append_message(
-                {
-                    "role": "tool",
-                    "tool_call_id": call["id"],
-                    "name": name,
-                    "content": content,
-                },
-                tool_timing={
-                    "started_at": tool_started_at,
-                    "ended_at": timestamp(),
-                    "elapsed_ms": round((perf_counter() - tool_start) * 1000, 3),
-                },
-            )
-            if observation:
-                observations.append((call["id"], observation))
-        for call_id, observation in observations:
-            append_message(
-                {"role": "user", "content": observation}, tool_call_id=call_id
+                {"role": "user", "content": content},
+                tool_call_id=call_id,
+                tool_timing=tool_timing,
             )
     message = f"Agent did not finish within 16 turns. See {trace.path}"
     trace.append(
