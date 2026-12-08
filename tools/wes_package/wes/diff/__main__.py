@@ -42,6 +42,8 @@ EXAMPLES = dedent("""
     ```xonsh
         wes-diff -y                                   # unstaged, from a terminal
         wes-diff -y --staged                           # staged
+        wes-diff -y --ref HEAD path/to/file            # limit the patch to one file
+        wes-diff -y --ref HEAD~3..HEAD path/to/file     # same commits, scoped patches and net diff
         wes-diff -y --ref HEAD~2                       # one older commit
         wes-diff -y --ref HEAD~3..HEAD                 # per commit, then net
         wes-diff -y --ref HEAD~3..HEAD --view commits  # per commit only
@@ -96,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _HelpParser(prog="wes-diff", description=__doc__)
     parser.add_argument("--examples", action="store_true", help="show the usage examples and Git range guide")
     parser.add_argument("paths", nargs="*", metavar="PATH",
-                        help="a patch, two paths to compare, or path filters for --staged")
+                        help="a patch, two paths to compare, or path filters for --staged, --ref, or --compare-ref")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
@@ -147,14 +149,14 @@ def main(argv=None):
     if replay is not None and (args.paths or args.algorithm):
         parser.error("replay takes only a case name")
     ref = args.ref if args.ref is not None else args.compare_ref
-    if ref is not None and (args.paths or args.cases_dir is not None):
-        parser.error("Git revision modes take one ref or range")
+    if ref is not None and args.cases_dir is not None:
+        parser.error("Git revision modes do not use a cases directory")
     if args.view is not None and (ref is None or ".." not in ref):
         parser.error("--view requires a Git range")
-    if not args.staged and len(args.paths) > 2:
+    compare = ref is None and not args.staged and len(args.paths) == 2
+    if ref is None and not args.staged and len(args.paths) > 2:
         parser.error("provide one patch or two paths to compare")
 
-    compare = not args.staged and len(args.paths) == 2
     labels = None
     if args.label_before is not None or args.label_after is not None:
         if not (compare and args.side_by_side):
@@ -183,7 +185,7 @@ def main(argv=None):
             from .revisions import revision_patches
 
             for index, (heading, patch) in enumerate(
-                revision_patches(ref, view=args.view or "both", algorithm=args.algorithm)
+                revision_patches(ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths)
             ):
                 heading = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in heading)
                 if index:

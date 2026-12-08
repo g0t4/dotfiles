@@ -84,3 +84,23 @@ def test_merge_patch_uses_first_parent(history, capsysbinary):
     output = capsysbinary.readouterr().out
     assert b"+++ b/topic.txt\n" in output and b"+topic change\n" in output
     assert b"sample.txt" not in output
+
+
+def test_ref_paths_scope_patches_without_selecting_commits(history, capsysbinary):
+    with open("other.txt", "w") as path:
+        path.write("other change\n")
+    history("add", "other.txt")
+    history("commit", "-qm", "other commit")
+
+    assert main(["-y", "--color", "never", "--ref", "HEAD", "sample.txt"]) == 0
+    single = capsysbinary.readouterr().out
+    assert b" other commit ===\nNo changes.\n" in single
+
+    assert main(["--ref", "start..HEAD", "sample.txt", "missing.txt", "also-missing.txt",
+                 "--color", "never"]) == 0
+    output = capsysbinary.readouterr().out
+    commits, net = output.split(b"=== Net diff start..HEAD ===\n")
+    assert b"+temporary\n" in commits and b"+result\n" in commits
+    assert b" other commit ===\nNo changes.\n" in commits
+    assert b"-base\n+result\n" in net
+    assert b"other.txt" not in output
