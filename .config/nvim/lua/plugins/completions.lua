@@ -67,7 +67,13 @@ local plugin_nvim_cmp = {
             })
         else
             -- Keep cmp entirely out of source buffers while using native LSP completion.
-            cmp.setup({ enabled = function() return vim.fn.getcmdtype() ~= '' end })
+            -- EXCEPTION: AskAgentInput gets slash command completion from
+            -- ask-openai.nvim's cmp source (ask-openai/frontends/context/cmp_slash_commands.lua)
+            cmp.setup({ enabled = function()
+                if vim.fn.getcmdtype() ~= '' then return true end
+                local bufname = vim.api.nvim_buf_get_name(vim.api.nvim_get_current_buf())
+                return vim.fn.fnamemodify(bufname, ':t') == 'AskAgentInput'
+            end })
         end
 
         if use_cmp_cmdline_search then
