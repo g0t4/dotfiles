@@ -14,7 +14,7 @@ def apply_chat_theme(*widgets):
             (QPalette.ColorRole.Window, colors["background"]),
             (QPalette.ColorRole.Text, colors["text"]),
             (QPalette.ColorRole.WindowText, colors["text"]),
-            (QPalette.ColorRole.Link, colors["function"]),
+            (QPalette.ColorRole.Link, colors["func"]),
             (QPalette.ColorRole.PlaceholderText, colors["comment"]),
             (QPalette.ColorRole.Highlight, colors["builtin"]),
             (QPalette.ColorRole.HighlightedText, colors["background"]),
@@ -47,7 +47,7 @@ def append_markdown(browser, title, text):
                 if title == "Error"
                 else "comment"
                 if title in ("Inspection", "Status")
-                else "function"
+                else "func"
             ]
         )
     )
@@ -77,7 +77,7 @@ def trace_link(label, path, *, copied=False):
     label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     hint = "Copied full trace path" if copied else "Click to copy full trace path"
     label.setToolTip(f"{hint}:\n{path}")
-    link_color = colors["function"]
+    link_color = colors["func"]
     label.setText(
         f'<a href="copy-trace" style="color:{link_color};">{escape(path.name)}</a>'
     )

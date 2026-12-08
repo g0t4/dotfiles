@@ -19,8 +19,8 @@ def blend(a, b, amount):
 def apply_app_theme(app):
     colors, _ = load_style()
     background, text = colors["background"], colors["text"]
-    button = blend(background, colors["function"], 0.16)
-    hover = blend(background, colors["function"], 0.29)
+    button = blend(background, colors["func"], 0.16)
+    hover = blend(background, colors["func"], 0.29)
     border = blend(background, colors["comment"], 0.34)
     disabled = blend(background, text, 0.44)
     palette = QPalette()
@@ -35,7 +35,7 @@ def apply_app_theme(app):
         QPalette.ColorRole.ToolTipBase: button,
         QPalette.ColorRole.ToolTipText: text,
         QPalette.ColorRole.PlaceholderText: colors["comment"],
-        QPalette.ColorRole.Link: colors["function"],
+        QPalette.ColorRole.Link: colors["func"],
         QPalette.ColorRole.LinkVisited: colors["keyword"],
         QPalette.ColorRole.Highlight: colors["builtin"],
         QPalette.ColorRole.HighlightedText: background,
@@ -58,12 +58,12 @@ def apply_app_theme(app):
     app.setStyleSheet(f"""
         QPushButton {{ background:{button}; color:{text}; border:1px solid {border};
             border-radius:5px; padding:6px 10px; }}
-        QPushButton:hover {{ background:{hover}; border-color:{colors["function"]}; }}
+        QPushButton:hover {{ background:{hover}; border-color:{colors["func"]}; }}
         QPushButton:pressed, QPushButton:checked {{ background:{colors["builtin"]}; color:{background}; }}
         QPushButton:focus {{ border:1px solid {colors["type"]}; }}
         QPushButton:disabled {{ background:{background}; color:{disabled}; border-color:{border}; }}
         QPlainTextEdit, QTextBrowser {{ border:1px solid {border}; border-radius:4px; }}
-        QPlainTextEdit:focus {{ border-color:{colors["function"]}; }}
+        QPlainTextEdit:focus {{ border-color:{colors["func"]}; }}
         QSplitter::handle {{ background:transparent; border:none; }}
         QMenu {{ background:{background}; color:{text}; border:1px solid {border}; }}
         QMenu::item:selected {{ background:{hover}; }}
