@@ -1,7 +1,24 @@
 """Own media subprocesses so closing a window stops its background work."""
 
+import os
+import plistlib
 import subprocess
+import sys
+from pathlib import Path
 from threading import Lock
+
+
+def apply_bundle_tool_path():
+    if getattr(sys, "frozen", None) != "macosx_app":
+        return
+    # Launch Services can start the bundle without applying LSEnvironment.
+    info = Path(os.environ["RESOURCEPATH"]).parent / "Info.plist"
+    with info.open("rb") as stream:
+        bundle_path = plistlib.load(stream).get("LSEnvironment", {}).get("PATH")
+    if not bundle_path:
+        return
+    paths = [*os.get_exec_path(), *bundle_path.split(os.pathsep)]
+    os.environ["PATH"] = os.pathsep.join(dict.fromkeys(paths))
 
 
 class Commands:

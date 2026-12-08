@@ -2,7 +2,9 @@
 
 import importlib.util
 import json
+import os
 import plistlib
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,12 +25,21 @@ def test_bundle_preserves_caller_cwd_and_literal_arguments(tmp_path, project, na
     # Replace only the application payload, keeping the production bundle options
     # and native launcher. No desktop/OpenGL, installed app or source edits needed.
     probe = tmp_path / "report_cwd.py"
+    tool_probe = ""
+    if project == "slop_reel":
+        tool_probe = (
+            f"sys.path.insert(0, {str(setup_file.parent)!r})\n"
+            "from commands import apply_bundle_tool_path\n"
+            "apply_bundle_tool_path()\n"
+        )
     probe.write_text(
-        "import json, os, sys\n"
+        "import json, os, shutil, sys\n"
         "from pathlib import Path\n"
+        f"{tool_probe}"
         "print(json.dumps({'cwd': os.getcwd(), 'args': sys.argv[1:], "
         "'resolved': [str(Path(p).resolve()) for p in sys.argv[1:]], "
-        "'exists': [Path(p).exists() for p in sys.argv[1:]]}))\n"
+        "'exists': [Path(p).exists() for p in sys.argv[1:]], "
+        "'ffprobe': shutil.which('ffprobe')}))\n"
     )
     build_script = """
 import runpy, sys
@@ -63,6 +74,7 @@ setup(**options)
     result = subprocess.run(
         [str(bundle / "Contents/MacOS" / name), *args],
         cwd=caller,
+        env={**os.environ, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"},
         capture_output=True,
         text=True,
         timeout=30,
@@ -74,3 +86,5 @@ setup(**options)
     assert report["args"] == args
     assert report["resolved"] == [str((caller / p).resolve()) for p in args]
     assert report["exists"] == [True, True, True]
+    if project == "slop_reel":
+        assert report["ffprobe"] == shutil.which("ffprobe")

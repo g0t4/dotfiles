@@ -30,7 +30,7 @@ from breath_detection import detect_breaths
 from changes import next_change, page_changes, scan, sequence
 from chat import Chat, request_content
 from chat_theme import append_markdown, apply_chat_theme, trace_link
-from commands import Commands
+from commands import Commands, apply_bundle_tool_path
 from inspection import FrameStrip
 from media import Media, waveform
 from player import Player
@@ -711,6 +711,7 @@ class Window(QMainWindow):
 
 
 def main():
+    apply_bundle_tool_path()
     parser = argparse.ArgumentParser(
         description="Video inspection with local multimodal chat"
     )

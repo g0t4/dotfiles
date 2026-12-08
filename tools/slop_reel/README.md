@@ -45,9 +45,10 @@ This is a py2app **alias bundle**, like Pip Rot: it loads this live checkout and
 its virtualenv, rather than copying the project into a portable distribution.
 Edit and restart normally. Reinstall after moving the checkout, replacing Python
 or its virtualenv, changing media-tool locations, or updating the icon/bundle
-metadata. Finder gets the `ffmpeg`/`ffprobe` directories discovered at install time;
-it does not need to load Xonsh configuration. Build dependencies are locked in the
-optional `macos` uv group. Build output/log: `tools/slop_reel/build/`.
+metadata. Slop Reel adds the `ffmpeg`/`ffprobe` directories discovered at install
+time to its PATH at startup, including when opened from Hammerspoon or Finder.
+Build dependencies are locked in the optional `macos` uv group.
+Build output/log: `tools/slop_reel/build/`.
 
 Registration requires a working macOS desktop/Launch Services session. If the
 installer reports a registration failure after copying the bundle, rerun it from
