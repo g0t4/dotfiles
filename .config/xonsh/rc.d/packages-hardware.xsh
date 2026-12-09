@@ -282,7 +282,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
                     Text(model, style=f"bold {colors['string']}" if info["model"] else na),
                     Text(backend, style=f"bold {colors['keyword']}" if info["backend"] else na),
                     Text(host, style=text_style if info["host"] else na),
-                    Text(port, style=text_style if info["port"] else na),
+                    Text(port, style=text_style if port != "n/a" else na),
                     Text(service, style=text_style if service != "n/a" else na),
                 )
         console.print(summary)
