@@ -146,10 +146,16 @@ def _prompt_status():
     if not _prompt_state["show_status"]:
         return ""
 
+    statuses = [s for s in _prompt_state["statuses"] if s is not None]
+    if not statuses:
+        # Nothing to show (e.g. every command was interrupted). Leave the
+        # prompt clean instead of crashing on a None comparison.
+        return ""
+
     error = prompt_color("error", "RED")
     bold_error = prompt_color("error", "RED", bold=True)
     rendered = []
-    for status in _prompt_state["statuses"]:
+    for status in statuses:
         value = _prompt_signal_name(status) if status < 0 or status > 128 else str(status)
         color = error if status == 0 else bold_error
         rendered.append(color + value)
@@ -162,7 +168,10 @@ def _prompt_pipeline_status(rtn, cmd):
     # Python commands leave the previous subprocess pipeline in lastcmd.
     if "|" not in cmd or not statuses:
         statuses = [rtn]
-    return [rtn if status is None else status for status in statuses]
+    # A ctrl-c / interrupted command leaves rtn=None (xonsh fires
+    # on_postcommand with rtn=history.last_cmd_rtn, which is unset if the
+    # command never completed). Drop it so we don't render a bogus status.
+    return [rtn if status is None else status for status in statuses if status is not None]
 
 
 @events.on_postcommand
