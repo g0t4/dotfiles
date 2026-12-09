@@ -11,12 +11,15 @@ PATCH_OPTIONS = ("--no-color", "--no-ext-diff", "--no-textconv")
 
 
 def git_patch(
-    paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None, staged: bool = False
+    paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None,
+    staged: bool = False, function_context: bool = False
 ) -> bytes:
     """Ask Git for a working-tree, staged, or two-path diff."""
     command = ["git", "--no-pager", "diff", *PATCH_OPTIONS]
     if algorithm is not None:
         command.append(f"--diff-algorithm={algorithm}")
+    if function_context:
+        command.append("--function-context")
     if staged:
         command.extend(("--staged", "--", *paths))
     elif paths:

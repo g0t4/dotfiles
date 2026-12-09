@@ -110,3 +110,30 @@ def test_net_heading_is_bold_in_color_output(history, capsysbinary):
     assert main(["--ref", "HEAD..HEAD", "--view", "net", "--color", "always"]) == 0
     output = capsysbinary.readouterr().out
     assert output == "\x1b[1m━━ NET DIFF HEAD..HEAD ━━\x1b[0m\nNo changes.\n".encode()
+
+
+def test_whole_function_context_for_staged_and_range_paths(history, capsysbinary):
+    filler = "".join(f"    value += {n}\n" for n in range(12))
+    before = f"def review():\n{filler}    return value\n"
+    after = before.replace("return value", "return value + 1")
+    for path in ("one.py", "two.py"):
+        with open(path, "w") as file:
+            file.write(before)
+    history("add", "one.py", "two.py")
+    history("commit", "-qm", "add sample functions")
+    for path in ("one.py", "two.py"):
+        with open(path, "w") as file:
+            file.write(after)
+    history("add", "one.py", "two.py")
+
+    assert main(["--staged", "one.py", "--color", "never"]) == 0
+    assert b"\n def review():\n" not in capsysbinary.readouterr().out
+    assert main(["-W", "--staged", "one.py", "--color", "never"]) == 0
+    staged = capsysbinary.readouterr().out
+    assert b"\n def review():\n" in staged and b"two.py" not in staged
+
+    history("commit", "-qm", "change both functions")
+    assert main(["--function-context", "--ref", "HEAD~1..HEAD", "one.py", "--color", "never"]) == 0
+    output = capsysbinary.readouterr().out
+    assert output.count(b"\n def review():\n") == 2
+    assert b"two.py" not in output

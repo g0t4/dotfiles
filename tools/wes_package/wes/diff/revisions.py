@@ -30,8 +30,11 @@ def _commit_patch(commit: str, options: list[str], paths: Sequence[str]) -> tupl
 
 def revision_patches(
     ref: str, *, view: str, algorithm: str | None, paths: Sequence[str] = (),
+    function_context: bool = False,
 ) -> Iterator[tuple[str, bytes]]:
     options = [*PATCH_OPTIONS, "--no-relative"]
+    if function_context:
+        options.append("--function-context")
     if algorithm:
         options.append(f"--diff-algorithm={algorithm}")
 

@@ -42,12 +42,14 @@ EXAMPLES = dedent("""
     ```xonsh
         wes-diff -y                                   # unstaged, from a terminal
         wes-diff -y --staged                           # staged
+        wes-diff -y -W --staged path/to/file            # staged with whole-function context
         wes-diff -y --ref HEAD path/to/file            # limit the patch to one file
         wes-diff -y --ref HEAD~3..HEAD path/to/file     # same commits, scoped patches and net diff
         wes-diff -y --ref HEAD~2                       # one older commit
         wes-diff -y --ref HEAD~3..HEAD                 # per commit, then net
         wes-diff -y --ref HEAD~3..HEAD --view commits  # per commit only
         git log --patch -- path/to/file | wes-diff -y  # group file history by commit
+        wes-diff -y -W --ref HEAD~3..HEAD path/to/file  # whole functions in both views
         wes-diff -y --ref HEAD~3..HEAD --view net      # net only
         wes-diff --compare-ref HEAD~3..HEAD            # Wes, Delta, and icdiff
         git diff --no-color -W HEAD~3 HEAD -- src/ | wes-diff -y
@@ -107,6 +109,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--label-before", help="display label for the first path")
     parser.add_argument("--label-after", help="display label for the second path")
     parser.add_argument("--algorithm", choices=ALGORITHMS, help="Git algorithm for a new comparison")
+    parser.add_argument("-W", "--function-context", action="store_true",
+                        help="ask Git for whole-function context when generating a patch")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--staged", action="store_true", help="show the staged Git diff")
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
@@ -168,8 +172,11 @@ def main(argv=None):
         not args.paths and sys.stdin.isatty() and not args.capture
         and replay is None and ref is None and not args.color_only
     )
-    if args.algorithm and not (args.staged or compare or working_tree or ref is not None):
+    generates_patch = args.staged or compare or working_tree or ref is not None
+    if args.algorithm and not generates_patch:
         parser.error("--algorithm requires a new comparison")
+    if args.function_context and not generates_patch:
+        parser.error("--function-context requires a new comparison")
 
     colored = _use_color(args.color)
     width = args.width or shutil.get_terminal_size().columns
@@ -185,7 +192,10 @@ def main(argv=None):
             from .revisions import revision_patches
 
             for index, (heading, patch) in enumerate(
-                revision_patches(ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths)
+                revision_patches(
+                    ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
+                    function_context=args.function_context,
+                )
             ):
                 heading = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in heading)
                 if index:
@@ -204,7 +214,10 @@ def main(argv=None):
         if replay is not None:
             patch = read_case(replay, args.cases_dir)
         elif args.staged or compare or working_tree:
-            patch = git_patch(args.paths, algorithm=args.algorithm, staged=args.staged)
+            patch = git_patch(
+                args.paths, algorithm=args.algorithm, staged=args.staged,
+                function_context=args.function_context,
+            )
         else:
             patch = _read_patch(next(iter(args.paths), None))
 
