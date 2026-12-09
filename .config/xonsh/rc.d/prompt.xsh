@@ -18,6 +18,7 @@ _prompt_state = {
     "command_generation": 0,
     "displayed_generation": 0,
     "statuses": [],
+    "return_code": None,
     "show_status": False,
 }
 
@@ -146,7 +147,7 @@ def _prompt_status():
     if not _prompt_state["show_status"]:
         return ""
 
-    statuses = [s for s in _prompt_state["statuses"] if s is not None]
+    statuses = _prompt_state["statuses"]
     if not statuses:
         # Nothing to show (e.g. every command was interrupted). Leave the
         # prompt clean instead of crashing on a None comparison.
@@ -156,10 +157,15 @@ def _prompt_status():
     bold_error = prompt_color("error", "RED", bold=True)
     rendered = []
     for status in statuses:
+        if status is None:
+            rendered.append(error + "?")
+            continue
         value = _prompt_signal_name(status) if status < 0 or status > 128 else str(status)
         color = error if status == 0 else bold_error
         rendered.append(color + value)
-    return error + "[" + (error + "|").join(rendered) + error + "]{RESET}\n"
+    return_code = _prompt_state["return_code"]
+    suffix = f" exit {return_code}" if None in statuses and return_code is not None else ""
+    return error + "[" + (error + "|").join(rendered) + error + "]" + suffix + "{RESET}\n"
 
 
 def _prompt_pipeline_status(rtn, cmd):
@@ -167,14 +173,14 @@ def _prompt_pipeline_status(rtn, cmd):
     statuses = list(getattr(pipeline, "pipestatus", []) or [])
     # Python commands leave the previous subprocess pipeline in lastcmd.
     if "|" not in cmd or not statuses:
-        statuses = [rtn]
-    resolved = (rtn if status is None else status for status in statuses)
-    return [status for status in resolved if status is not None]
+        return [] if rtn is None else [rtn]
+    return statuses
 
 
 @events.on_postcommand
 def _wes_prompt_record_status(cmd, rtn, **_):
     _prompt_state["command_generation"] += 1
+    _prompt_state["return_code"] = rtn
     _prompt_state["statuses"] = _prompt_pipeline_status(rtn, cmd)
 
 
@@ -182,8 +188,8 @@ def _wes_prompt_record_status(cmd, rtn, **_):
 def _wes_prompt_choose_status(**_):
     generation = _prompt_state["command_generation"]
     is_new_command = generation != _prompt_state["displayed_generation"]
-    _prompt_state["show_status"] = is_new_command and any(
-        status != 0 for status in _prompt_state["statuses"]
+    _prompt_state["show_status"] = is_new_command and (
+        bool(_prompt_state["return_code"]) or any(_prompt_state["statuses"])
     )
     _prompt_state["displayed_generation"] = generation
 

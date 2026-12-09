@@ -58,14 +58,15 @@ print('1' in _prompt_status())
     assert "True" in cp.stdout
 
 
-
-def test_pipeline_uses_command_return_code_for_missing_stage(tmp_path):
+def test_pipeline_reports_unknown_stage_separately_from_exit_code(tmp_path):
     cp = run_prompt(tmp_path, """
 from types import SimpleNamespace
-XSH.lastcmd = SimpleNamespace(pipestatus=[0, None])
-_wes_prompt_record_status('first | second', 1)
-_wes_prompt_choose_status()
-print(_prompt_state['statuses'], _prompt_state['show_status'])
+import re
+for stages, rtn in [([0, None], 1), ([1, None], 0), ([0, None], 0), ([None], None), ([1, 0], 0)]:
+    XSH.lastcmd = SimpleNamespace(pipestatus=stages)
+    _wes_prompt_record_status('first | second', rtn)
+    _wes_prompt_choose_status()
+    print(re.sub(r'{[^}]*}', '', _prompt_status()).strip() or 'quiet')
 """)
     assert cp.returncode == 0, cp.stderr
-    assert cp.stdout.strip() == "[0, 1] True"
+    assert cp.stdout.splitlines() == ["[0|?] exit 1", "[1|?] exit 0", "quiet", "quiet", "[1|0]"]
