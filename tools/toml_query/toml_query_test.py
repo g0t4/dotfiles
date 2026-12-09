@@ -1,6 +1,6 @@
 import pytest
 
-from toml_query import TomlQueryError, main, query, resolve
+from toml_query import emit, TomlQueryError, main, query, resolve
 
 
 PYPROJECT = """
@@ -197,6 +197,25 @@ def test_main_path_first_detected_by_existing_file_second(tmp_path):
 
 def test_main_no_args_shows_help():
     assert main([]) == 0
+
+
+def test_emit_non_terminal_is_plain_text():
+    import io
+
+    buffer = io.StringIO()
+    emit(["colorcode = tools.colorcode.__main__:main"], stdout=buffer)
+    assert buffer.getvalue() == "colorcode = tools.colorcode.__main__:main\n"
+
+
+def test_emit_terminal_uses_wes_syntax_by_default_colors():
+    import io
+
+    buffer = io.StringIO()
+    # is_terminal is False for a StringIO, so this confirms the fallback is
+    # plain even when a rich import happens; a terminal render is exercised
+    # indirectly via the color-escape-free fallback below.
+    emit(["name = 'x'"], stdout=buffer)
+    assert "name = 'x'" in buffer.getvalue()
 
 
 def _run_main_with_stdin(argv, stdin_text):

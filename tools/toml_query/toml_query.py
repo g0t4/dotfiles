@@ -25,6 +25,8 @@ root table's keys.
 
 Output is plain text (one value per line) for scalar values, arrays, and
 tables, with TOML-ish rendering suitable for humans and for further piping.
+On a live terminal the output is colorized with wes.syntax's TOML palette;
+piped output stays clean for downstream tools.
 This is a pure-stdlib tool: it reads with ``tomllib`` (Python 3.11+).
 """
 
@@ -177,6 +179,7 @@ def query(text: str, path: str) -> list[str]:
 def main(
     argv: list[str] | None = None,
     stdin: Any = sys.stdin,
+    stdout: Any = None,
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
@@ -215,9 +218,32 @@ def main(
     except (OSError, TomlQueryError, tomllib.TOMLDecodeError) as error:
         print(f"toml_query: {error}", file=sys.stderr)
         return 1
-    for line in rendered:
-        print(line)
+    emit(rendered, stdout=stdout)
     return 0
+
+
+def emit(lines: list[str], *, stdout: Any = None) -> None:
+    """Print rendered ``lines``, colorizing with wes.syntax when on a terminal."""
+    if not lines:
+        return
+    stream = stdout if stdout is not None else sys.stdout
+    text = "\n".join(lines)
+    try:
+        # Wes's Rich-based syntax colorizer; only on a real terminal so piped
+        # output stays clean.
+        from rich.console import Console
+        from wes.syntax import syntax
+
+        console = Console(file=stream)
+        if console.is_terminal:
+            highlighted = syntax(text, "toml").highlight(text)
+            console.print(highlighted, end="", soft_wrap=True)
+            return
+    except Exception:
+        # The colorizer is an enhancement; fall back to plain text on any
+        # import/terminal hiccup (including when stdout is redirected).
+        pass
+    print(text, file=stream)
 
 
 if __name__ == "__main__":

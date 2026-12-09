@@ -39,5 +39,9 @@ operation:
 toml_query .keys config.toml   # reads the literal `keys` field
 ```
 
+On a live terminal the output is colorized with `wes.syntax`'s TOML palette
+(keys, operators, strings, and numbers each get the wes theme colors). Piped
+output stays plain so other tools can consume it unchanged.
+
 Powered by the stdlib `tomllib` (Python 3.11+). Xonsh registers `tq` as an
 abbreviation for `toml_query`.
