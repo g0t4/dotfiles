@@ -149,8 +149,40 @@ def test_main_invalid_toml_returns_nonzero(tmp_path):
     assert main(["project.name", str(bad)]) == 1
 
 
+def test_main_reads_stdin_when_no_file_arg():
+    lines = _run_main_with_stdin(["project.scripts"], PYPROJECT)
+    assert "colorcode = tools.colorcode.__main__:main" in lines
+
+
+def test_main_stdin_keys():
+    lines = _run_main_with_stdin(["keys"], PYPROJECT)
+    assert lines == ["project", "tool"]
+
+
+def test_main_stdin_bad_toml_returns_nonzero():
+    code = _run_main_stdin_only(["project"], "name = \n")
+    assert code == 1
+
+
 def test_main_no_args_shows_help():
     assert main([]) == 0
+
+
+def _run_main_with_stdin(argv, stdin_text):
+    import io
+    from contextlib import redirect_stdout
+
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        code = main(argv, stdin=io.StringIO(stdin_text))
+    assert code == 0
+    return buffer.getvalue().splitlines()
+
+
+def _run_main_stdin_only(argv, stdin_text):
+    import io
+
+    return main(argv, stdin=io.StringIO(stdin_text))
 
 
 def _run_main(argv):

@@ -8,6 +8,7 @@ toml_query project.scripts keys pyproject.toml
 toml_query project.dependencies pyproject.toml
 toml_query project pyproject.toml
 toml_query . pyproject.toml
+cat pyproject.toml | toml_query project.scripts   # read from stdin
 ```
 
 The path is dot-separated. Use `.` for the whole document. Tables render as

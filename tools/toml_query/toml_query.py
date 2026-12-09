@@ -11,6 +11,7 @@ Usage examples:
     toml_query project.dependencies pyproject.toml
     toml_query project pyproject.toml
     toml_query . pyproject.toml
+    cat pyproject.toml | toml_query project.scripts  # read from stdin
 
 The path uses dots as separators. No implicit "root table" is required; the
 first token may be a top-level key, "." to start from the root, or a leading
@@ -46,6 +47,13 @@ def _load(path: str) -> dict:
         raise TomlQueryError("tomllib requires Python 3.11+")
     with open(path, "rb") as handle:
         return tomllib.load(handle)
+
+
+def _load_stream(stream: Any) -> dict:
+    """Parse TOML from a text stream (stdin), returning the root table."""
+    if tomllib is None:
+        raise TomlQueryError("tomllib requires Python 3.11+")
+    return tomllib.loads(stream.read())
 
 
 def _split_path(path: str) -> tuple[list[str], bool]:
@@ -156,7 +164,10 @@ def query(text: str, path: str) -> list[str]:
     return [_scalar(value)]
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    stdin: Any = sys.stdin,
+) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
@@ -164,12 +175,17 @@ def main(argv: list[str] | None = None) -> int:
     if argv[0] in ("-v", "--version"):
         print("toml_query 0.1.0")
         return 0
-    if len(argv) != 2:
-        print("usage: toml_query <path> <file.toml>", file=sys.stderr)
+    if len(argv) == 1:
+        # Read TOML from stdin when the file argument is omitted.
+        path = argv[0]
+        filename = None
+    elif len(argv) == 2:
+        path, filename = argv
+    else:
+        print("usage: toml_query <path> [file.toml]  # omitting file reads stdin", file=sys.stderr)
         return 2
-    path, filename = argv
     try:
-        data = _load(filename)
+        data = _load(filename) if filename is not None else _load_stream(stdin)
         parts, want_keys = _split_path(path)
         if want_keys:
             rendered = resolve_keys(data, path)
