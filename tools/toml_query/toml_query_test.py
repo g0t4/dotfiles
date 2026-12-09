@@ -57,6 +57,40 @@ def test_query_nested_table_value():
     ]
 
 
+def test_keys_of_scripts_lists_key_names():
+    assert query(PYPROJECT, "project.scripts keys") == [
+        "colorcode",
+        "pstree_grep",
+    ]
+
+
+def test_keys_on_root_lists_top_level_keys():
+    assert query(PYPROJECT, "keys") == ["project", "tool"]
+
+
+def test_leading_dot_path_matches_bare_path():
+    assert query(PYPROJECT, ".project.scripts.colorcode") == [
+        "tools.colorcode.__main__:main"
+    ]
+
+
+def test_leading_dot_path_renders_table_same_as_bare():
+    assert query(PYPROJECT, ".project.scripts") == query(PYPROJECT, "project.scripts")
+
+
+def test_keys_reserved_word_accessible_via_leading_dot():
+    doc = 'keys = "literal"\nother = "x"\n'
+    # a leading-dot path disambiguates: ".keys" is the literal key
+    assert query(doc, ".keys") == ["literal"]
+    # bare "keys" is the operation: it lists this table's keys
+    assert query(doc, "keys") == ["keys", "other"]
+
+
+def test_keys_on_a_scalar_raises():
+    with pytest.raises(TomlQueryError):
+        query(PYPROJECT, "project.name keys")
+
+
 def test_query_missing_key_raises():
     with pytest.raises(TomlQueryError):
         resolve(_load_text(PYPROJECT), "project.missing")
@@ -95,6 +129,19 @@ def test_main_bad_path_returns_nonzero(tmp_path):
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(PYPROJECT)
     assert main(["project.nope", str(pyproject)]) == 1
+
+
+def test_main_dotted_leading_path_keys(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    lines = _run_main(["project.scripts keys", str(pyproject)])
+    assert lines == ["colorcode", "pstree_grep"]
+
+
+def test_main_invalid_toml_returns_nonzero(tmp_path):
+    bad = tmp_path / "bad.toml"
+    bad.write_text('name = \n')
+    assert main(["project.name", str(bad)]) == 1
 
 
 def test_main_no_args_shows_help():

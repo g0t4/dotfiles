@@ -7,12 +7,19 @@ language for the content of that table (or of a whole file when invoked as
 
 Usage examples:
     toml_query project.scripts pyproject.toml
+    toml_query project.scripts keys pyproject.toml
     toml_query project.dependencies pyproject.toml
     toml_query project pyproject.toml
     toml_query . pyproject.toml
 
 The path uses dots as separators. No implicit "root table" is required; the
-first token may be a top-level key, or "." to start from the root.
+first token may be a top-level key, "." to start from the root, or a leading
+"." to mark the path as literal (so a table key named ``keys`` can be reached
+with ``.keys`` rather than the ``keys`` operation).
+
+A trailing ``keys`` (after a space or dot) is a jq-style operation that lists
+the key names of the table at the preceding path. ``keys`` alone lists the
+root table's keys.
 
 Output is plain text (one value per line) for scalar values, arrays, and
 tables, with TOML-ish rendering suitable for humans and for further piping.
@@ -41,22 +48,43 @@ def _load(path: str) -> dict:
         return tomllib.load(handle)
 
 
-def _split_path(path: str) -> list[str]:
+def _split_path(path: str) -> tuple[list[str], bool]:
+    """Return ``(parts, want_keys)`` for a path.
+
+    A leading ``.`` marks the path as literal, so every segment is a key name
+    and the ``keys`` operation is disabled (letting you reach a literal ``keys``
+    key). Otherwise a trailing ``keys`` token (space-delimited) requests the
+    key-names list, e.g. ``project.scripts keys`` or just ``keys``.
+    """
+    # A bare ``.`` (with or without leading-dot form) is the root.
     if path == ".":
-        return []
+        return [], False
+    literal = path.startswith(".")
+    if literal:
+        path = path[1:]
+    tokens = path.split()
+    want_keys = False
+    if not literal and tokens and tokens[-1] == "keys":
+        want_keys = True
+        tokens = tokens[:-1]
+    if not tokens and want_keys:
+        # ``keys`` alone means the root table.
+        return [], want_keys
+    path = ".".join(tokens)
     if not path:
         raise TomlQueryError("empty path; use '.' for the root table")
     parts = path.split(".")
     for part in parts:
         if not part:
             raise TomlQueryError(f"invalid path: {path!r}")
-    return parts
+    return parts, want_keys
 
 
 def resolve(data: dict, path: str) -> Any:
     """Return the value at ``path`` within ``data``."""
     current: Any = data
-    for part in _split_path(path):
+    parts, _ = _split_path(path)
+    for part in parts:
         if not isinstance(current, dict):
             raise TomlQueryError(
                 f"cannot index {type(current).__name__} with {part!r}"
@@ -68,12 +96,35 @@ def resolve(data: dict, path: str) -> Any:
     return current
 
 
+def resolve_keys(data: dict, path: str) -> list[str]:
+    """Return the key names of the table at ``path`` (jq-style ``keys``)."""
+    parts, want_keys = _split_path(path)
+    current = resolve(data, ".".join(parts) if parts else ".")
+    if not isinstance(current, dict):
+        raise TomlQueryError(f"cannot list keys of {type(current).__name__}")
+    return list(current.keys())
+
+
 def _scalar(value: Any) -> str:
     if isinstance(value, bool):
         return str(value).lower()
     if isinstance(value, str):
         return value
     return str(value)
+
+
+def _render_nested(value: Any) -> str:
+    if isinstance(value, dict):
+        return "{" + ", ".join(
+            f"{key} = {_render_nested(member) if isinstance(member, (dict, list)) else _scalar(member)}"
+            for key, member in value.items()
+        ) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(
+            _render_nested(item) if isinstance(item, (dict, list)) else _scalar(item)
+            for item in value
+        ) + "]"
+    return _scalar(value)
 
 
 def _render_stream(values: Iterator[Any]) -> Iterator[str]:
@@ -93,25 +144,12 @@ def _render_stream(values: Iterator[Any]) -> Iterator[str]:
             yield _scalar(value)
 
 
-def _render_nested(value: Any) -> str:
-    if isinstance(value, dict):
-        return "{" + ", ".join(
-            f"{key} = {_render_nested(member) if isinstance(member, (dict, list)) else _scalar(member)}"
-            for key, member in value.items()
-        ) + "}"
-    if isinstance(value, list):
-        return "[" + ", ".join(
-            _render_nested(item) if isinstance(item, (dict, list)) else _scalar(item)
-            for item in value
-        ) + "]"
-    return _scalar(value)
-
-
 def query(text: str, path: str) -> list[str]:
     """Run a query against TOML text (not a file), returning rendered lines."""
-    import io
-
     data = tomllib.loads(text)
+    parts, want_keys = _split_path(path)
+    if want_keys:
+        return resolve_keys(data, path)
     value = resolve(data, path)
     if isinstance(value, (dict, list)):
         return list(_render_stream([value]))
@@ -132,11 +170,20 @@ def main(argv: list[str] | None = None) -> int:
     path, filename = argv
     try:
         data = _load(filename)
-        value = resolve(data, path)
-    except (OSError, TomlQueryError) as error:
+        parts, want_keys = _split_path(path)
+        if want_keys:
+            rendered = resolve_keys(data, path)
+        else:
+            value = resolve(data, path)
+            rendered = (
+                list(_render_stream([value]))
+                if isinstance(value, (dict, list))
+                else [_scalar(value)]
+            )
+    except (OSError, TomlQueryError, tomllib.TOMLDecodeError) as error:
         print(f"toml_query: {error}", file=sys.stderr)
         return 1
-    for line in _render_stream([value]):
+    for line in rendered:
         print(line)
     return 0
 
