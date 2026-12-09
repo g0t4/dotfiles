@@ -1,0 +1,113 @@
+import pytest
+
+from toml_query import TomlQueryError, main, query, resolve
+
+
+PYPROJECT = """
+[project]
+name = "dotfiles"
+version = "0.1.0"
+dependencies = ["rich", "xonsh", "pytest"]
+
+[project.scripts]
+colorcode = "tools.colorcode.__main__:main"
+pstree_grep = "tools.pstree_grep.cli:main"
+
+[tool.uv.sources]
+wes_package = { path = "tools/wes_package", editable = true }
+"""
+
+
+def test_query_scalar_name():
+    assert query(PYPROJECT, "project.name") == ["dotfiles"]
+
+
+def test_query_scalar_version():
+    assert query(PYPROJECT, "project.version") == ["0.1.0"]
+
+
+def test_query_scripts_is_a_dict_of_entries():
+    assert query(PYPROJECT, "project.scripts") == [
+        "colorcode = tools.colorcode.__main__:main",
+        "pstree_grep = tools.pstree_grep.cli:main",
+    ]
+
+
+def test_query_single_script_entry():
+    assert query(PYPROJECT, "project.scripts.colorcode") == [
+        "tools.colorcode.__main__:main"
+    ]
+
+
+def test_query_dependencies_is_a_list():
+    assert query(PYPROJECT, "project.dependencies") == [
+        "[rich, xonsh, pytest]"
+    ]
+
+
+def test_query_root_returns_top_level_keys():
+    roots = query(PYPROJECT, ".")
+    assert any(line.startswith("project ") for line in roots)
+    assert any(line.startswith("tool ") for line in roots)
+
+
+def test_query_nested_table_value():
+    assert query(PYPROJECT, "tool.uv.sources.wes_package.path") == [
+        "tools/wes_package"
+    ]
+
+
+def test_query_missing_key_raises():
+    with pytest.raises(TomlQueryError):
+        resolve(_load_text(PYPROJECT), "project.missing")
+
+
+def test_query_indexing_scalar_raises():
+    with pytest.raises(TomlQueryError):
+        query(PYPROJECT, "project.name.bogus")
+
+
+def test_query_empty_path_raises():
+    with pytest.raises(TomlQueryError):
+        query(PYPROJECT, "")
+
+
+def _load_text(text: str) -> dict:
+    import tomllib
+
+    return tomllib.loads(text)
+
+
+def test_main_reads_file_and_prints_scripts(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    lines = _run_main(["project.scripts", str(pyproject)])
+    assert "colorcode = tools.colorcode.__main__:main" in lines
+    assert "pstree_grep = tools.pstree_grep.cli:main" in lines
+
+
+def test_main_missing_file_returns_nonzero(tmp_path):
+    code = main(["project.name", str(tmp_path / "nope.toml")])
+    assert code == 1
+
+
+def test_main_bad_path_returns_nonzero(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    assert main(["project.nope", str(pyproject)]) == 1
+
+
+def test_main_no_args_shows_help():
+    assert main([]) == 0
+
+
+def _run_main(argv):
+    import io
+    from contextlib import redirect_stdout
+
+    buffer = io.StringIO()
+    code = 0
+    with redirect_stdout(buffer):
+        code = main(argv)
+    assert code == 0
+    return buffer.getvalue().splitlines()

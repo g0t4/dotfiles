@@ -342,6 +342,7 @@ reminder_abbr("replace_smart_quotes", f"""
 # * python tools
 abbr("cs", "color_shifter")
 abbr("cc", "colorcode")
+abbr("tq", "toml_query")
 abbr("h", "highlight")
 
 # * nvim
