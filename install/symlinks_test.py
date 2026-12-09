@@ -97,8 +97,8 @@ def test_bootstrap_is_only_needed_for_missing_checkout(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(symlinks.subprocess, "run", run)
-    assert symlinks.bootstrap_skills(repo)
-    assert symlinks.bootstrap_skills(repo)
+    assert symlinks.bootstrap_checkout(tmp_path / "ask-openai.nvim")
+    assert symlinks.bootstrap_checkout(tmp_path / "ask-openai.nvim")
     assert len(commands) == 1
     assert commands[0][:3] == ["git", "clone", "--quiet"]
 
@@ -113,3 +113,12 @@ def test_hushlogin_check_never_creates_and_apply_keeps_existing_file(tmp_path):
     assert symlinks.reconcile_hushlogin(path, check=False)
     assert path.read_text() == "keep"
     assert path.stat().st_mtime_ns == before
+
+
+def test_missing_observer_checkout_reports_failure_without_running_uv(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("unexpected uv invocation")
+
+    monkeypatch.setattr(symlinks.subprocess, "run", unexpected)
+    assert not symlinks.reconcile_trace_observer(tmp_path / "ask_traces", check=True)
+    assert not symlinks.reconcile_trace_observer(tmp_path / "ask_traces", check=False)

@@ -17,7 +17,8 @@ DEVTOOLS = DOTFILES.parent / "devtools.nvim"
 DOTFILES_TOOLS = DOTFILES / "tools"
 WES_PACKAGE = DOTFILES_TOOLS / "wes_package"
 MCP_ADAPTERS = DOTFILES.parents[1] / "langchain-ai" / "langchain-mcp-adapters"
-REPOS = (DOTFILES, LLAMA_SERVER, ASK_OPENAI, DEVTOOLS)
+DATASETS = DOTFILES.parent / "datasets"
+REPOS = (DOTFILES, LLAMA_SERVER, ASK_OPENAI, DEVTOOLS, DATASETS)
 
 
 def report_xonsh(run):
@@ -74,7 +75,7 @@ def main():
     if args.mode == "check":
         run("Dotfiles symlinks", (*symlinks, "--check"))
     elif DOTFILES in pulled:
-        run("Dotfiles symlinks", symlinks)
+        run("Dotfiles symlinks", (*symlinks, "--skip-trace-observer"))
     else:
         print("Skipped dotfiles symlinks: dotfiles pull failed.", flush=True)
 
@@ -93,6 +94,7 @@ def main():
             ("wes_package sync", WES_PACKAGE, sync_tools, {DOTFILES}),
             # clankerd, voiced, and the other Python tools share the repo's .venv.
             ("ask-openai.nvim sync", ASK_OPENAI, sync_tools, ask_sources),
+            ("trace_observer tool", DATASETS / "ask_traces", install_editable, {DATASETS}),
             ("dotfiles tool", DOTFILES, install_editable, shared_sources),
             ("wes_package tool", WES_PACKAGE, install_editable, shared_sources),
             ("ask-openai.nvim tool", ASK_OPENAI, install_editable, ask_sources),

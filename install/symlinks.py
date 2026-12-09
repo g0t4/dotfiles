@@ -98,18 +98,34 @@ def ask_openai_checkout(repo: Path) -> Path:
     return repo.parent / "ask-openai.nvim"
 
 
-def bootstrap_skills(repo: Path) -> bool:
-    checkout = ask_openai_checkout(repo)
+def bootstrap_checkout(checkout: Path) -> bool:
     if checkout.exists() or checkout.is_symlink():
         return True
     try:
         subprocess.run(
-            ["git", "clone", "--quiet", "https://github.com/g0t4/ask-openai.nvim", str(checkout)],
+            ["git", "clone", "--quiet", f"https://github.com/g0t4/{checkout.name}", str(checkout)],
             check=True,
         )
         return True
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"Could not clone {checkout}: {error}", file=sys.stderr)
+        return False
+
+
+def reconcile_trace_observer(project: Path, *, check: bool) -> bool:
+    if not (project / "pyproject.toml").is_file():
+        print(f"Missing trace_observer project: {project} (try --bootstrap for a missing checkout)", file=sys.stderr)
+        return False
+    try:
+        if check:
+            bin_dir = subprocess.check_output(["uv", "tool", "dir", "--bin"], text=True).strip()
+            subprocess.run([str(Path(bin_dir) / "trace_observer"), "--help"],
+                           stdout=subprocess.DEVNULL, check=True)
+        else:
+            subprocess.run(["uv", "tool", "install", "--editable", str(project)], check=True)
+        return True
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"Could not {'check' if check else 'install'} trace_observer: {error}", file=sys.stderr)
         return False
 
 
@@ -174,10 +190,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="report differences without creating links")
-    mode.add_argument("--bootstrap", action="store_true", help="clone ask-openai.nvim if needed for the skills link")
+    mode.add_argument("--bootstrap", action="store_true", help="clone missing ask-openai.nvim and datasets checkouts")
+    parser.add_argument("--skip-trace-observer", action="store_true",
+                        help="leave trace_observer to the caller (used by the dotfiles updater)")
     args = parser.parse_args()
     repo, home = Path(__file__).resolve().parents[1], Path.home()
-    results = [bootstrap_skills(repo)] if args.bootstrap else []
+    results = [bootstrap_checkout(ask_openai_checkout(repo))] if args.bootstrap else []
+    if not args.skip_trace_observer:
+        datasets = repo.parent / "datasets"
+        if args.bootstrap:
+            results.append(bootstrap_checkout(datasets))
+        results.append(reconcile_trace_observer(datasets / "ask_traces", check=args.check))
     results.extend(reconcile_link(link, check=args.check) for link in desired_links(repo, home))
     results.append(reconcile_hushlogin(home / ".hushlogin", check=args.check))
     return 0 if all(results) else 1
