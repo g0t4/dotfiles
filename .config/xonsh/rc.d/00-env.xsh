@@ -37,6 +37,11 @@ $VI_MODE = True
 # installed package entry points for xontribs that are not part of this config.
 $XONTRIBS_AUTOLOAD_DISABLED = True
 
+# coreutils xontrib was previously loaded from ~/.xonshrc. Since autoload is
+# disabled, load it explicitly here (Python API keeps this in config-style code).
+from xonsh.xontribs import xontribs_load
+xontribs_load(["coreutils"])
+
 # Reuse executable listings across shells and rescan PATH directories whose
 # mtimes changed. This avoids rebuilding the complete command cache at startup.
 $COMMANDS_CACHE_SAVE_INTERMEDIATE = True
@@ -44,3 +49,8 @@ $COMMANDS_CACHE_SAVE_INTERMEDIATE = True
 # after running `echo foo` you can do `foo<UP_ARROW>` to select it from history instead of only commands that start with `foo` which is the default behavior
 # I use this to find commands based on an argument value instead of the command
 $XONSH_HISTORY_MATCH_ANYWHERE = True
+
+# Keep history forever (GC disabled). Negative command count = GC disabled,
+# no startup warning. Revisit if sqlite becomes slow.
+$XONSH_HISTORY_SIZE = (-1, 'commands')
+$XONSH_HISTORY_BACKEND = 'sqlite'
