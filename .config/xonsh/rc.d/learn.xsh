@@ -196,3 +196,60 @@ try:
     signal.signal(signalnum=signal.SIGHUP, handler=sighup_history_flush)
 except (OSError, RuntimeError, ValueError):
     log.info("failed to register SIGHUP")
+
+
+###############################################################################
+# LEARNING: non-blocking background work at shell startup (on_post_init)
+# Both examples sleep 2s in the background then print/fire a reminder.
+# Events fire handlers SYNCHRONOUSLY -- xonsh does NOT await coroutine handlers.
+# So the pattern is: hook the event, then spawn a daemon thread yourself.
+# Uncomment one (or both) of the on_post_init blocks below to play with it.
+# These are fire-and-forget daemon threads: they die with the shell.
+###############################################################################
+
+import threading
+import time
+
+
+# -----------------------------------------------------------------------------
+# Example 1: threading.Thread (plain Python)
+# The simplest, most "xonsh-native" way to avoid blocking startup.
+# -----------------------------------------------------------------------------
+def _learn_startup_bg_thread():
+    time.sleep(2)  # simulate some slow initialization
+    print("learn.xsh: [Thread] background task finished after 2s!")
+
+
+# @events.on_post_init
+# def _learn_on_post_init_thread(**kwargs):
+#     threading.Thread(
+#         target=_learn_startup_bg_thread,
+#         daemon=True,  # don't block shell shutdown
+#     ).start()
+#     print("learn.xsh: [Thread] background task started (won't block prompt)")
+
+
+# -----------------------------------------------------------------------------
+# Example 2: asyncio (run a coroutine in the background)
+# Since event handlers are sync, we wrap asyncio.run() inside a thread.
+# This is the clean way to schedule a coroutine from a blocking handler.
+# -----------------------------------------------------------------------------
+import asyncio
+
+
+async def _learn_startup_bg_coro():
+    await asyncio.sleep(2)
+    print("learn.xsh: [asyncio] coroutine finished after 2s!")
+
+
+def _learn_run_async_task():
+    asyncio.run(_learn_startup_bg_coro())
+
+
+# @events.on_post_init
+# def _learn_on_post_init_async(**kwargs):
+#     threading.Thread(
+#         target=_learn_run_async_task,
+#         daemon=True,
+#     ).start()
+#     print("learn.xsh: [asyncio] coroutine scheduled (won't block prompt)")
