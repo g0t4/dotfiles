@@ -1,6 +1,7 @@
 """Package-manager and hardware-inspection abbreviations."""
 
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -119,6 +120,46 @@ def _docker_container_map():
     return containers
 
 
+# Cache ``docker ps`` container name -> published host port(s).
+_docker_ports = None
+_docker_ports_at = 0.0
+
+
+def _docker_container_ports():
+    """Return ``{container name: [host port, ...]}`` (cached briefly).
+
+    Docker containers never expose ``--host``/``--port`` in the process cmdline,
+    so vLLM (and other containerised backends) come up with ``port: n/a`` in
+    ``nsfull --short``.  A single ``docker ps`` lets us map a container name to
+    its published host ports (``0.0.0.0:8017->8000/tcp`` → ``8017``).  Returns an
+    empty dict on any failure.
+    """
+    global _docker_ports, _docker_ports_at
+    now = time.time()
+    if _docker_ports is not None and now - _docker_ports_at < 5:
+        return _docker_ports
+    ports = {}
+    try:
+        out = subprocess.run(
+            ["docker", "ps", "--no-trunc", "--format", "{{.Names}} {{.Ports}}"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout
+        for line in out.splitlines():
+            name, _, published = line.partition(" ")
+            found = []
+            for mapping in published.split(","):
+                m = re.search(r":(\d+)->\d+/", mapping.strip())
+                if m:
+                    found.append(int(m.group(1)))
+            if found:
+                ports[name.strip()] = list(dict.fromkeys(found))
+    except Exception:
+        pass
+    _docker_ports = ports
+    _docker_ports_at = now
+    return ports
+
+
 def _proc_text(proc, colors):
     """Return a rich Text for a cmdline with extracted fields highlighted."""
     _, spans = parse_process(proc)
@@ -221,6 +262,7 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
         summary.add_column("HOST", style=text_style, no_wrap=True)
         summary.add_column("PORT", style=text_style, no_wrap=True)
         summary.add_column("SERVICE", style=text_style, no_wrap=True)
+        ports_by_container = _docker_container_ports()
         for uuid in shown:
             for pid, _, proc in devices[uuid]["procs"]:
                 info, _ = parse_process(proc)
@@ -230,6 +272,11 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
                 host = info["host"] or "n/a"
                 port = info["port"] or "n/a"
                 service = _service_name(pid) or "n/a"
+                # Containerised backends (e.g. vllm) have no --port on the
+                # cmdline; fall back to the docker-published host port.
+                docker = ports_by_container.get(service)
+                if docker and port == "n/a":
+                    port = ", ".join(map(str, docker))
                 summary.add_row(
                     pid,
                     Text(model, style=f"bold {colors['string']}" if info["model"] else na),
