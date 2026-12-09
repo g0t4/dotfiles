@@ -164,6 +164,37 @@ def test_main_stdin_bad_toml_returns_nonzero():
     assert code == 1
 
 
+def test_main_flipped_file_first_path_second(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    lines = _run_main(["project.scripts", str(pyproject)])
+    # file-second form still works (backward compatible)
+    assert "colorcode = tools.colorcode.__main__:main" in lines
+
+
+def test_main_flipped_file_first_detects_toml_ext(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    # file-first: the query path is the last arg, easy to edit
+    lines = _run_main([str(pyproject), ".project.scripts"])
+    assert "colorcode = tools.colorcode.__main__:main" in lines
+
+
+def test_main_file_first_with_keys_uses_last_arg_as_path(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    lines = _run_main([str(pyproject), "project.scripts keys"])
+    assert lines == ["colorcode", "pstree_grep"]
+
+
+def test_main_path_first_detected_by_existing_file_second(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT)
+    # second arg is the file, first is the path (original style)
+    lines = _run_main(["project.name", str(pyproject)])
+    assert lines == ["dotfiles"]
+
+
 def test_main_no_args_shows_help():
     assert main([]) == 0
 

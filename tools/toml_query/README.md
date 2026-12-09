@@ -4,6 +4,7 @@ Quickly pull values out of a TOML file using a jq-like dotted path.
 
 ```sh
 toml_query project.scripts pyproject.toml
+toml_query pyproject.toml project.scripts   # file first, path last
 toml_query project.scripts keys pyproject.toml
 toml_query project.dependencies pyproject.toml
 toml_query project pyproject.toml
@@ -14,6 +15,12 @@ cat pyproject.toml | toml_query project.scripts   # read from stdin
 The path is dot-separated. Use `.` for the whole document. Tables render as
 `key = value` lines (so `project.scripts` gives one line per script), arrays
 render inline, and scalars print bare.
+
+Both `toml_query <path> <file>` and `toml_query <file> <path>` work. A file
+first lets you change the query path without ARROWING BACK over the filename.
+Typing `tq` in Xonsh expands to `toml_query pyproject.toml ` with the cursor
+ready at the end, so you can immediately type a path like `project.scripts
+keys` without arrowing over the filename.
 
 A trailing `keys` operation lists a table's key names (jq-style):
 

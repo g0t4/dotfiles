@@ -7,6 +7,7 @@ language for the content of that table (or of a whole file when invoked as
 
 Usage examples:
     toml_query project.scripts pyproject.toml
+    toml_query pyproject.toml project.scripts  # flipped: file first, path last
     toml_query project.scripts keys pyproject.toml
     toml_query project.dependencies pyproject.toml
     toml_query project pyproject.toml
@@ -30,6 +31,7 @@ This is a pure-stdlib tool: it reads with ``tomllib`` (Python 3.11+).
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from typing import Any, Iterator
 
 try:
@@ -54,6 +56,14 @@ def _load_stream(stream: Any) -> dict:
     if tomllib is None:
         raise TomlQueryError("tomllib requires Python 3.11+")
     return tomllib.loads(stream.read())
+
+
+def _is_file_path(arg: str) -> bool:
+    """Heuristic for whether an argv entry names a TOML file on disk."""
+    if arg.endswith(".toml"):
+        return True
+    path = Path(arg)
+    return path.exists()
 
 
 def _split_path(path: str) -> tuple[list[str], bool]:
@@ -180,7 +190,13 @@ def main(
         path = argv[0]
         filename = None
     elif len(argv) == 2:
-        path, filename = argv
+        # Allow both `toml_query <path> <file>` and `toml_query <file> <path>`.
+        # A leading file (e.g. `pyproject.toml .`) lets you edit the query path
+        # without arrowing back over the filename.
+        if _is_file_path(argv[0]):
+            filename, path = argv
+        else:
+            path, filename = argv
     else:
         print("usage: toml_query <path> [file.toml]  # omitting file reads stdin", file=sys.stderr)
         return 2
