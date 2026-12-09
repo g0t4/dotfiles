@@ -12,8 +12,8 @@ local M = {}
 local log = hs.logger.new("app_switcher")
 
 -- Experiment: when the cursor is on a different screen than the one the
--- switcher is drawn on, log a warning and show a small red "!" box at the
--- bottom of the list. Set to false to silence both.
+-- switcher is drawn on, log a warning and show a red bar across the bottom
+-- of the list naming the cursor's screen. Set to false to silence both.
 local show_screen_mismatch_warning = true
 
 local tap, watcher, panel
@@ -94,7 +94,7 @@ local function draw()
             main_screen:name(), cursor_screen:name())
         screen_mismatch_logged = true
     end
-    local warning_height = screen_mismatch and 18 or 0
+    local warning_height = screen_mismatch and 22 or 0
 
     local rows = math.min(#apps,
         math.max(1, math.floor((screen.h - 2 * padding - warning_height) / row_height)))
@@ -136,16 +136,19 @@ local function draw()
         end
     end
     if screen_mismatch then
+        local bar_y = height - padding - 14
         table.insert(elements, {
-            type = "rectangle", roundedRectRadii = {xRadius = 3, yRadius = 3},
-            frame = {x = width / 2 - 8, y = height - padding - 12, w = 16, h = 12},
+            type = "rectangle", roundedRectRadii = {xRadius = 4, yRadius = 4},
+            frame = {x = padding, y = bar_y, w = width - 2 * padding, h = 14},
             fillColor = {red = 0.85, green = 0.15, blue = 0.15, alpha = 0.95},
             action = "fill",
         })
         table.insert(elements, {
-            type = "text", text = "!", textColor = {white = 1}, textSize = 10,
+            type = "text",
+            text = ("cursor on '%s' — panel on main screen"):format(cursor_screen:name()),
+            textColor = {white = 1}, textSize = 10, textLineBreak = "truncateTail",
             alignment = "center",
-            frame = {x = width / 2 - 8, y = height - padding - 13, w = 16, h = 13},
+            frame = {x = padding, y = bar_y, w = width - 2 * padding, h = 14},
         })
     end
 

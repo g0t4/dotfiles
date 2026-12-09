@@ -11,6 +11,6 @@
   highlighted app without releasing Cmd. Reuses the same activate-and-dismiss
   path as the Cmd-release handler.
 - **App switcher: anchor the panel to the cursor's screen** — currently drawn
-  on `hs.screen.mainScreen()`. The red "!" warning box experiment logs when
-  the cursor screen differs; if false positives don't show up in practice,
+  on `hs.screen.mainScreen()`. The red warning bar experiment logs when the
+  cursor screen differs; if false positives don't show up in practice,
   switch the panel to the cursor's screen and drop the warning.
