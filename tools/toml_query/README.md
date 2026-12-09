@@ -21,6 +21,8 @@ toml_query project.scripts keys pyproject.toml   # one key per line
 toml_query keys pyproject.toml                   # root table's keys
 ```
 
+Key names come out sorted alphabetically, matching jq's `keys`.
+
 A leading `.` marks the path as literal, so a table field literally named
 `keys` is reachable with `.keys` instead of being treated as the `keys`
 operation:

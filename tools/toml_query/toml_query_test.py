@@ -68,6 +68,11 @@ def test_keys_on_root_lists_top_level_keys():
     assert query(PYPROJECT, "keys") == ["project", "tool"]
 
 
+def test_keys_are_sorted_alphabetically():
+    doc = 'zeta = 1\nalpha = 2\nmid = 3\n'
+    assert query(doc, "keys") == ["alpha", "mid", "zeta"]
+
+
 def test_leading_dot_path_matches_bare_path():
     assert query(PYPROJECT, ".project.scripts.colorcode") == [
         "tools.colorcode.__main__:main"

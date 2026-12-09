@@ -102,7 +102,7 @@ def resolve_keys(data: dict, path: str) -> list[str]:
     current = resolve(data, ".".join(parts) if parts else ".")
     if not isinstance(current, dict):
         raise TomlQueryError(f"cannot list keys of {type(current).__name__}")
-    return list(current.keys())
+    return sorted(current.keys())
 
 
 def _scalar(value: Any) -> str:
