@@ -332,11 +332,13 @@ use the top-level effort field. The DeepSeek profile exposes `none`, `low`,
 The `qwen4-35b-a3b` profile uses the model at `http://build21:8032/v1` and
 exposes the levels from the
 [Hugging Face page](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8):
-`xhigh`, `high`, `low`, and `none`. The page names the no-thinking level `off`,
-but this vLLM endpoint rejects a literal `off` and accepts `none` instead, which
-turns off reasoning. Select a preset with `/profile qwen4-high`, `/profile
-qwen4-low`, or `/profile qwen4-none`. The base profile keeps the engine default
-(`high`).
+`xhigh`, `high`, `low`, and `off`. These named efforts are asserted through the
+chat template (`chat_template_kwargs`) rather than the OpenAI `reasoning_effort`
+field, because the endpoint's top-level field rejects `off` and instead
+validates `none`/`minimal`/`medium`/`max`. The template injects a system line
+`Reasoning effort is set to <effort>.` and closes the think block for `off`.
+Select a preset with `/profile qwen4-high`, `/profile qwen4-low`, or
+`/profile qwen4-off`. The base profile keeps the engine default (`high`).
 
 On the local Inkling vLLM endpoint, we asked for the visible effort without
 giving its value in the user message. It identified 0.2 and 0.9; at 0.42 it hit

@@ -5,7 +5,16 @@ from langchain_core.messages import AIMessage
 
 import clanker_mode
 from clanker_mode import clank, get_session, retry_agent, run_agent
-from clanker_profiles import DEEPSEEK, INKLING, PROFILES, get_model, resolve_profile
+from clanker_profiles import (
+    DEEPSEEK,
+    INKLING,
+    PROFILES,
+    QWEN4,
+    QWEN4_OFF,
+    QWEN4_HIGH,
+    get_model,
+    resolve_profile,
+)
 from trace_test_helpers import read_records
 
 
@@ -124,6 +133,28 @@ def test_deepseek_presets_use_same_connection(shell, name, effort):
     assert profile.model == "test"
     assert profile.api_key_env == DEEPSEEK.api_key_env
     assert get_model(shell).reasoning_effort == effort
+
+
+def test_qwen4_effort_goes_through_chat_template(shell):
+    for preset in (QWEN4_OFF, QWEN4_HIGH):
+        profile = replace(
+            preset, name="worker", model="qwen4-35b-a3b", base_url="http://build21:8032/v1"
+        )
+        model = get_model(shell, profile)
+        assert model.reasoning_effort is None
+        assert model.extra_body["chat_template_kwargs"] == {
+            "reasoning_effort": preset.reasoning_effort
+        }
+    for name, effort in (
+        ("qwen4-off", "off"),
+        ("qwen4-low", "low"),
+        ("qwen4-high", "high"),
+        ("qwen4-xhigh", "xhigh"),
+    ):
+        assert name in PROFILES
+        assert PROFILES[name].effort_in_template is True
+        assert PROFILES[name].effort_levels == ("off", "low", "high", "xhigh")
+        assert PROFILES[name].reasoning_effort == effort
 
 
 @pytest.mark.parametrize(

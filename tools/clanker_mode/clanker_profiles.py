@@ -16,6 +16,7 @@ class Profile:
     return_timings: bool = False
     effort_levels: tuple[str, ...] = ()
     numeric_effort_range: tuple[float, float] | None = None
+    effort_in_template: bool = False
     reasoning_effort: str | float | None = None
     temperature: float | None = None
     max_output_tokens: int | None = None
@@ -62,7 +63,12 @@ class Profile:
         if self.return_timings:
             extra["return_timings"] = True
         if isinstance(self.reasoning_effort, str):
-            options["reasoning_effort"] = self.reasoning_effort
+            if self.effort_in_template:
+                extra["chat_template_kwargs"] = {
+                    "reasoning_effort": self.reasoning_effort
+                }
+            else:
+                options["reasoning_effort"] = self.reasoning_effort
         elif self.reasoning_effort is not None:
             extra["chat_template_kwargs"] = {"reasoning_effort": self.reasoning_effort}
         if extra:
@@ -93,19 +99,22 @@ QWEN4 = Profile(
     base_url="http://build21:8032/v1",
     model="qwen4-35b-a3b",
     # The Hugging Face page lists xhigh/high/low for thinking and off to
-    # disable it. This engine accepts none as the no-thinking alias.
-    effort_levels=("none", "low", "high", "xhigh"),
+    # disable it. This endpoint applies these through the chat template, so
+    # named efforts go via chat_template_kwargs rather than the OpenAI field
+    # (which instead validates none/minimal/medium/max and rejects off).
+    effort_levels=("off", "low", "high", "xhigh"),
+    effort_in_template=True,
 )
 DEFAULT_PROFILE = DEEPSEEK.name
 DEEPSEEK_LOW = replace(DEEPSEEK, name="deepseek-low", reasoning_effort="low")
 DEEPSEEK_NONE = replace(DEEPSEEK, name="deepseek-none", reasoning_effort="none")
 INKLING_LOW = replace(INKLING, name="inkling-low", reasoning_effort="low")
 DEEPSEEK_PROFILES = (DEEPSEEK, DEEPSEEK_LOW, DEEPSEEK_NONE)
-QWEN4_NONE = replace(QWEN4, name="qwen4-none", reasoning_effort="none")
+QWEN4_OFF = replace(QWEN4, name="qwen4-off", reasoning_effort="off")
 QWEN4_LOW = replace(QWEN4, name="qwen4-low", reasoning_effort="low")
 QWEN4_HIGH = replace(QWEN4, name="qwen4-high", reasoning_effort="high")
 QWEN4_XHIGH = replace(QWEN4, name="qwen4-xhigh", reasoning_effort="xhigh")
-QWEN4_PROFILES = (QWEN4, QWEN4_NONE, QWEN4_LOW, QWEN4_HIGH, QWEN4_XHIGH)
+QWEN4_PROFILES = (QWEN4, QWEN4_OFF, QWEN4_LOW, QWEN4_HIGH, QWEN4_XHIGH)
 PROFILES = {
     p.name: p
     for p in (*DEEPSEEK_PROFILES, INKLING, INKLING_LOW, *QWEN4_PROFILES)
