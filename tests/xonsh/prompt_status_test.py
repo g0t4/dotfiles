@@ -17,7 +17,7 @@ import test_support
 
 def run_prompt(tmp_path, source):
     """Run a snippet in a fresh xonsh that has sourced prompt.xsh."""
-    rc = os.path.abspath(os.path.join("..", "..", ".config", "xonsh", "rc.d", "prompt.xsh"))
+    rc = str(test_support.REPO_ROOT / ".config/xonsh/rc.d/prompt.xsh")
     runner = tmp_path / "prompt_runner.xsh"
     with open(runner, "w") as f:
         f.write(f"source {rc!r}\n{source}\n")
@@ -56,3 +56,16 @@ print('1' in _prompt_status())
 """)
     assert cp.returncode == 0, cp.stderr
     assert "True" in cp.stdout
+
+
+
+def test_pipeline_uses_command_return_code_for_missing_stage(tmp_path):
+    cp = run_prompt(tmp_path, """
+from types import SimpleNamespace
+XSH.lastcmd = SimpleNamespace(pipestatus=[0, None])
+_wes_prompt_record_status('first | second', 1)
+_wes_prompt_choose_status()
+print(_prompt_state['statuses'], _prompt_state['show_status'])
+""")
+    assert cp.returncode == 0, cp.stderr
+    assert cp.stdout.strip() == "[0, 1] True"

@@ -168,10 +168,8 @@ def _prompt_pipeline_status(rtn, cmd):
     # Python commands leave the previous subprocess pipeline in lastcmd.
     if "|" not in cmd or not statuses:
         statuses = [rtn]
-    # A ctrl-c / interrupted command leaves rtn=None (xonsh fires
-    # on_postcommand with rtn=history.last_cmd_rtn, which is unset if the
-    # command never completed). Drop it so we don't render a bogus status.
-    return [rtn if status is None else status for status in statuses if status is not None]
+    resolved = (rtn if status is None else status for status in statuses)
+    return [status for status in resolved if status is not None]
 
 
 @events.on_postcommand
