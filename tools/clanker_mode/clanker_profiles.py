@@ -88,12 +88,28 @@ INKLING = Profile(
     effort_levels=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
     numeric_effort_range=(0, 0.99),
 )
+QWEN4 = Profile(
+    name="qwen4-35b-a3b",
+    base_url="http://build21:8032/v1",
+    model="qwen4-35b-a3b",
+    # The Hugging Face page lists xhigh/high/low for thinking and off to
+    # disable it. This engine accepts none as the no-thinking alias.
+    effort_levels=("none", "low", "high", "xhigh"),
+)
 DEFAULT_PROFILE = DEEPSEEK.name
 DEEPSEEK_LOW = replace(DEEPSEEK, name="deepseek-low", reasoning_effort="low")
 DEEPSEEK_NONE = replace(DEEPSEEK, name="deepseek-none", reasoning_effort="none")
 INKLING_LOW = replace(INKLING, name="inkling-low", reasoning_effort="low")
 DEEPSEEK_PROFILES = (DEEPSEEK, DEEPSEEK_LOW, DEEPSEEK_NONE)
-PROFILES = {p.name: p for p in (*DEEPSEEK_PROFILES, INKLING, INKLING_LOW)}
+QWEN4_NONE = replace(QWEN4, name="qwen4-none", reasoning_effort="none")
+QWEN4_LOW = replace(QWEN4, name="qwen4-low", reasoning_effort="low")
+QWEN4_HIGH = replace(QWEN4, name="qwen4-high", reasoning_effort="high")
+QWEN4_XHIGH = replace(QWEN4, name="qwen4-xhigh", reasoning_effort="xhigh")
+QWEN4_PROFILES = (QWEN4, QWEN4_NONE, QWEN4_LOW, QWEN4_HIGH, QWEN4_XHIGH)
+PROFILES = {
+    p.name: p
+    for p in (*DEEPSEEK_PROFILES, INKLING, INKLING_LOW, *QWEN4_PROFILES)
+}
 
 
 def selected_profile(xsh, name=None):
