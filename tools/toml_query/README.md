@@ -14,7 +14,14 @@ cat pyproject.toml | toml_query project.scripts   # read from stdin
 
 The path is dot-separated. Use `.` for the whole document. Tables render as
 `key = value` lines (so `project.scripts` gives one line per script), arrays
-render inline, and scalars print bare.
+and nested tables render indented across multiple lines so they're readable,
+and scalars print bare. Pass `-c`/`--compact` to collapse tables and arrays
+onto a single line instead (like `jq -c`):
+
+```sh
+toml_query project.dependencies pyproject.toml     # readable, multi-line
+toml_query project.dependencies pyproject.toml -c  # one compact line
+```
 
 Both `toml_query <path> <file>` and `toml_query <file> <path>` work. A file
 first lets you change the query path without ARROWING BACK over the filename.

@@ -25,8 +25,10 @@ root table's keys.
 
 Output is plain text (one value per line) for scalar values, arrays, and
 tables, with TOML-ish rendering suitable for humans and for further piping.
-On a live terminal the output is colorized with wes.syntax's TOML palette;
-piped output stays clean for downstream tools.
+Tables and arrays are expanded across indented lines by default so they are
+readable; pass ``-c``/``--compact`` to render them on a single line (like
+``jq -c``). On a live terminal the output is colorized with wes.syntax's TOML
+palette; piped output stays clean for downstream tools.
 This is a pure-stdlib tool: it reads with ``tomllib`` (Python 3.11+).
 """
 
@@ -134,24 +136,52 @@ def _scalar(value: Any) -> str:
     return str(value)
 
 
-def _render_nested(value: Any) -> str:
+def _render_nested(value: Any, indent: int = 0, compact: bool = False) -> str:
+    """Render a nested table/array/scalar, indenting when ``compact`` is false.
+
+    In compact mode the whole value is a single line (TOML-ish, jq's ``-c``).
+    Otherwise nested tables and arrays are expanded onto multiple indented
+    lines so the output is readable.
+    """
     if isinstance(value, dict):
-        return "{" + ", ".join(
-            f"{key} = {_render_nested(member) if isinstance(member, (dict, list)) else _scalar(member)}"
-            for key, member in value.items()
-        ) + "}"
+        if not value:
+            return "{}"
+        if compact:
+            inner = ", ".join(
+                f"{key} = {_render_nested(member, 0, True)}"
+                for key, member in value.items()
+            )
+            return "{" + inner + "}"
+        pad = "  " * indent
+        lines = []
+        for key, member in value.items():
+            rendered = _render_nested(member, indent + 1, compact)
+            lines.append(f"{pad}  {key} = {rendered}")
+        return "{\n" + "\n".join(lines) + "\n" + pad + "}"
     if isinstance(value, list):
-        return "[" + ", ".join(
-            _render_nested(item) if isinstance(item, (dict, list)) else _scalar(item)
+        if not value:
+            return "[]"
+        if compact:
+            inner = ", ".join(_render_nested(item, 0, True) for item in value)
+            return "[" + inner + "]"
+        pad = "  " * indent
+        lines = [
+            f"{pad}  {_render_nested(item, indent + 1, compact)}"
             for item in value
-        ) + "]"
+        ]
+        body = "\n".join(line if i == len(lines) - 1 else line + "," for i, line in enumerate(lines))
+        return "[\n" + body + "\n" + pad + "]"
     return _scalar(value)
 
 
-def _render_stream(values: Iterator[Any]) -> Iterator[str]:
+def _render_stream(values: Iterator[Any], compact: bool = False) -> Iterator[str]:
     """Yield one line per value, following a value into nested collections."""
     for value in values:
         if isinstance(value, dict):
+            if compact:
+                # A queried table collapses to one compact line, like jq's -c.
+                yield _render_nested(value, 0, True)
+                continue
             # A table is rendered as one key = value line per member, so the
             # entries of e.g. ``project.scripts`` come out one per line.
             for key, member in value.items():
@@ -160,12 +190,12 @@ def _render_stream(values: Iterator[Any]) -> Iterator[str]:
                 else:
                     yield f"{key} = {_scalar(member)}"
         elif isinstance(value, list):
-            yield _render_nested(value)
+            yield _render_nested(value, 0, compact)
         else:
             yield _scalar(value)
 
 
-def query(text: str, path: str) -> list[str]:
+def query(text: str, path: str, compact: bool = False) -> list[str]:
     """Run a query against TOML text (not a file), returning rendered lines."""
     data = tomllib.loads(text)
     parts, want_keys = _split_path(path)
@@ -173,7 +203,7 @@ def query(text: str, path: str) -> list[str]:
         return resolve_keys(data, path)
     value = resolve(data, path)
     if isinstance(value, (dict, list)):
-        return list(_render_stream([value]))
+        return list(_render_stream([value], compact=compact))
     return [_scalar(value)]
 
 
@@ -183,6 +213,10 @@ def main(
     stdout: Any = None,
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    compact = False
+    if "--compact" in argv or "-c" in argv:
+        compact = True
+        argv = [arg for arg in argv if arg not in ("-c", "--compact")]
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
@@ -212,7 +246,7 @@ def main(
         else:
             value = resolve(data, path)
             rendered = (
-                list(_render_stream([value]))
+                list(_render_stream([value], compact=compact))
                 if isinstance(value, (dict, list))
                 else [_scalar(value)]
             )

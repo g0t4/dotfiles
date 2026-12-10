@@ -41,6 +41,12 @@ def test_query_single_script_entry():
 
 def test_query_dependencies_is_a_list():
     assert query(PYPROJECT, "project.dependencies") == [
+        "[\n  \"rich\",\n  \"xonsh\",\n  \"pytest\"\n]"
+    ]
+
+
+def test_query_dependencies_is_a_list_compact():
+    assert query(PYPROJECT, "project.dependencies", compact=True) == [
         '["rich", "xonsh", "pytest"]'
     ]
 
