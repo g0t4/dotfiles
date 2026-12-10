@@ -59,6 +59,11 @@ def _strip_json_comments(text: str) -> str:
     never treated as a comment. Trailing commas (a comma before ``]``/``}``)
     are also removed, which JSONC tolerates.
     """
+    return _strip_trailing_commas(_strip_comments(text))
+
+
+def _strip_comments(text: str) -> str:
+    """Remove ``//`` and ``/* */`` comments, preserving string literals."""
     out: list[str] = []
     idx = 0
     length = len(text)
@@ -96,6 +101,37 @@ def _strip_json_comments(text: str) -> str:
             while idx + 1 < length and not (text[idx] == "*" and text[idx + 1] == "/"):
                 idx += 1
             idx += 2
+            continue
+        out.append(char)
+        idx += 1
+    return "".join(out)
+
+
+def _strip_trailing_commas(text: str) -> str:
+    """Remove trailing commas (a comma before ``]``/``}``), which JSONC allows."""
+    out: list[str] = []
+    idx = 0
+    length = len(text)
+    in_string = False
+    while idx < length:
+        char = text[idx]
+        next_char = text[idx + 1] if idx + 1 < length else ""
+        if in_string:
+            out.append(char)
+            if char == '"':
+                backslashes = 0
+                back = idx - 1
+                while back >= 0 and text[back] == "\\":
+                    backslashes += 1
+                    back -= 1
+                if backslashes % 2 == 0:
+                    in_string = False
+            idx += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            idx += 1
             continue
         # Trailing comma: a ``,`` whose next non-space character closes a
         # container. Drop it and any whitespace (but keep the newline).

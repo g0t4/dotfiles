@@ -52,6 +52,22 @@ def test_trailing_comma_removed():
     assert query(commented, ".scripts") == ['{\n  "x": "y"\n}']
 
 
+def test_trailing_comma_with_comment_between():
+    # A trailing comma followed by a comment (not just whitespace) before the
+    # closing bracket must still be stripped. Comments are removed first.
+    commented = (
+        '{\n'
+        '  "agent": {\n'
+        '    "model": "x",\n'
+        '    // commented-out extra\n'
+        '    // fields\n'
+        '  },\n'
+        '  "vim": true\n'
+        '}'
+    )
+    assert query(commented, ".agent | keys") == ['[\n  "model"\n]']
+
+
 def test_scalar_name():
     assert query(TEXT, ".name") == ['"dotfiles"']
 
