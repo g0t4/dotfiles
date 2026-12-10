@@ -52,6 +52,28 @@ def _nvidia_cmdline(pid):
     return cmd
 
 
+def _gpu_header_and_vram(dev, colors):
+    """Return ``(GPU header, VRAM line)`` rich Text pair for one device."""
+    total, used = dev["total_mib"], dev["used_mib"]
+    pct = (used / total * 100) if total else 0
+
+    head = Text()
+    head.append(f"GPU {dev['index']}", style=f"bold {colors['number']}")
+    head.append(" · ", style=colors["operator"])
+    head.append(dev["name"], style=colors["type"])
+
+    free = total - used
+    vram = Text()
+    vram.append("VRAM ", style=colors["comment"])
+    vram.append(f"{_fmt_mib(used)}", style=f"bold {colors['func']}")
+    vram.append(f" / {_fmt_mib(total)} ", style=colors["text"])
+    vram.append(f"({pct:.0f}%)", style=colors["comment"])
+    if free:
+        vram.append(" · ", style=colors["operator"])
+        vram.append(f"{_fmt_mib(free)} free", style=colors["text"])
+    return head, vram
+
+
 def _fmt_mib(n):
     """Format a MiB count as a human-readable amount (MiB or GiB)."""
     if n >= 1024:
@@ -246,72 +268,64 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
     console = Console(file=stream, width=columns)
 
     colors = load_palette()
-    dev_idx_style = f"bold {colors['number']}"
-    dev_name_style = colors["type"]
-    sep_style = colors["operator"]
     pid_style = f"bold {colors['number']}"
     mem_style = f"bold {colors['func']}"
     text_style = colors["text"]
 
     if short:
-        summary = Table(box=None, show_edge=False, show_header=True,
-                        header_style="bold", pad_edge=False, padding=(0, 2))
-        summary.add_column("PID", justify="right", style=pid_style, no_wrap=True)
-        summary.add_column("MODEL", style=f"bold {colors['string']}", overflow="fold")
-        summary.add_column("BACKEND", style=f"bold {colors['keyword']}", no_wrap=True)
-        summary.add_column("HOST", style=text_style, no_wrap=True)
-        summary.add_column("PORT", style=text_style, no_wrap=True)
-        summary.add_column("SERVICE", style=text_style, no_wrap=True)
         ports_by_container = _docker_container_ports()
         for uuid in shown:
-            for pid, _, proc in devices[uuid]["procs"]:
-                info, _ = parse_process(proc)
-                na = colors["comment"]
-                model = info["model"] or "n/a"
-                backend = info["backend"] or "n/a"
-                host = info["host"] or "n/a"
-                port = info["port"] or "n/a"
-                service = _service_name(pid) or "n/a"
-                # Containerised backends (e.g. vllm) have no --port on the
-                # cmdline; fall back to the docker-published host port.
-                docker = ports_by_container.get(service)
-                if docker and port == "n/a":
-                    port = ", ".join(map(str, docker))
-                summary.add_row(
-                    pid,
-                    Text(model, style=f"bold {colors['string']}" if info["model"] else na),
-                    Text(backend, style=f"bold {colors['keyword']}" if info["backend"] else na),
-                    Text(host, style=text_style if info["host"] else na),
-                    Text(port, style=text_style if port != "n/a" else na),
-                    Text(service, style=text_style if service != "n/a" else na),
-                )
-        console.print(summary)
+            dev = devices[uuid]
+            head, vram = _gpu_header_and_vram(dev, colors)
+            # Short view renders each GPU as a standalone section at full
+            # width; nesting the table in a tree would narrow the MODEL
+            # column and mangle long model names.
+            console.print(head)
+            console.print(vram)
+
+            if not dev["procs"]:
+                console.print("(no compute processes)")
+            else:
+                summary = Table(box=None, show_edge=False, show_header=True,
+                                header_style="bold", pad_edge=False, padding=(0, 2))
+                summary.add_column("PID", justify="right", style=pid_style, no_wrap=True)
+                summary.add_column("MODEL", style=f"bold {colors['string']}", overflow="fold")
+                summary.add_column("BACKEND", style=f"bold {colors['keyword']}", no_wrap=True)
+                summary.add_column("HOST", style=text_style, no_wrap=True)
+                summary.add_column("PORT", style=text_style, no_wrap=True)
+                summary.add_column("SERVICE", style=text_style, no_wrap=True)
+                for pid, _, proc in dev["procs"]:
+                    info, _ = parse_process(proc)
+                    na = colors["comment"]
+                    model = info["model"] or "n/a"
+                    backend = info["backend"] or "n/a"
+                    host = info["host"] or "n/a"
+                    port = info["port"] or "n/a"
+                    service = _service_name(pid) or "n/a"
+                    # Containerised backends (e.g. vllm) have no --port on the
+                    # cmdline; fall back to the docker-published host port.
+                    docker = ports_by_container.get(service)
+                    if docker and port == "n/a":
+                        port = ", ".join(map(str, docker))
+                    summary.add_row(
+                        pid,
+                        Text(model, style=f"bold {colors['string']}" if info["model"] else na),
+                        Text(backend, style=f"bold {colors['keyword']}" if info["backend"] else na),
+                        Text(host, style=text_style if info["host"] else na),
+                        Text(port, style=text_style if port != "n/a" else na),
+                        Text(service, style=text_style if service != "n/a" else na),
+                    )
+                console.print(summary)
+            console.print()
         return 0
 
     root = TreeWrapper.hidden_root()
 
     for uuid in shown:
         dev = devices[uuid]
-        total, used = dev["total_mib"], dev["used_mib"]
-        pct = (used / total * 100) if total else 0
-
-        # GPU header: index and name/type.
-        head = Text()
-        head.append(f"GPU {dev['index']}", style=dev_idx_style)
-        head.append(" · ", style=sep_style)
-        head.append(dev["name"], style=dev_name_style)
+        # GPU header and VRAM usage line.
+        head, vram = _gpu_header_and_vram(dev, colors)
         gpu = root.add(head)
-
-        # VRAM usage line.
-        free = total - used
-        vram = Text()
-        vram.append("VRAM ", style=colors["comment"])
-        vram.append(f"{_fmt_mib(used)}", style=f"bold {colors['func']}")
-        vram.append(f" / {_fmt_mib(total)} ", style=text_style)
-        vram.append(f"({pct:.0f}%)", style=colors["comment"])
-        if free:
-            vram.append(" · ", style=sep_style)
-            vram.append(f"{_fmt_mib(free)} free", style=text_style)
         gpu.add(vram)
 
         if not dev["procs"]:
