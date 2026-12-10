@@ -80,6 +80,14 @@ def _rich_styles(colors: dict[str, str]) -> dict[str, StyleType]:
         "traceback.title": Style(color=colors["error"], bold=True),
         "traceback.exc_type": Style(color=colors["error"], bold=True),
         "traceback.note": colors["string"],
+        # Operational status in CLI tools
+        "status.heading": Style(color=colors["section_header"], bold=True),
+        "status.active": Style(color=colors["builtin"], bold=True),
+        "status.waiting": Style(color=colors["comment_todo"], bold=True),
+        "status.success": Style(color=colors["string"], bold=True),
+        "status.warning": Style(color=colors["number"], bold=True),
+        "status.error": Style(color=colors["error"], bold=True),
+        "status.detail": colors["punctuation"],
         # iso8601 timestamps
         "iso8601.date": colors["number"],
         "iso8601.time": colors["number"],

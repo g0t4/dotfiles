@@ -32,6 +32,14 @@ def test_repr_styles_map_to_palette_roles():
     assert theme.styles["repr.brace"].color == Color.parse(colors["punctuation"])
 
 
+def test_operational_status_styles_follow_palette_roles():
+    colors, _ = load_style()
+    theme = wes_theme()
+    assert theme.styles["status.active"].color == Color.parse(colors["builtin"])
+    assert theme.styles["status.waiting"].color == Color.parse(colors["comment_todo"])
+    assert theme.styles["status.error"].color == Color.parse(colors["error"])
+
+
 def test_unmapped_rich_names_fall_back_to_defaults():
     theme = wes_theme()
     assert theme.styles["bold"].bold
