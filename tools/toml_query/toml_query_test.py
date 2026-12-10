@@ -1,6 +1,14 @@
 import pytest
 
-from toml_query import emit, TomlQueryError, main, query, resolve
+from toml_query import (
+    _complete_toml_keys,
+    emit,
+    TomlQueryError,
+    main,
+    query,
+    resolve,
+    xonsh_complete,
+)
 
 
 PYPROJECT = """
@@ -222,6 +230,44 @@ def test_emit_terminal_uses_wes_syntax_by_default_colors():
     # indirectly via the color-escape-free fallback below.
     emit(["name = 'x'"], stdout=buffer)
     assert "name = 'x'" in buffer.getvalue()
+
+
+def test_complete_keys_at_root():
+    data = _load_text(PYPROJECT)
+    assert "project" in _complete_toml_keys(data, "")
+    assert ".project" in _complete_toml_keys(data, ".")
+
+
+def test_complete_keys_partial_top_level():
+    data = _load_text(PYPROJECT)
+    assert ".project" in _complete_toml_keys(data, ".pro")
+
+
+def test_complete_keys_nested_after_dot():
+    data = _load_text(PYPROJECT)
+    out = _complete_toml_keys(data, "project.")
+    assert "project.scripts" in out
+    assert "project.name" in out
+
+
+def test_complete_keys_partial_nested():
+    data = _load_text(PYPROJECT)
+    out = _complete_toml_keys(data, "project.scr")
+    assert out == ["project.scripts"]
+
+
+def test_xonsh_complete_uses_discovered_file():
+    from types import SimpleNamespace
+
+    def ctx(args_before, prefix, arg_index):
+        return SimpleNamespace(
+            args=[SimpleNamespace(value=a) for a in ["toml_query"] + args_before],
+            arg_index=arg_index,
+            prefix=prefix,
+        )
+
+    completions = list(xonsh_complete(ctx([], ".pro", 1)))
+    assert ".project" in completions
 
 
 def _run_main_with_stdin(argv, stdin_text):

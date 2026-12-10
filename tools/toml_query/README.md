@@ -25,9 +25,10 @@ toml_query project.dependencies pyproject.toml -c  # one compact line
 
 Both `toml_query <path> <file>` and `toml_query <file> <path>` work. A file
 first lets you change the query path without ARROWING BACK over the filename.
-Typing `tq` in Xonsh expands to `toml_query pyproject.toml ` with the cursor
-ready at the end, so you can immediately type a path like `project.scripts
-keys` without arrowing over the filename.
+Typing `tq` in Xonsh expands to `toml_query  pyproject.toml` with the cursor
+ready between them, so you can immediately type a path like `project.scripts
+keys` without arrowing over the filename. `tqc` does the same but adds `-c`
+for compact single-line output.
 
 A trailing `keys` operation lists a table's key names (jq-style):
 
@@ -51,4 +52,6 @@ On a live terminal the output is colorized with `wes.syntax`'s TOML palette
 output stays plain so other tools can consume it unchanged.
 
 Powered by the stdlib `tomllib` (Python 3.11+). Xonsh registers `tq` as an
-abbreviation for `toml_query`.
+abbreviation for `toml_query`, and the `xompletions` system completes the
+dotted path against the file on disk (deriving keys and offering the `keys`
+operation).

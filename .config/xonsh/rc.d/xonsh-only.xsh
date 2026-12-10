@@ -342,7 +342,8 @@ reminder_abbr("replace_smart_quotes", f"""
 # * python tools
 abbr("cs", "color_shifter")
 abbr("cc", "colorcode")
-abbr("tq", "toml_query pyproject.toml %", cursor_marker="%")
+abbr("tq", "toml_query % pyproject.toml", cursor_marker="%")
+abbr("tqc", "toml_query % pyproject.toml -c", cursor_marker="%")
 abbr("h", "highlight")
 
 # * nvim

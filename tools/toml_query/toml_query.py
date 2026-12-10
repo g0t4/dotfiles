@@ -281,5 +281,110 @@ def emit(lines: list[str], *, stdout: Any = None) -> None:
     print(text, file=stream)
 
 
+def discover_default_toml_file(start: Path | None = None) -> Path | None:
+    """Find a likely TOML file to query in the current directory tree."""
+    directory = start or Path.cwd()
+    prefer = ("pyproject.toml", "Cargo.toml")
+    for current in (directory, *directory.parents):
+        for name in prefer:
+            candidate = current / name
+            if candidate.is_file():
+                return candidate
+        if current == directory:
+            toml_files = sorted(current.glob("*.toml"))
+            if toml_files:
+                return toml_files[0]
+    return None
+
+
+def _toml_resolve(data: dict, path: str) -> Any | None:
+    """Return the value at ``path`` when it is a single value (not a stream)."""
+    parts, want_keys = _split_path(path)
+    if want_keys:
+        return None
+    try:
+        return resolve(data, path)
+    except TomlQueryError:
+        return None
+
+
+def _complete_toml_keys(data: dict, prefix: str) -> list[str]:
+    """Complete a dotted TOML path against ``data``."""
+    prefix = prefix or ""
+    if not prefix:
+        return sorted(key for key in data)
+
+    if prefix == ".":
+        return sorted("." + key for key in data)
+
+    # A trailing ``keys`` operation word (bare or after a space).
+    if prefix.endswith(" keys") or prefix == "keys":
+        return [prefix]
+
+    # A trailing ``.``: offer the keys of the table at the preceding path.
+    if prefix.endswith("."):
+        head_expr = prefix[:-1]
+        current = _toml_resolve(data, head_expr)
+        if isinstance(current, dict):
+            return sorted(
+                (head_expr + "." + key if head_expr else "." + key)
+                for key in current
+            )
+        return []
+
+    # Split on the last ``.``; the head may be empty (a leading-dot key).
+    if "." in prefix:
+        dot = prefix.rfind(".")
+        head_expr = prefix[:dot]
+        partial = prefix[dot + 1 :]
+    else:
+        head_expr = ""
+        partial = prefix
+
+    head_value = _toml_resolve(data, head_expr) if head_expr else data
+    if not isinstance(head_value, dict):
+        return []
+
+    return sorted(
+        (head_expr + "." + key if head_expr else "." + key)
+        for key in head_value
+        if key.startswith(partial)
+    )
+
+
+def xonsh_complete(ctx: Any) -> list[str]:
+    """Entry point for the Xonsh xompletion system (real, module-level)."""
+    args_before = [arg.value for arg in ctx.args[1 : ctx.arg_index]]
+    prefix = ctx.prefix or ""
+
+    file_path = None
+    for arg in args_before:
+        if arg in ("-c", "--compact"):
+            continue
+        if _is_file_path(arg):
+            file_path = Path(arg)
+
+    if file_path is None:
+        found = discover_default_toml_file()
+        if found is not None:
+            file_path = found
+
+    # A bare .toml token is the file argument; let the default Xonsh file
+    # completer run.
+    if prefix.endswith(".toml") and not args_before:
+        return []
+
+    if file_path is None:
+        return ["keys", "project", "tool"]
+
+    try:
+        data = _load(str(file_path))
+    except (OSError, TomlQueryError, tomllib.TOMLDecodeError):
+        return ["keys", "project", "tool"]
+
+    candidates = _complete_toml_keys(data, prefix)
+    return [candidate for candidate in candidates if candidate.startswith(prefix)]
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
