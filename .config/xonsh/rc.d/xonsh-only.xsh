@@ -345,6 +345,7 @@ abbr("cc", "colorcode")
 abbr("tq", "toml_query % pyproject.toml", cursor_marker="%")
 abbr("tqc", "toml_query % pyproject.toml -c", cursor_marker="%")
 abbr("h", "highlight")
+abbr("jq", "json_query %", cursor_marker="%")
 
 # * nvim
 _nvim_timing = 'python3 "$WES_DOTFILES/tools/nvim_startup_profile.py"'
