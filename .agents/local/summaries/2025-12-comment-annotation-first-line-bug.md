@@ -1,7 +1,11 @@
 # Comment annotations don't highlight on the first line (upstream treesitter bug)
 
-**Status:** diagnosed, upstream (Neovim 0.12.5). No fix applied yet — revisit when
-filing the bug report or when moving annotations out of treesitter predicates.
+**Status:** SUPERSEDED — fixed 2026-12-10 in commit `c13e71218`. The "upstream"
+diagnosis was incomplete: the trigger is query STRUCTURE (multiple alternatives in one
+`[...]` block make `#match?` silently fail on row 0), not an unfixable nvim bug —
+single-alternative blocks per capture color the first line fine. Also: a `(#set!)` in
+the same pattern as a `(#match?)` disables filtering entirely. Full story, verification
+recipes and probe cheat-sheet: `.agents/recaps/2026-12-10-markdown-comment-annotations.md`.
 
 ## Symptom
 
