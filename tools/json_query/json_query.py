@@ -22,8 +22,11 @@ recurse is not supported (see ``--recurse`` if you actually want it).
 
 Output is plain JSON, one value per line. Nested objects and arrays expand
 across indented lines by default so they are readable; pass ``-c``/``--compact``
-to render them on a single line (like ``jq -c``). On a live terminal the output
-is colorized with wes.syntax's JSON palette; piped output stays clean for
+to render them on a single line (like ``jq -c``). Pass ``-r``/``--raw`` to
+emit string scalars without quotes (like ``jq -r``). ``select(...)`` filters
+the stream to values matching a boolean condition, e.g.
+``.users[] | select(.name == "alice")``. On a live terminal the output is
+colorized with wes.syntax's JSON palette; piped output stays clean for
 downstream tools.
 
 The expression may be written as one quoted argument or as several bare
@@ -147,6 +150,8 @@ OPERATORS = {
     "to_entries",
     "from_entries",
 }
+
+COMPLETION_WORDS = OPERATORS | {"select"}
 
 
 def _typename(value: Any) -> str:
@@ -398,11 +403,175 @@ def _stage_parts(stage: str) -> tuple[str, str | None]:
     return stage, None
 
 
+# -- select / conditions -----------------------------------------------------
+
+
+def _truthy(value: Any) -> bool:
+    """jq truthiness: only ``false`` and ``null`` are falsy."""
+    return value is not False and value is not None
+
+
+def _literal_parse(text: str) -> Any | None:
+    """Parse a literal (string, number, bool, null) or ``None`` for a path."""
+    text = text.strip()
+    if not text:
+        return None
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return None
+    if len(text) >= 2 and text[0] == "'" and text[-1] == "'":
+        return text[1:-1].replace("\\'", "'").replace('\\"', '"')
+    if text == "true":
+        return True
+    if text == "false":
+        return False
+    if text == "null":
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        pass
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    return None
+
+
+def _find_comparison(cond: str) -> tuple[str, str, str] | None:
+    """Find the first top-level comparison operator in ``cond``."""
+    operators = ("==", "!=", ">=", "<=", ">", "<")
+    depth = 0
+    quote: str | None = None
+    index = 0
+    while index < len(cond):
+        char = cond[index]
+        if quote is not None:
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in "\"'":
+            quote = char
+            index += 1
+            continue
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth = max(0, depth - 1)
+        if depth == 0:
+            two = cond[index : index + 2]
+            if two in operators:
+                return cond[:index], two, cond[index + 2 :]
+            if char in "><":
+                return cond[:index], char, cond[index + 1 :]
+        index += 1
+    return None
+
+
+def _split_logical(cond: str, word: str) -> list[str]:
+    """Split ``cond`` on top-level ``word`` (``and``/``or``) tokens."""
+    target = f" {word} "
+    result: list[str] = []
+    start = 0
+    index = 0
+    depth = 0
+    quote: str | None = None
+    while index < len(cond):
+        char = cond[index]
+        if quote is not None:
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in "\"'":
+            quote = char
+            index += 1
+            continue
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth = max(0, depth - 1)
+        if depth == 0 and cond[index : index + len(target)] == target:
+            result.append(cond[start:index])
+            index += len(target)
+            start = index
+            continue
+        index += 1
+    result.append(cond[start:])
+    return result
+
+
+def _resolve_side(value: Any, text: str) -> Any:
+    """Resolve a condition side: a literal or a path against ``value``."""
+    text = text.strip()
+    literal = _literal_parse(text)
+    if literal is not None:
+        return literal
+    try:
+        resolved = resolve_path(value, text)
+    except JsonQueryError:
+        return None
+    if len(resolved) == 1:
+        return resolved[0]
+    return resolved if resolved else None
+
+
+def _compare(left: Any, op: str, right: Any) -> bool:
+    if op == "==":
+        return left == right
+    if op == "!=":
+        return left != right
+    if left is None or right is None:
+        return False
+    try:
+        if op == "<":
+            return left < right
+        if op == ">":
+            return left > right
+        if op == "<=":
+            return left <= right
+        if op == ">=":
+            return left >= right
+    except TypeError:
+        return False
+    return False
+
+
+def _eval_condition(value: Any, cond: str) -> bool:
+    """Evaluate a ``select(...)`` boolean condition against ``value``."""
+    cond = cond.strip()
+    if not cond:
+        return True
+
+    or_parts = _split_logical(cond, "or")
+    if len(or_parts) > 1:
+        return any(_eval_condition(value, part) for part in or_parts)
+    and_parts = _split_logical(cond, "and")
+    if len(and_parts) > 1:
+        return all(_eval_condition(value, part) for part in and_parts)
+
+    comparison = _find_comparison(cond)
+    if comparison is not None:
+        left_text, op, right_text = comparison
+        return _compare(
+            _resolve_side(value, left_text),
+            op,
+            _resolve_side(value, right_text),
+        )
+    return _truthy(_resolve_side(value, cond))
+
+
 def apply_stage(stream: list[Any], stage: str) -> list[Any]:
     """Apply one ``|`` stage to a stream of values."""
     stripped = stage.strip()
     if not stripped:
         raise JsonQueryError("empty expression stage")
+    if stripped.startswith("select(") and stripped.endswith(")"):
+        condition = stripped[len("select(") : -1]
+        return [value for value in stream if _eval_condition(value, condition)]
     path, operator = _stage_parts(stripped)
     if path in ("", "[]"):
         # Bare iterate/operator applies to each current value.
@@ -517,10 +686,14 @@ def _render_nested(value: Any, indent: int = 0, compact: bool = False) -> str:
     return str(value)
 
 
-def _render_stream(values: list[Any], compact: bool = False) -> list[str]:
+def _render_stream(
+    values: list[Any], compact: bool = False, raw: bool = False
+) -> list[str]:
     lines: list[str] = []
     for value in values:
-        if isinstance(value, (dict, list)):
+        if isinstance(value, str) and raw:
+            lines.append(value)
+        elif isinstance(value, (dict, list)):
             if compact:
                 lines.append(_render_nested(value, 0, True))
             else:
@@ -547,11 +720,16 @@ def _scalar(value: Any) -> str:
     return str(value)
 
 
-def query(text: str, expr: str, compact: bool = False) -> list[str]:
+def query(
+    text: str,
+    expr: str,
+    compact: bool = False,
+    raw: bool = False,
+) -> list[str]:
     """Run a query against JSON text, returning rendered lines."""
     data = _load_json_text(text)
     values = evaluate(data, expr)
-    return _render_stream(values, compact=compact)
+    return _render_stream(values, compact=compact, raw=raw)
 
 
 # -- completion --------------------------------------------------------------
@@ -668,12 +846,12 @@ def complete_full(document: Any, prefix: str) -> list[str]:
     prefix = prefix or ""
     if not prefix:
         if not isinstance(document, dict):
-            return sorted(OPERATORS)
-        return sorted(OPERATORS) + sorted("." + key for key in document)
+            return sorted(COMPLETION_WORDS)
+        return sorted(COMPLETION_WORDS) + sorted("." + key for key in document)
 
     if prefix == ".":
         if not isinstance(document, dict):
-            return sorted(OPERATORS)
+            return sorted(COMPLETION_WORDS)
         return sorted("." + key for key in document)
 
     # Isolate the tail being completed (after the last pipe) and the base that
@@ -700,7 +878,7 @@ def _complete_tail(document: Any, incoming: list[Any], tail: str) -> list[str]:
     # A flush token after a pipe: offer the incoming stream's keys + operators.
     if not tail:
         keys = _stream_keys(incoming)
-        result = [operator for operator in OPERATORS if operator != "[]"]
+        result = [word for word in COMPLETION_WORDS if word != "[]"]
         result += ["." + key for key in keys]
         return sorted(set(result))
 
@@ -736,7 +914,7 @@ def _complete_tail(document: Any, incoming: list[Any], tail: str) -> list[str]:
         return ["." + key for key in keys if key.startswith(partial)]
 
     # A bare operator keyword (``ke`` → ``keys``) or complete operator.
-    op_matches = [op for op in OPERATORS if op.startswith(tail)]
+    op_matches = [op for op in COMPLETION_WORDS if op.startswith(tail)]
     return sorted(op_matches)
 
 
@@ -753,6 +931,8 @@ def xonsh_complete(ctx: Any) -> list[str]:
     for arg in args_before:
         if arg in ("-c", "--compact"):
             continue
+        if arg in ("-r", "--raw"):
+            continue
         if _is_file_path(arg):
             file_path = Path(arg)
 
@@ -766,12 +946,12 @@ def xonsh_complete(ctx: Any) -> list[str]:
         return []
 
     if file_path is None:
-        return sorted(OPERATORS)
+        return sorted(COMPLETION_WORDS)
 
     try:
         document = _load(str(file_path))
     except (OSError, json.JSONDecodeError):
-        return sorted(OPERATORS)
+        return sorted(COMPLETION_WORDS)
 
     candidates = complete_full(document, prefix)
     return [candidate for candidate in candidates if candidate.startswith(prefix)]
@@ -805,10 +985,13 @@ def main(
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     compact = False
+    raw = False
     filtered: list[str] = []
     for arg in argv:
         if arg in ("-c", "--compact"):
             compact = True
+        elif arg in ("-r", "--raw"):
+            raw = True
         elif arg in ("-h", "--help"):
             print(__doc__.strip())
             return 0
@@ -841,7 +1024,7 @@ def main(
         else:
             data = _load_stream(stdin)
         values = evaluate(data, expr)
-        lines = _render_stream(values, compact=compact)
+        lines = _render_stream(values, compact=compact, raw=raw)
     except (OSError, JsonQueryError, json.JSONDecodeError) as error:
         print(f"json_query: {error}", file=sys.stderr)
         return 1

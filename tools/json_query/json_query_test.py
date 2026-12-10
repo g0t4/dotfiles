@@ -143,6 +143,35 @@ def test_compact_mode_single_line():
     ]
 
 
+def test_raw_mode_unquotes_strings():
+    assert query(TEXT, ".users[0].name", raw=True) == ["alice"]
+
+
+def test_raw_mode_keeps_strings_in_nested_objects():
+    # ``-r`` only unquotes top-level string scalars; strings inside an
+    # object/array stay JSON-quoted.
+    lines = query(TEXT, ".users", compact=True, raw=True)
+    assert lines == ['[ { "name": "alice" }, { "name": "bob" } ]']
+
+
+def test_select_equality_filters_stream():
+    assert query(TEXT, '.users[] | select(.name == "alice") | .name') == [
+        '"alice"'
+    ]
+
+
+def test_select_comparison_and_logic():
+    assert query(TEXT, '.users[] | select(.name != "bob") | .name') == ['"alice"']
+    assert query(TEXT, '.users[] | select(.name == "alice" or .name == "bob") | .name') == [
+        '"alice"',
+        '"bob"',
+    ]
+
+
+def test_select_filters_nothing_when_condition_false():
+    assert query(TEXT, '.users[] | select(.name == "zoe") | .name') == []
+
+
 def test_scalar_iteration_raises():
     with pytest.raises(JsonQueryError):
         query(TEXT, ".name[]")

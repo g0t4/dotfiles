@@ -45,15 +45,22 @@ as a trailing word after a path (`project keys`) or after a pipe
 Use a comma to emit several results from the same input, e.g.
 `json_query '.scripts | keys, .deps | keys' package.json`.
 
+Use `select(...)` to filter the stream to values matching a boolean condition,
+e.g. `json_query '.users[] | select(.name == "alice") | .name' data.json`.
+Conditions support `==`, `!=`, `<`, `>`, `<=`, `>=`, and `and`/`or`, along
+with literal strings/numbers/booleans/null on either side.
+
 ## Output
 
 Nested objects and arrays expand across indented lines by default so the
 output is readable. Pass `-c`/`--compact` to render each value on a single
-line (like `jq -c`):
+line (like `jq -c`), and `-r`/`--raw` to unquote top-level string scalars
+(like `jq -r`):
 
 ```sh
 json_query .users data.json        # readable, multi-line
 json_query .users data.json -c     # one compact line
+json_query -r .name data.json      # bare string, no quotes
 ```
 
 Both `json_query <expr> <file>` and `json_query <file> <expr>` work. A file
