@@ -14,6 +14,11 @@ cat package.json | json_query .scripts          # read from stdin
 json_query package.json .scripts                # flipped: file first, expr last
 ```
 
+It reads JSONC-style JSON too: `//` line comments, `/* */` block comments, and
+trailing commas in objects/arrays are stripped before parsing (unlike `jq`,
+which requires strict JSON). Comment markers inside string literals like
+`"http://..."` are preserved.
+
 The expression is jq-style but simplified. Use `.` for the whole document,
 `.key` (or bare `key`) for a field, `[index]` for array elements, `[start:end]`
 for slices, and `[]` to iterate every array element (`.users[]`). The pipe

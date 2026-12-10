@@ -8,6 +8,7 @@ from json_query import (
     main,
     query,
     resolve_path,
+    _load_json_text,
 )
 
 
@@ -20,6 +21,35 @@ DOC = {
     "tags": ["a", "b", "a"],
 }
 TEXT = json.dumps(DOC)
+
+
+def test_line_comments_stripped():
+    commented = """
+    {
+      // a line comment
+      "name": "dotfiles",
+      /* a block comment */
+      "version": "0.1.0"
+    }
+    """
+    data = _load_json_text(commented)
+    assert data == {"name": "dotfiles", "version": "0.1.0"}
+
+
+def test_comments_inside_strings_preserved():
+    commented = '{"url": "http://example.com", "path": "a/*b*/c"}'
+    data = _load_json_text(commented)
+    assert data == {"url": "http://example.com", "path": "a/*b*/c"}
+
+
+def test_query_handles_commented_file():
+    commented = '{\n  // comment\n  "scripts": {"x": "y"}\n}'
+    assert query(commented, ".scripts") == ['{\n  "x": "y"\n}']
+
+
+def test_trailing_comma_removed():
+    commented = '{\n  "scripts": {"x": "y",},\n  "tags": ["a", "b",],\n}'
+    assert query(commented, ".scripts") == ['{\n  "x": "y"\n}']
 
 
 def test_scalar_name():

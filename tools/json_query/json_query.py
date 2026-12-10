@@ -48,13 +48,80 @@ class JsonQueryError(ValueError):
 # -- loading -----------------------------------------------------------------
 
 
+def _strip_json_comments(text: str) -> str:
+    """Remove ``//`` line and ``/* */`` block comments from JSONC text.
+
+    Comments are only stripped outside of string literals, so a URL or path
+    like ``"http://..."`` is left intact. A comment marker inside a string is
+    never treated as a comment. Trailing commas (a comma before ``]``/``}``)
+    are also removed, which JSONC tolerates.
+    """
+    out: list[str] = []
+    idx = 0
+    length = len(text)
+    in_string = False
+    while idx < length:
+        char = text[idx]
+        next_char = text[idx + 1] if idx + 1 < length else ""
+        if in_string:
+            out.append(char)
+            if char == '"':
+                # Toggle on an unescaped quote (handles ``\\`` runs).
+                backslashes = 0
+                back = idx - 1
+                while back >= 0 and text[back] == "\\":
+                    backslashes += 1
+                    back -= 1
+                if backslashes % 2 == 0:
+                    in_string = False
+            idx += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            idx += 1
+            continue
+        if char == "/" and next_char == "/":
+            # Skip to the end of line.
+            idx += 2
+            while idx < length and text[idx] not in "\r\n":
+                idx += 1
+            continue
+        if char == "/" and next_char == "*":
+            # Skip to the closing ``*/``.
+            idx += 2
+            while idx + 1 < length and not (text[idx] == "*" and text[idx + 1] == "/"):
+                idx += 1
+            idx += 2
+            continue
+        # Trailing comma: a ``,`` whose next non-space character closes a
+        # container. Drop it and any whitespace (but keep the newline).
+        if char == ",":
+            probe = idx + 1
+            while probe < length and text[probe] in " \t\r\n":
+                probe += 1
+            if probe < length and text[probe] in "]}":
+                # Skip just this comma; preserve the trailing newline so the
+                # closing bracket still starts on its own line.
+                idx += 1
+                continue
+        out.append(char)
+        idx += 1
+    return "".join(out)
+
+
+def _load_json_text(text: str) -> Any:
+    """Parse ``text`` as JSON, tolerating ``//`` and ``/* */`` comments."""
+    return json.loads(_strip_json_comments(text))
+
+
 def _load(path: str) -> Any:
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        return _load_json_text(handle.read())
 
 
 def _load_stream(stream: Any) -> Any:
-    return json.load(stream)
+    return _load_json_text(stream.read())
 
 
 def _is_file_path(arg: str) -> bool:
@@ -482,7 +549,7 @@ def _scalar(value: Any) -> str:
 
 def query(text: str, expr: str, compact: bool = False) -> list[str]:
     """Run a query against JSON text, returning rendered lines."""
-    data = json.loads(text)
+    data = _load_json_text(text)
     values = evaluate(data, expr)
     return _render_stream(values, compact=compact)
 
