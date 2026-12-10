@@ -33,6 +33,7 @@ This is a pure-stdlib tool: it reads with ``tomllib`` (Python 3.11+).
 from __future__ import annotations
 
 import sys
+import json
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -129,7 +130,7 @@ def _scalar(value: Any) -> str:
     if isinstance(value, bool):
         return str(value).lower()
     if isinstance(value, str):
-        return value
+        return json.dumps(value)
     return str(value)
 
 

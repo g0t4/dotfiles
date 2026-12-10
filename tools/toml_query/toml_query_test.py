@@ -19,29 +19,29 @@ wes_package = { path = "tools/wes_package", editable = true }
 
 
 def test_query_scalar_name():
-    assert query(PYPROJECT, "project.name") == ["dotfiles"]
+    assert query(PYPROJECT, "project.name") == ['"dotfiles"']
 
 
 def test_query_scalar_version():
-    assert query(PYPROJECT, "project.version") == ["0.1.0"]
+    assert query(PYPROJECT, "project.version") == ['"0.1.0"']
 
 
 def test_query_scripts_is_a_dict_of_entries():
     assert query(PYPROJECT, "project.scripts") == [
-        "colorcode = tools.colorcode.__main__:main",
-        "pstree_grep = tools.pstree_grep.cli:main",
+        'colorcode = "tools.colorcode.__main__:main"',
+        'pstree_grep = "tools.pstree_grep.cli:main"',
     ]
 
 
 def test_query_single_script_entry():
     assert query(PYPROJECT, "project.scripts.colorcode") == [
-        "tools.colorcode.__main__:main"
+        '"tools.colorcode.__main__:main"'
     ]
 
 
 def test_query_dependencies_is_a_list():
     assert query(PYPROJECT, "project.dependencies") == [
-        "[rich, xonsh, pytest]"
+        '["rich", "xonsh", "pytest"]'
     ]
 
 
@@ -53,7 +53,7 @@ def test_query_root_returns_top_level_keys():
 
 def test_query_nested_table_value():
     assert query(PYPROJECT, "tool.uv.sources.wes_package.path") == [
-        "tools/wes_package"
+        '"tools/wes_package"'
     ]
 
 
@@ -75,7 +75,7 @@ def test_keys_are_sorted_alphabetically():
 
 def test_leading_dot_path_matches_bare_path():
     assert query(PYPROJECT, ".project.scripts.colorcode") == [
-        "tools.colorcode.__main__:main"
+        '"tools.colorcode.__main__:main"'
     ]
 
 
@@ -86,7 +86,7 @@ def test_leading_dot_path_renders_table_same_as_bare():
 def test_keys_reserved_word_accessible_via_leading_dot():
     doc = 'keys = "literal"\nother = "x"\n'
     # a leading-dot path disambiguates: ".keys" is the literal key
-    assert query(doc, ".keys") == ["literal"]
+    assert query(doc, ".keys") == ['"literal"']
     # bare "keys" is the operation: it lists this table's keys
     assert query(doc, "keys") == ["keys", "other"]
 
@@ -121,8 +121,8 @@ def test_main_reads_file_and_prints_scripts(tmp_path):
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(PYPROJECT)
     lines = _run_main(["project.scripts", str(pyproject)])
-    assert "colorcode = tools.colorcode.__main__:main" in lines
-    assert "pstree_grep = tools.pstree_grep.cli:main" in lines
+    assert 'colorcode = "tools.colorcode.__main__:main"' in lines
+    assert 'pstree_grep = "tools.pstree_grep.cli:main"' in lines
 
 
 def test_main_missing_file_returns_nonzero(tmp_path):
@@ -151,7 +151,7 @@ def test_main_invalid_toml_returns_nonzero(tmp_path):
 
 def test_main_reads_stdin_when_no_file_arg():
     lines = _run_main_with_stdin(["project.scripts"], PYPROJECT)
-    assert "colorcode = tools.colorcode.__main__:main" in lines
+    assert 'colorcode = "tools.colorcode.__main__:main"' in lines
 
 
 def test_main_stdin_keys():
@@ -169,7 +169,7 @@ def test_main_flipped_file_first_path_second(tmp_path):
     pyproject.write_text(PYPROJECT)
     lines = _run_main(["project.scripts", str(pyproject)])
     # file-second form still works (backward compatible)
-    assert "colorcode = tools.colorcode.__main__:main" in lines
+    assert 'colorcode = "tools.colorcode.__main__:main"' in lines
 
 
 def test_main_flipped_file_first_detects_toml_ext(tmp_path):
@@ -177,7 +177,7 @@ def test_main_flipped_file_first_detects_toml_ext(tmp_path):
     pyproject.write_text(PYPROJECT)
     # file-first: the query path is the last arg, easy to edit
     lines = _run_main([str(pyproject), ".project.scripts"])
-    assert "colorcode = tools.colorcode.__main__:main" in lines
+    assert 'colorcode = "tools.colorcode.__main__:main"' in lines
 
 
 def test_main_file_first_with_keys_uses_last_arg_as_path(tmp_path):
@@ -192,7 +192,7 @@ def test_main_path_first_detected_by_existing_file_second(tmp_path):
     pyproject.write_text(PYPROJECT)
     # second arg is the file, first is the path (original style)
     lines = _run_main(["project.name", str(pyproject)])
-    assert lines == ["dotfiles"]
+    assert lines == ['"dotfiles"']
 
 
 def test_main_no_args_shows_help():
@@ -203,8 +203,8 @@ def test_emit_non_terminal_is_plain_text():
     import io
 
     buffer = io.StringIO()
-    emit(["colorcode = tools.colorcode.__main__:main"], stdout=buffer)
-    assert buffer.getvalue() == "colorcode = tools.colorcode.__main__:main\n"
+    emit(['colorcode = "tools.colorcode.__main__:main"'], stdout=buffer)
+    assert buffer.getvalue() == 'colorcode = "tools.colorcode.__main__:main"\n'
 
 
 def test_emit_terminal_uses_wes_syntax_by_default_colors():
