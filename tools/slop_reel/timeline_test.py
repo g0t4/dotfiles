@@ -12,6 +12,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from breath_detection import Breath
+from diagnostics import Diagnostic
 from timeline import Waveform
 
 app = QApplication([])
@@ -89,6 +90,30 @@ assert wave.toolTip() == "Click to seek"
 wave.set_breaths_visible(False)
 app.processEvents()
 assert wave.background.toImage() == linear_background.toImage()
+
+diagnostic = Diagnostic(
+    'warning', 20, 'Silence with minimal picture movement (2.5s)',
+    detector='silence-minimal-movement', start=0.2, end=0.7,
+)
+wave.set_diagnostics([diagnostic])
+app.processEvents()
+image = wave.background.toImage()
+assert image.pixelColor(wave.x_at(0.4), 5).name() == '#4a3424'
+QTest.mouseMove(wave, QPoint(wave.x_at(0.4), 5))
+assert 'Warning: Silence with minimal picture movement' in wave.toolTip()
+
+# The live clock follows the playhead instead of resizing an external control row.
+wave.set_diagnostics([])
+wave.set_position(0.25)
+app.processEvents()
+quarter = wave.grab().toImage()
+wave.set_position(0.75)
+app.processEvents()
+three_quarters = wave.grab().toImage()
+bottom = wave.height() - 2
+assert quarter.pixelColor(wave.x_at(0.25), bottom).name() == '#ffcc66'
+assert three_quarters.pixelColor(wave.x_at(0.75), bottom).name() == '#ffcc66'
+assert quarter != three_quarters
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

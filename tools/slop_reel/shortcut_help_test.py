@@ -23,14 +23,18 @@ class Review(Window):
         self.jumps = []
         self.zooms = []
         self.scrolls = []
+        self.speeds = []
+        self.playlist_moves = []
         self.word_toggles = 0
-        self.wave = SimpleNamespace(zoom=self.zooms.append, scroll_playhead=self.scrolls.append)
+        self.wave = SimpleNamespace(cycle_zoom=lambda: self.zooms.append('cycle'), scroll_playhead=self.scrolls.append)
         self.words_button = SimpleNamespace(click=self.toggle_words)
         self.log_scale_button = QPushButton('Log scale · L')
         self.log_scale_button.setCheckable(True)
         self.breaths_button = QPushButton('Breaths · B')
         self.breaths_button.setCheckable(True)
         self.jump_change = self.jumps.append
+        self.set_speed = self.speeds.append
+        self.navigate_playlist = self.playlist_moves.append
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -64,10 +68,16 @@ app.processEvents()
 QTest.keyClick(window.button, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_M)
 QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.AltModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
 QTest.keyClick(window.button, Qt.Key.Key_T)
-assert window.zooms == [1, 1, -1]
+assert window.speeds == [1, 1, -1, 0]
+assert window.playlist_moves == [1, -1]
+assert window.zooms == ['cycle']
 assert window.scrolls == [1, -1]
 assert window.word_toggles == 1
 QTest.keyClick(window.button, Qt.Key.Key_L)

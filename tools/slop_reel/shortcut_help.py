@@ -31,7 +31,10 @@ class ShortcutHelp(QDialog):
             ("Space", "Play / pause"),
             ("← / →", "Previous / next source frame"),
             ("↓ / ↑", "Previous / next material change"),
-            (command + "− / +", "Zoom the waveform timeline out / in"),
+            (command + "− / +", "Decrease / increase playback speed by 0.5×"),
+            (command + "0", "Reset playback speed to 1×"),
+            (command + "← / →", "Previous / next video in the playlist"),
+            ("M", "Cycle waveform timeline zoom"),
             (
                 "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
                 "Seek by a quarter of the visible timeline",

@@ -32,6 +32,7 @@ class Waveform(QWidget):
         self.word_starts = ()
         self.breaths_visible = False
         self.breaths = ()
+        self.diagnostics = ()
         self.background = None
         self.setFixedHeight(192)
         self.setMouseTracking(True)
@@ -77,6 +78,11 @@ class Waveform(QWidget):
         self.background = None
         self.update()
 
+    def set_diagnostics(self, diagnostics):
+        self.diagnostics = tuple(diagnostics)
+        self.background = None
+        self.update()
+
     def set_words(self, words):
         self.words = words
         self.word_starts = tuple(word.start for word in words)
@@ -95,6 +101,12 @@ class Waveform(QWidget):
             self.set_start(self.position - self.span / 2)
             self.background = None
             self.update()
+
+    def cycle_zoom(self):
+        self.level = (self.level + 1) % len(SCALES)
+        self.set_start(self.position - self.span / 2)
+        self.background = None
+        self.update()
 
     def scroll_playhead(self, direction):
         self.seek.emit(
@@ -123,6 +135,7 @@ class Waveform(QWidget):
         bottom = self.height() - 24
         top = p.fontMetrics().height() + 17 if self.words_visible else 0
         mid = (top + bottom) // 2
+        self.draw_diagnostics(p, top, bottom)
         if self.breaths_visible:
             self.draw_breaths(p, top, bottom)
         p.setPen(QColor("#2a3644"))
@@ -167,6 +180,16 @@ class Waveform(QWidget):
             p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
         p.end()
         return pixmap
+
+    def draw_diagnostics(self, p, top, bottom):
+        for diagnostic in self.diagnostics:
+            if diagnostic.end < self.start or diagnostic.start > self.start + self.span:
+                continue
+            left = max(0, self.x_at(diagnostic.start))
+            right = min(self.width(), self.x_at(diagnostic.end))
+            width = max(2, right - left)
+            p.fillRect(left, top, width, bottom - top, QColor("#4a3424"))
+            p.fillRect(left, top, width, 3, QColor("#ffb454"))
 
     def draw_breaths(self, p, top, bottom):
         first = bisect_right(self.breaths, self.start, key=lambda breath: breath.end)
@@ -225,8 +248,22 @@ class Waveform(QWidget):
         if self.words_visible and self.words:
             self.draw_words(p)
         p.setPen(QPen(QColor("#ffcc66"), 2))
-        x = min(self.width() - 1, self.x_at(self.position))
-        p.drawLine(x, 0, x, self.height())
+        x = min(self.width() - 1, max(0, self.x_at(self.position)))
+        label = f"{self.position:.3f}s"
+        label_width = p.fontMetrics().horizontalAdvance(label) + 10
+        label_height = p.fontMetrics().height() + 6
+        label_left = min(
+            max(0, self.width() - label_width),
+            max(0, x - label_width // 2),
+        )
+        label_rect = QRect(
+            label_left, self.height() - label_height, label_width, label_height
+        )
+        p.drawLine(x, 0, x, label_rect.top())
+        p.fillRect(label_rect, QColor("#171b23"))
+        p.drawRect(label_rect.adjusted(0, 0, -1, -1))
+        p.setPen(QColor("#fff1c2"))
+        p.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, label)
 
     def mousePressEvent(self, event):
         self.seek.emit(self.time_at(event.position().x()))
@@ -252,6 +289,14 @@ class Waveform(QWidget):
                     f"Predicted breath   {breath.start:.3f}–{breath.end:.3f}s"
                     f"   Peak score {breath.score:.2f}"
                 )
+        for diagnostic in self.diagnostics:
+            marker_end = max(diagnostic.end, diagnostic.start + 2 / self.scale)
+            if diagnostic.start <= position <= marker_end:
+                labels.append(
+                    f"{diagnostic.severity.title()}: {diagnostic.message}"
+                    f"   frame {diagnostic.absolute_frame_number}"
+                )
+                break
         tooltip = "\n".join(labels) or "Click to seek"
         if tooltip != self.toolTip():
             self.setToolTip(tooltip)

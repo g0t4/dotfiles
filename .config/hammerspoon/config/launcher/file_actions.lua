@@ -201,7 +201,7 @@ local function buildActions(paths)
     if allVideos(paths) then
         local appPath = hs.application.pathForBundleID(slopReelBundleID)
         table.insert(actions, {
-            text = "Open with Slop Reel",
+            text = "Open as Slop Reel Playlist",
             subText = summary,
             action = "open_slop_reel",
             paths = paths,
@@ -370,9 +370,31 @@ local function onChoice(choice)
         end
 
     elseif choice.action == "open_slop_reel" then
-        local args = {"-b", slopReelBundleID}
-        for _, path in ipairs(paths) do table.insert(args, path) end
-        M.openPath(args)
+        local manifest = os.tmpname() .. ".slop-reel-playlist"
+        local file, error = io.open(manifest, "w")
+        if not file then
+            log:error("Could not create Slop Reel playlist:", error)
+            hs.alert.show("Could not create Slop Reel playlist")
+            return
+        end
+        file:write(hs.json.encode({version = 1, paths = paths}))
+        file:close()
+        local task
+        task = hs.task.new(
+            "/usr/bin/open",
+            function(code, _, stderr)
+                if code ~= 0 then
+                    os.remove(manifest)
+                    log:error("Open Slop Reel playlist failed:", stderr)
+                    hs.alert.show("Could not open Slop Reel playlist")
+                end
+            end,
+            {"-b", slopReelBundleID, manifest}
+        )
+        if not task or not task:start() then
+            os.remove(manifest)
+            hs.alert.show("Could not start Slop Reel")
+        end
 
     elseif choice.action == "open_with" then
         -- Show app chooser for "Open With"

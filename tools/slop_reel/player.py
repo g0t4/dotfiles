@@ -93,6 +93,18 @@ class Player(QOpenGLWidget):
         self.engine.pause = True
         self.engine.command("frame-step" if direction > 0 else "frame-back-step")
 
+    @property
+    def speed(self):
+        return float(self.engine.speed or 1.0)
+
+    def change_speed(self, direction):
+        self.engine.speed = max(0.5, round(self.speed * 2 + direction) / 2)
+        return self.speed
+
+    def reset_speed(self):
+        self.engine.speed = 1.0
+        return self.speed
+
     def close_player(self):
         if self.renderer:
             self.makeCurrent()

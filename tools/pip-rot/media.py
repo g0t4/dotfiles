@@ -1,13 +1,15 @@
 """Lazy, bounded video metadata probes; no recursive filesystem scan."""
 import math
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QObject, QRunnable, QThreadPool, Qt, Signal
+from PySide6.QtCore import QModelIndex, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QFileSystemModel
 
 from file_icons import FileIcons
+from media_metadata import take_review
 from path_creation import finish_empty_folder
 
 VIDEO_SUFFIXES = frozenset('.mp4 .m4v .mov .mkv .avi .webm .mpg .mpeg .mts .m2ts .ts .vob .wmv .flv .ogv .3gp'.split())
@@ -144,6 +146,22 @@ class MediaModel(QFileSystemModel):
         return not self.isDir(index) and Path(self.filePath(index)).suffix.lower() in VIDEO_SUFFIXES
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if index.isValid() and index.column() == 0 and self.is_video(index):
+            assessment = take_review(Path(self.filePath(index)))
+            if assessment and assessment.get('status') == 'scrap':
+                if role == Qt.ItemDataRole.ForegroundRole:
+                    return QColor('#ff6b6b')
+                if role == Qt.ItemDataRole.FontRole:
+                    inherited = super().data(index, role)
+                    font = QFont(inherited) if isinstance(inherited, QFont) else QFont()
+                    font.setBold(True)
+                    return font
+                if role == Qt.ItemDataRole.ToolTipRole:
+                    return (
+                        'SCRAP TAKE (AI assessment)\n'
+                        + assessment.get('reason', '')
+                        + ('\n“' + assessment['evidence'] + '”' if assessment.get('evidence') else '')
+                    )
         if index.isValid() and index.column() == 0 and role == Qt.ItemDataRole.DecorationRole:
             icon = self.icons.icon(self.fileName(index), self.isDir(index))
             if icon is not None:

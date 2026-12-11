@@ -31,10 +31,13 @@ from changes import next_change, page_changes, scan, sequence
 from chat import Chat, request_content
 from chat_theme import append_markdown, apply_chat_theme, trace_link
 from commands import Commands, apply_bundle_tool_path
+from diagnostics import scan as scan_diagnostics
 from inspection import FrameStrip
 from media import Media, waveform
 from player import Player
 from shortcut_help import ShortcutHelp
+from take_review import cached_review
+from take_review import review as review_take
 from timeline import Waveform
 from video_tools import VideoTools
 from voice import Dictation
@@ -73,10 +76,13 @@ class Window(QMainWindow):
     tool_status = Signal(str)
     change_progress = Signal(int, int)
     review_closed = Signal(object)
+    playlist_navigation = Signal(object, int)
 
-    def __init__(self, path, trace_dir=None):
+    def __init__(self, path, trace_dir=None, playlist=None, playlist_index=0):
         super().__init__()
         self.path = path
+        self.playlist = tuple(playlist or (path,))
+        self.playlist_index = playlist_index
         self.setWindowTitle(f"Slop Reel — {path.name}")
         self.resize(1400, 850)
         self.closed = False
@@ -105,6 +111,8 @@ class Window(QMainWindow):
         self.player.navigation.connect(self.clear_change_target)
         self.player.failed.connect(lambda error: self.notice("Playback error", error))
         self.change_jobs = Jobs(self)
+        self.diagnostic_jobs = Jobs(self)
+        self.take_review_jobs = Jobs(self)
         self.change_progress.connect(self.change_scanning)
         self.wave = Waveform()
         self.word_jobs = Jobs(self)
@@ -113,10 +121,16 @@ class Window(QMainWindow):
         self.breath_jobs = Jobs(self)
         self.breaths_loading = False
         self.breaths_loaded = False
+        self.video_duration = None
         self.wave.seek.connect(self.player.seek)
-        self.clock = QLabel("Loading media…")
         left = QWidget()
         layout = QVBoxLayout(left)
+        self.take_banner = QLabel("AI take review · transcribing…")
+        self.take_banner.setWordWrap(True)
+        self.take_banner.setStyleSheet(
+            "padding:8px; background:#2a3644; color:#c8d2dc; font-weight:600"
+        )
+        layout.addWidget(self.take_banner)
         layout.addWidget(self.player, 1)
         controls = QHBoxLayout()
         for label, callback in [
@@ -143,7 +157,6 @@ class Window(QMainWindow):
         self.log_scale_button.setToolTip("Toggle logarithmic waveform amplitude (L)")
         self.log_scale_button.toggled.connect(self.wave.set_log_scale)
         controls.addWidget(self.log_scale_button)
-        controls.addWidget(self.clock)
         help_button = QPushButton("?")
         help_button.setFixedWidth(32)
         help_button.setToolTip("Keyboard shortcuts (?)")
@@ -151,6 +164,20 @@ class Window(QMainWindow):
         help_button.clicked.connect(self.show_shortcuts)
         controls.addWidget(help_button)
         layout.addLayout(controls)
+        playlist_controls = QHBoxLayout()
+        self.previous_video_button = QPushButton("◀ Video")
+        self.previous_video_button.clicked.connect(lambda: self.navigate_playlist(-1))
+        self.next_video_button = QPushButton("Video ▶")
+        self.next_video_button.clicked.connect(lambda: self.navigate_playlist(1))
+        self.playlist_label = QLabel()
+        for widget in (
+            self.previous_video_button,
+            self.playlist_label,
+            self.next_video_button,
+        ):
+            playlist_controls.addWidget(widget)
+        layout.addLayout(playlist_controls)
+        self.update_playlist_controls()
         review = QHBoxLayout()
         for label, callback in [
             ("Previous change ↓", lambda: self.jump_change(-1)),
@@ -184,6 +211,12 @@ class Window(QMainWindow):
         self.cancel_button = QPushButton("Cancel request")
         self.cancel_button.setEnabled(False)
         self.cancel_button.clicked.connect(self.cancel)
+        self.diagnostics_label = QLabel("Diagnostics · waiting for video scan…")
+        self.diagnostics_panel = QWidget()
+        self.diagnostics_layout = QVBoxLayout(self.diagnostics_panel)
+        self.diagnostics_layout.setContentsMargins(0, 0, 0, 0)
+        chat_layout.addWidget(self.diagnostics_label)
+        chat_layout.addWidget(self.diagnostics_panel)
         chat_layout.addWidget(self.transcript, 1)
         chat_layout.addWidget(self.status)
         chat_layout.addWidget(self.input)
@@ -283,7 +316,17 @@ class Window(QMainWindow):
                 Qt.Key.Key_Minus,
             ):
                 if not event.isAutoRepeat():
-                    self.wave.zoom(-1 if key == Qt.Key.Key_Minus else 1)
+                    self.set_speed(-1 if key == Qt.Key.Key_Minus else 1)
+            elif (
+                modifiers & Qt.KeyboardModifier.ControlModifier
+                and key == Qt.Key.Key_0
+            ):
+                self.set_speed(0)
+            elif modifiers & Qt.KeyboardModifier.ControlModifier and key in (
+                Qt.Key.Key_Left,
+                Qt.Key.Key_Right,
+            ):
+                self.navigate_playlist(-1 if key == Qt.Key.Key_Left else 1)
             elif modifiers & Qt.KeyboardModifier.AltModifier and key in (
                 Qt.Key.Key_Left,
                 Qt.Key.Key_Right,
@@ -298,6 +341,9 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_L and not modifiers:
                 if not event.isAutoRepeat():
                     self.log_scale_button.click()
+            elif key == Qt.Key.Key_M and not modifiers:
+                if not event.isAutoRepeat():
+                    self.wave.cycle_zoom()
             elif key == Qt.Key.Key_Question or event.text() == "?":
                 self.show_shortcuts()
             elif key == Qt.Key.Key_Up:
@@ -324,6 +370,87 @@ class Window(QMainWindow):
         if not self.closed:
             self.change_status.setText(f"Scanning frame changes: {count}/{total}…")
 
+    def set_speed(self, direction):
+        speed = self.player.reset_speed() if direction == 0 else self.player.change_speed(direction)
+        self.status.setText(f"Playback speed: {speed:g}×")
+
+    def update_playlist_controls(self):
+        count = len(self.playlist)
+        self.previous_video_button.setEnabled(self.playlist_index > 0)
+        self.next_video_button.setEnabled(self.playlist_index + 1 < count)
+        duration = (
+            f" · {self.video_duration:.3f}s"
+            if self.video_duration is not None
+            else " · loading duration…"
+        )
+        self.playlist_label.setText(
+            f"Video {self.playlist_index + 1} of {count}{duration}"
+        )
+        if self.playlist_index > 0:
+            previous = cached_review(self.playlist[self.playlist_index - 1])
+            if previous and previous.status == "scrap":
+                self.previous_video_button.setText("◀ Video · SCRAP")
+        if self.playlist_index + 1 < count:
+            following = cached_review(self.playlist[self.playlist_index + 1])
+            if following and following.status == "scrap":
+                self.next_video_button.setText("Video · SCRAP ▶")
+
+    def navigate_playlist(self, direction):
+        target = self.playlist_index + direction
+        if 0 <= target < len(self.playlist):
+            self.playlist_navigation.emit(self, target)
+
+    def diagnostics_ready(self, diagnostics, error):
+        if self.closed:
+            return
+        if error:
+            self.diagnostics_label.setText(f"Diagnostics unavailable: {error}")
+            return
+        self.diagnostics_label.setText(
+            f"Diagnostics · {len(diagnostics)} warning{'s' if len(diagnostics) != 1 else ''}"
+            if diagnostics
+            else "Diagnostics · no concerns detected"
+        )
+        self.wave.set_diagnostics(diagnostics)
+        for diagnostic in diagnostics:
+            button = QPushButton(
+                f"{diagnostic.severity.upper()} · frame "
+                f"{diagnostic.absolute_frame_number} · {diagnostic.message}"
+            )
+            button.clicked.connect(
+                lambda checked=False, frame=diagnostic.absolute_frame_number: self.jump_diagnostic(frame)
+            )
+            self.diagnostics_layout.addWidget(button)
+
+    def jump_diagnostic(self, frame):
+        if not self.media or not 0 <= frame < len(self.media.times):
+            return
+        self.player.engine.pause = True
+        self.player.seek(self.media.times[frame])
+        self.status.setText(f"Diagnostic frame {frame} · {self.media.times[frame]:.6f}s")
+
+    def take_review_ready(self, assessment, error):
+        if self.closed:
+            return
+        if error:
+            self.take_banner.setText(f"AI take review unavailable · {error}")
+            return
+        confidence = f"{assessment.confidence:.0%} confidence"
+        if assessment.status == "scrap":
+            self.take_banner.setText(
+                f"⚠ SCRAP TAKE · AI assessment ({confidence})\n"
+                f"{assessment.reason}  “{assessment.evidence}”"
+            )
+            self.take_banner.setStyleSheet(
+                "padding:10px; background:#7a2424; color:#fff1f1; "
+                "font-size:16px; font-weight:700"
+            )
+        else:
+            self.take_banner.setText(
+                f"AI take review · {assessment.status.upper()} · {confidence} · "
+                f"{assessment.reason}"
+            )
+
     def changes_ready(self, changes, error):
         if self.closed:
             return
@@ -334,6 +461,13 @@ class Window(QMainWindow):
             self.changes = changes
             self.change_status.setText(
                 f"{len(changes)} changed frames · Shift+Z sequence"
+            )
+            self.diagnostics_label.setText("Diagnostics · scanning…")
+            self.diagnostic_jobs.submit(
+                lambda: scan_diagnostics(
+                    self.path, self.media.times, changes, self.commands
+                ),
+                self.diagnostics_ready,
             )
 
     def ready_to_review(self):
@@ -456,7 +590,6 @@ class Window(QMainWindow):
     def tick(self):
         position = self.player.position
         self.wave.set_position(position)
-        self.clock.setText(f"{position:.3f} / {self.wave.duration:.3f}s")
 
     def media_ready(self, media, error):
         if self.closed:
@@ -467,6 +600,9 @@ class Window(QMainWindow):
             self.notice("Frame decoding unavailable", str(error))
         else:
             self.media = media
+            self.take_review_jobs.submit(
+                lambda: review_take(self.path, self.commands), self.take_review_ready
+            )
             self.change_status.setText("Scanning frame changes…")
             self.change_jobs.submit(
                 lambda: scan(
@@ -482,6 +618,8 @@ class Window(QMainWindow):
             self.status.setText(f"Waveform unavailable: {error}")
         else:
             self.wave.set_data(*result)
+            self.video_duration = result[0]
+            self.update_playlist_controls()
 
     def toggle_words(self, visible):
         self.wave.set_words_visible(visible)
@@ -704,6 +842,8 @@ class Window(QMainWindow):
             self.change_jobs,
             self.word_jobs,
             self.breath_jobs,
+            self.diagnostic_jobs,
+            self.take_review_jobs,
         ):
             jobs.pool.shutdown(wait=False)
         event.accept()
@@ -719,7 +859,7 @@ def main():
         "videos",
         type=Path,
         nargs="*",
-        help="Videos to open, one review window per file",
+        help="Videos to open as one review playlist",
     )
     args = parser.parse_args()
     for video in args.videos:

@@ -767,6 +767,16 @@ QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python tools/pip-rot/image_des
 ```
 
 
+### Shared Slop Reel media metadata
+
+Slop Reel's external media metadata is shared through
+`$XDG_CACHE_HOME/g0t4/media-metadata/` (normally
+`~/.cache/g0t4/media-metadata/`). Video takes that its conservative AI reviewer
+classifies as explicitly rejected appear in bold red; hover the filename for the
+reason and transcript evidence. Pip Rot only reads these records and never modifies
+the source video or runs the classifier itself. Changing a source file invalidates
+its association automatically.
+
 ### Shell launch paths and macOS file-open events
 
 The shell command opens the current directory when called without arguments.

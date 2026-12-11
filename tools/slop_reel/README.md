@@ -16,7 +16,7 @@ detected. `brew install mpv ffmpeg` supplies these dependencies on another Mac.
 
 Fresh Xonsh sessions also have `slop-reel /path/to/video.mp4`.
 The launcher provisions/uses `tools/slop_reel/.venv` with uv.
-Pass one or more video paths; each opens a review window. With no paths, a launch
+Pass one or more video paths; multiple paths open as one review playlist. With no paths, a launch
 screen offers a file picker and accepts dropped files. **⌘O** opens more videos.
 
 ## macOS application
@@ -85,14 +85,24 @@ Existing files are preserved.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. The waveform's display gain scales the largest
   visible peak to about 80% of the plot height, with a gain limit for quiet
-  passages. The display groups native-rate audio samples into 2 ms peaks.
+  passages. The display groups native-rate audio samples into 2 ms peaks. The
+  current time travels with the amber playhead; total duration appears beside the
+  stable `Video N of M` counter so playback never shifts the control buttons.
   Playback volume is independent. Silent clips still have a seekable timeline.
 - **Log scale** or **L** switches the waveform from linear amplitude to a 60 dB
   display range below the display's reference peak. Use it to see quiet sounds
   such as breath and the tails of words. Press again to return to linear.
-- **⌘+ / ⌘−** (Ctrl on other platforms) cycles between Fit, 80 px/s, and 400 px/s.
+- **M** cycles between Fit, 80 px/s, and 400 px/s.
   Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
   the playhead, and the view follows when playback leaves the visible range.
+- **⌘+ / ⌘−** (Ctrl on other platforms) raises or lowers playback speed in 0.5×
+  steps. **⌘0** resets it to 1×.
+- Open several videos together to make a primitive playlist. Use **⌘← / ⌘→** or
+  the Video buttons to move to the previous or next video.
+- The action picker's **Open as Slop Reel Playlist** preserves one selected batch
+  as one playlist window, even when Slop Reel is already running. A later action
+  creates another playlist window in the same process; normal macOS Open behavior
+  remains one review window per delivered video.
 - **⌥← / ⌥→** (Alt on other platforms) seeks by a quarter of the visible timeline.
   Use plain **← / →** for frame-by-frame adjustments.
 - **T** or **Words** toggles WhisperX timings on the waveform. Red markers bracket
@@ -115,6 +125,39 @@ Existing files are preserved.
   for a description and visible discontinuities. At boundaries send available frames.
 - Cancel request aborts the asynchronous inference call; no automatic retries.
 - F9 quits. Closing stops playback and owned media subprocesses and cancels inference.
+
+## Diagnostics
+
+The panel above chat scans each video for frames that are at least 98% black and
+for audio silence longer than two seconds. Long silence is concerning only when
+the existing adjacent-frame scan also finds fewer than two material-change frames
+per second during that interval; ordinary silent action remains unflagged. Silence
+uses FFmpeg's deterministic `silencedetect` filter at −50 dB.
+
+Opening and closing silence are checked separately for publishing padding. Each
+edge must contain 0.5–1.2 seconds of silence; 0.5–1.0 seconds is the preferred
+target and the extra 0.2 seconds is accepted wiggle room. Missing, shorter, and
+longer caps produce their own warning in addition to any long-silence warning.
+
+Each warning includes its absolute, zero-based source frame number, appears as an
+amber point or interval on the waveform, and is clickable to pause and seek to its
+start. Results are cached under the user cache directory using the source path,
+size, modification time, and detector settings, so an unchanged video is not
+scanned again. There is currently no automatic cache eviction.
+
+## AI take review and shared media metadata
+
+Slop Reel transcribes each opened take with the existing local WhisperX cache and
+asks the configured model for a conservative judgment about explicit instructions
+to scrap, nuke, delete, discard, or not use the entire take. Ordinary mistakes,
+restarts, and complaints are not sufficient. A suspected rejected take gets a
+prominent red **SCRAP TAKE** banner with confidence, reason, and transcript evidence.
+
+The source video is never modified. The assessment is stored separately under
+`$XDG_CACHE_HOME/g0t4/media-metadata/` (or `~/.cache/g0t4/media-metadata/`), keyed by
+resolved path, size, and modification time. Pip Rot reads the same versioned JSON
+record and displays scrap-take filenames in bold red with details in the tooltip.
+Changing the video invalidates the association; there is no automatic eviction.
 
 The submitted playhead is frozen for extraction; playback may continue during chat.
 Previews show the attached frame indices and source presentation timestamps.

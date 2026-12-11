@@ -1,5 +1,6 @@
 """Desktop entry points, including queued Finder file-open events."""
 
+import json
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer
@@ -16,6 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from app_theme import apply_app_theme
+from playlist import SUFFIX as PLAYLIST_SUFFIX
+from playlist import consume as consume_playlist
 
 SLOP_REEL_DIR = Path(__file__).resolve().parent
 VIDEO_FILTER = "Videos (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mpg *.mpeg *.mts *.m2ts *.ts *.ogv);;All files (*)"
@@ -93,12 +96,27 @@ class Application(QApplication):
             if not path and event.url().isLocalFile():
                 path = event.url().toLocalFile()
             if path:
+                paths = self.expand_request(path)
+                if not paths:
+                    return True
                 if self.ready:
-                    self.open_paths([path])
+                    self.open_paths(paths)
                 else:
-                    self.pending.append(path)
+                    self.pending.extend(map(str, paths))
                 return True
         return super().event(event)
+
+    def expand_request(self, path):
+        path = Path(path)
+        if not str(path).endswith(PLAYLIST_SUFFIX):
+            return [path]
+        try:
+            return consume_playlist(path)
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            QMessageBox.warning(
+                self.activeWindow(), "Cannot open playlist", str(error)
+            )
+            return []
 
     def add_menu(self, window):
         menu = window.menuBar().addMenu("File")
@@ -127,6 +145,7 @@ class Application(QApplication):
             from app import Window
 
             self.window_factory = Window
+        resolved = []
         for value in paths:
             path = Path(value).expanduser().resolve()
             if not path.is_file():
@@ -136,20 +155,46 @@ class Application(QApplication):
                     f"File does not exist: {path}",
                 )
                 continue
-            # Repeated Finder opens focus the existing review and its conversation.
+            if path not in resolved:
+                resolved.append(path)
+        if not resolved:
+            return
+        # Repeated Finder opens focus an existing review. A batch from the CLI,
+        # picker, or drop becomes one deliberately primitive playlist window.
+        if len(resolved) == 1:
             window = next(
-                (w for w in self.windows if not w.closed and w.path == path), None
+                (w for w in self.windows if not w.closed and w.path == resolved[0]),
+                None,
             )
-            if window is None:
-                window = self.window_factory(path)
-                self.windows.append(window)
-                window.review_closed.connect(self.release_review)
-                self.add_menu(window)
-            window.show()
-            window.raise_()
-            window.activateWindow()
-            if self.welcome is not None:
-                self.welcome.hide()
+            if window is not None:
+                self.present(window)
+                return
+        self.create_review(resolved, 0)
+
+    def create_review(self, playlist, index, geometry=None):
+        window = self.window_factory(
+            playlist[index], playlist=playlist, playlist_index=index
+        )
+        self.windows.append(window)
+        window.review_closed.connect(self.release_review)
+        window.playlist_navigation.connect(self.navigate_playlist)
+        self.add_menu(window)
+        if geometry is not None:
+            window.restoreGeometry(geometry)
+        self.present(window)
+
+    def present(self, window):
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if self.welcome is not None:
+            self.welcome.hide()
+
+    def navigate_playlist(self, window, index):
+        geometry = window.saveGeometry()
+        playlist = window.playlist
+        window.close()
+        self.create_review(playlist, index, geometry)
 
     def start(self, paths=()):
         self.pending.extend(map(str, paths))

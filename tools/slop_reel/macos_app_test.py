@@ -8,6 +8,7 @@ from pathlib import Path
 
 def test_desktop_file_events_and_quit(tmp_path):
     script = r"""
+import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -19,9 +20,12 @@ from macos_app import Application
 
 class Review(QMainWindow):
     review_closed = Signal(object)
-    def __init__(self, path):
+    playlist_navigation = Signal(object, int)
+    def __init__(self, path, playlist=None, playlist_index=0):
         super().__init__()
         self.path, self.closed = path, False
+        self.playlist = tuple(playlist or (path,))
+        self.playlist_index = playlist_index
     def closeEvent(self, event):
         self.closed = True
         self.review_closed.emit(self)
@@ -45,12 +49,26 @@ one = app.windows[0]
 assert one.path == first.resolve() and not app.welcome.isVisible()
 app.sendEvent(app, QFileOpenEvent(QUrl.fromLocalFile(str(first))))
 assert app.windows == [one]
-# One picker selection can open multiple videos without duplicating reviews.
+# One picker selection opens a single primitive playlist.
 with patch('macos_app.QFileDialog.getOpenFileNames', return_value=([str(first), str(second)], '')):
     app.choose_videos()
 assert len(app.windows) == 2
 two = app.windows[1]
-assert two.path == second.resolve()
+assert two.path == first.resolve()
+assert two.playlist == (first.resolve(), second.resolve())
+two.playlist_navigation.emit(two, 1)
+two = app.windows[1]
+assert two.path == second.resolve() and two.playlist_index == 1
+# One playlist envelope preserves the batch through Launch Services even while
+# the application is already running, then removes the transient document.
+manifest = root / 'review.slop-reel-playlist'
+manifest.write_text(json.dumps({'version': 1, 'paths': [str(first), str(second)]}))
+app.sendEvent(app, QFileOpenEvent(str(manifest)))
+assert not manifest.exists()
+batch = app.windows[-1]
+assert batch.playlist == (first.resolve(), second.resolve())
+batch.close()
+assert batch.closed and len(app.windows) == 2
 with patch('macos_app.QMessageBox.warning') as warning:
     app.open_paths([root / 'missing.mp4'])
     assert warning.call_count == 1 and len(app.windows) == 2
@@ -77,7 +95,8 @@ app.sendEvent(app, QFileOpenEvent(str(first)))
 assert app.pending == [str(first)] and not app.windows
 app.start([first, second])
 app.processEvents()
-assert [w.path for w in app.windows] == [first.resolve(), second.resolve()]
+assert len(app.windows) == 1
+assert app.windows[0].playlist == (first.resolve(), second.resolve())
 remaining = list(app.windows)
 # F9 through the actual event loop quits all windows, including with multiple
 # reviews open. aboutToQuit must close each window, not merely stop Qt's loop.

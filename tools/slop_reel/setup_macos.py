@@ -37,6 +37,12 @@ setup(
                 "LSEnvironment": {"PATH": search_path},
                 "CFBundleDocumentTypes": [
                     {
+                        "CFBundleTypeName": "Slop Reel Playlist",
+                        "CFBundleTypeExtensions": ["slop-reel-playlist"],
+                        "CFBundleTypeRole": "Viewer",
+                        "LSHandlerRank": "Owner",
+                    },
+                    {
                         "CFBundleTypeName": "Video",
                         "LSItemContentTypes": ["public.movie", "public.video"],
                         "CFBundleTypeExtensions": [
