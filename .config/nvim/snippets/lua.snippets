@@ -1,6 +1,6 @@
-# I am using coc-snippets to load these and other snippets:
-#   :CocList snippets
-#   :CocCommand snippets.openSnippetFiles
+# I am using LuaSnip (snipmate format) to load these — see plugins/completions.lua:
+#   :Snippets lists every snippet (cmp and the native completefunc offer them too)
+# FYI GLOBAL snippets (every filetype) live in snippets/all.snippets
 #
 # FYI I kinda wanna curate this set on my own to avoid polluting completions menu
 # TODO review ideas here (lua and otherwise):
@@ -156,4 +156,3 @@ snippet diagnostics_disable_unused_locals
 
 snippet diagnostics_disable_all_unused
 	---@diagnostic disable-next-line: unused-function, unused-local
-
