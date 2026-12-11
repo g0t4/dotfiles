@@ -22,6 +22,12 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    # assignment: the LHS of a write stands out from reads (custom
+    # queries/*/highlights.scm @variable.assignment captures, applied via
+    # wes_syntax_colors). Warm amber reads as "action", distinct from the
+    # default text white; same value as comment_todo, which is fine since
+    # the contexts never mix.
+    assignment: '#e5c07b'
     #
     # comment annotation colors (see queries/*/highlights.scm @comment_* captures,
     # applied by non-plugins/wes_syntax_colors.apply_comment_annotations).
@@ -78,6 +84,8 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
+    # assignment: see the default theme for rationale
+    assignment: '#e5c07b'
     #
     # comment annotation colors: same roles/values as the default theme; adjust
     # per theme if a keycap-driven palette ever needs its own accents.

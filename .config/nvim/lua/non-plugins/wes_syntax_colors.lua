@@ -82,6 +82,9 @@ local common = {
     punctuation = { "punctuation.bracket", "punctuation.delimiter", "markup.list", "tag.delimiter" },
     escape = { "string.escape", "string.special.symbol" },
     error = { "error" },
+    -- assignment: LHS write targets, captured by queries/lua/highlights.scm
+    -- and queries/python/highlights.scm (@variable.assignment)
+    assignment = { "variable.assignment" },
     diff_add = { "diff.plus" },
     diff_delete = { "diff.minus" },
     diff_header = { "diff.header" },

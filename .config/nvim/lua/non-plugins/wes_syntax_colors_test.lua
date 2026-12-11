@@ -88,6 +88,18 @@ describe("Neovim palette loading", function()
         wes.apply_comment_annotations(wes.load_palette())
         assert.same({ fg = "#e5c07b" }, hl("@comment_todo"))
     end)
+
+    it("colors assignment write targets from the palette's assignment role", function()
+        vim.fn.writefile({
+            "default_theme: default",
+            "themes:",
+            "  default:",
+            "    assignment: '#e5c07b'",
+        }, palette)
+        wes.apply(wes.load_palette(), { "lua", "python" })
+        assert.same({ fg = "#e5c07b" }, hl("@variable.assignment.lua"))
+        assert.same({ fg = "#e5c07b" }, hl("@variable.assignment.python"))
+    end)
 end)
 
 describe("color_for_capture", function()
@@ -107,5 +119,53 @@ describe("color_for_capture", function()
         assert.same("#82b0df", wes.color_for_capture(colors, "@function.method"))
         assert.same("#707a8f", wes.color_for_capture(colors, "@comment.documentation"))
         assert.is_nil(wes.color_for_capture(colors, "@nope.nope"))
+    end)
+end)
+
+describe("assignment query captures", function()
+    local bufnr
+
+    after_each(function()
+        if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+            vim.api.nvim_buf_delete(bufnr, { force = true })
+        end
+        bufnr = nil
+    end)
+
+    --- Runs the real merged highlights query over code and collects the text
+    --- of every @variable.assignment capture (queries/lua + queries/python).
+    --- FYI a real buffer (not a string parser) so query predicates that read
+    --- node text work.
+    ---@param lang string
+    ---@param code string
+    ---@return table<string, boolean>
+    local function assignment_captures(lang, code)
+        bufnr = vim.api.nvim_create_buf(false, true)
+        vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, vim.fn.split(code, "\n", true))
+        local parser = vim.treesitter.get_parser(bufnr, lang)
+        local root = parser:parse()[1]:root()
+        local query = vim.treesitter.query.get(lang, "highlights")
+        local found = {}
+        local iter = query:iter_captures(root, bufnr, 0, -1)
+        while true do
+            local capture_id, node = iter(-1, -1)
+            if not node then
+                break
+            end
+            if query.captures[capture_id] == "variable.assignment" then
+                found[vim.treesitter.get_node_text(node, bufnr)] = true
+            end
+        end
+        return found
+    end
+
+    it("lua captures local and plain assignment LHS, not for-loop variables", function()
+        local found = assignment_captures("lua", "local x = 1\nx.y = 2\nlocal a, b = 1, 2\nfor i = 1, 3 do print(i) end\n")
+        assert.same({ x = true, ["x.y"] = true, a = true, b = true }, found)
+    end)
+
+    it("python captures assignment and augmented assignment LHS", function()
+        local found = assignment_captures("python", "x = 1\nself.foo = 2\nx += 3\nitems[0] = 4\n")
+        assert.same({ x = true, ["self.foo"] = true, ["items[0]"] = true }, found)
     end)
 end)
