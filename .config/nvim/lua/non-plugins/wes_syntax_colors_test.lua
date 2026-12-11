@@ -89,3 +89,23 @@ describe("Neovim palette loading", function()
         assert.same({ fg = "#e5c07b" }, hl("@comment_todo"))
     end)
 end)
+
+describe("color_for_capture", function()
+    local colors = {
+        type = "#d9bd83",
+        section_header = "#ff8faf",
+        func = "#82b0df",
+        comment = "#707a8f",
+        string = "#acd095",
+    }
+
+    it("matches the full capture, language suffixes, and dot-separated prefixes", function()
+        assert.same("#d9bd83", wes.color_for_capture(colors, "@type"))
+        -- toml override maps the section_header capture to its own role
+        assert.same("#ff8faf", wes.color_for_capture(colors, "@section_header.toml"))
+        assert.same("#ff8faf", wes.color_for_capture(colors, "section_header"))
+        assert.same("#82b0df", wes.color_for_capture(colors, "@function.method"))
+        assert.same("#707a8f", wes.color_for_capture(colors, "@comment.documentation"))
+        assert.is_nil(wes.color_for_capture(colors, "@nope.nope"))
+    end)
+end)

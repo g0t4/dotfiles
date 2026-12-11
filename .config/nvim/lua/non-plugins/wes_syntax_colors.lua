@@ -190,4 +190,50 @@ function M.apply(colors, languages)
     end
 end
 
+--- Reverse of `common` and the per-language overrides: capture -> palette role.
+--- Overrides win over the shared mapping, and for captures shared between
+--- languages the last language processed wins (only affects color choice).
+---@type table<string, string> | nil
+local capture_roles
+---@return table<string, string>
+local function get_capture_roles()
+    if capture_roles then
+        return capture_roles
+    end
+    capture_roles = {}
+    for role, captures in pairs(common) do
+        for _, capture in ipairs(captures) do
+            capture_roles[capture] = role
+        end
+    end
+    for _, language_overrides in pairs(overrides) do
+        for role, captures in pairs(language_overrides) do
+            for _, capture in ipairs(captures) do
+                capture_roles[capture] = role
+            end
+        end
+    end
+    return capture_roles
+end
+
+--- Colors a treesitter capture with its palette role's color, so a capture is
+--- colored consistently with how it appears in code. Tries the full capture
+--- name first, then strips dot-separated suffixes, so captures with a
+--- ".<language>" suffix ("section_header.toml") or deeper nesting
+--- ("comment.documentation") still match a role.
+---@param colors table<string, string> palette colors from M.load_palette()
+---@param capture string e.g. "@section_header.toml" (leading "@" optional)
+---@return string|nil hex color when the capture matches a palette role
+function M.color_for_capture(colors, capture)
+    local name = capture:gsub("^@", "")
+    local role = get_capture_roles()[name]
+    while role == nil and name:find(".", 1, true) do
+        name = name:match("^(.*)%.[^%.]+$")
+        role = get_capture_roles()[name]
+    end
+    if role then
+        return colors[role] or colors[fallback_roles[role]]
+    end
+end
+
 return M

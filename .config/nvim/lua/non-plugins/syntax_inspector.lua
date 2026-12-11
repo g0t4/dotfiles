@@ -3,6 +3,7 @@ local api = vim.api
 local namespace = api.nvim_create_namespace("wes.syntax_inspector")
 local messages = require("devtools.messages")
 local ansi = require("devtools.ansi")
+local wes_colors = require("non-plugins.wes_syntax_colors")
 
 local function range_key(node)
     local kind = node:named() and node:type() or string.format("%q", node:type()):gsub("\n", "n")
@@ -292,12 +293,21 @@ local function inspect()
 
     -- FYI the messages buffer is a terminal buffer: text is sent through a channel,
     -- so highlighting must be ANSI colors instead of nvim highlight chunks
+    local palette = wes_colors.load_palette()
     local parts = {}
     for _, chunk in ipairs(chunks) do
         local text, group = chunk[1], chunk[2]
-        local hex = group and highlight_hex(group)
+        local hex
+        if group then
+            -- palette role colors keep captures consistent with how they are
+            -- colored in code; non-capture groups (e.g. "Type") fall back to
+            -- their own foreground color
+            hex = wes_colors.color_for_capture(palette, group) or highlight_hex(group)
+        end
         if hex then
-            text = ansi.rgb_hex(text, hex)
+            -- palette colors are "#rrggbb", rgb_hex wants bare "rrggbb"
+            local hex_digits = hex:gsub("#", "")
+            text = ansi.rgb_hex(text, hex_digits)
         end
         parts[#parts + 1] = text
     end

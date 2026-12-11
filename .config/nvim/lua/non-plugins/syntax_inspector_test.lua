@@ -6,6 +6,8 @@ local stub = require("luassert.stub")
 -- system under test:
 local directory = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local inspector = dofile(directory .. "/syntax_inspector.lua")
+local wes_colors = require("non-plugins.wes_syntax_colors")
+local ansi = require("devtools.ansi")
 
 describe("Inspect", function()
     local messages = require("devtools.messages")
@@ -50,7 +52,13 @@ describe("Inspect", function()
         local text = append.calls[1].vals[1]
         local plain = text:gsub("\27%[[0-9;]*m", "")
         assert.same(vim.inspect(details), plain)
-        local colored_group = "\27[38;2;0;255;127m@section_header.toml\27[0m"
-        assert.is_true(text:find(colored_group, 1, true) ~= nil)
+        -- treesitter capture colored with its palette role (section_header)
+        local palette = wes_colors.load_palette()
+        local palette_hex = assert(palette.section_header):gsub("#", "")
+        local colored_capture = ansi.rgb_hex("@section_header.toml", palette_hex)
+        assert.is_true(text:find(colored_capture, 1, true) ~= nil)
+        -- non-capture group falls back to its own foreground color
+        local colored_link = ansi.rgb_hex("Type", "00ff7f")
+        assert.is_true(text:find(colored_link, 1, true) ~= nil)
     end)
 end)
