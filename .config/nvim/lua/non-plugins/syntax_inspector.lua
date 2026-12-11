@@ -277,7 +277,8 @@ local function inspect()
         end
     end
     chunks[#chunks + 1] = { details:sub(offset) }
-    api.nvim_echo(chunks, true, {})
+    messages:ensure_open()
+    messages:append(chunks, true, {})
 end
 
 function M.setup()
