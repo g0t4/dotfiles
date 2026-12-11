@@ -278,6 +278,32 @@ local function highlight_hex(group)
     return ("%06x"):format(hl.fg)
 end
 
+---@param palette table<string, string>
+---@param group string
+---@return string|nil hex digits (no "#") for the group, nil when no color is known
+local function hex_for_group(palette, group)
+    -- palette role colors keep captures consistent with how they are colored
+    -- in code; non-capture groups (e.g. "Type") fall back to their own fg
+    local hex = wes_colors.color_for_capture(palette, group) or highlight_hex(group)
+    if hex then
+        -- palette colors are "#rrggbb", rgb_hex wants bare "rrggbb"
+        return (hex:gsub("#", ""))
+    end
+    return nil
+end
+
+---@param palette table<string, string>
+---@param text string
+---@param group string|nil
+---@return string text, ANSI-colored when the group has a known color
+local function colored(palette, text, group)
+    local hex = group and hex_for_group(palette, group)
+    if hex then
+        return ansi.rgb_hex(text, hex)
+    end
+    return text
+end
+
 local function inspect()
     local details = vim.inspect(vim.inspect_pos())
     local chunks = {}
@@ -296,24 +322,65 @@ local function inspect()
     local palette = wes_colors.load_palette()
     local parts = {}
     for _, chunk in ipairs(chunks) do
-        local text, group = chunk[1], chunk[2]
-        local hex
-        if group then
-            -- palette role colors keep captures consistent with how they are
-            -- colored in code; non-capture groups (e.g. "Type") fall back to
-            -- their own foreground color
-            hex = wes_colors.color_for_capture(palette, group) or highlight_hex(group)
-        end
-        if hex then
-            -- palette colors are "#rrggbb", rgb_hex wants bare "rrggbb"
-            local hex_digits = hex:gsub("#", "")
-            text = ansi.rgb_hex(text, hex_digits)
-        end
-        parts[#parts + 1] = text
+        parts[#parts + 1] = colored(palette, chunk[1], chunk[2])
     end
 
     messages.ensure_open()
     messages.append(table.concat(parts))
+end
+
+-- FYI labels are padded to this width so values line up in the messages buffer
+local COMPACT_LABEL_WIDTH = 12
+
+local function inspect_compact()
+    local pos = vim.inspect_pos()
+    local palette = wes_colors.load_palette()
+    local lines = {}
+
+    ---@param label string
+    ---@param parts string[]
+    local function add_line(label, parts)
+        local padding = string.rep(" ", COMPACT_LABEL_WIDTH - #label)
+        lines[#lines + 1] = label .. padding .. table.concat(parts, "  ")
+    end
+
+    -- extmarks: show the color influence, skip the myopic col/end_col/id/ns args
+    for _, extmark in ipairs(pos.extmarks) do
+        local opts = extmark.opts or {}
+        local parts = { colored(palette, tostring(opts.hl_group or "?"), opts.hl_group) }
+        if opts.priority then
+            parts[#parts + 1] = "priority=" .. tostring(opts.priority)
+        end
+        add_line("extmark:", parts)
+    end
+
+    -- treesitter: show capture/lang, skip id/pattern_id/metadata
+    for _, entry in ipairs(pos.treesitter) do
+        local parts = { colored(palette, entry.hl_group or "?", entry.hl_group) }
+        parts[#parts + 1] = "capture=" .. tostring(entry.capture)
+        if entry.lang then
+            parts[#parts + 1] = "lang=" .. entry.lang
+        end
+        if entry.hl_group_link and entry.hl_group_link ~= entry.hl_group then
+            parts[#parts + 1] = "-> " .. colored(palette, entry.hl_group_link, entry.hl_group_link)
+        end
+        add_line("treesitter:", parts)
+    end
+
+    -- syntax/semantic_tokens are usually empty: skip trivial {} args entirely
+    for _, entry in ipairs(pos.syntax) do
+        add_line("syntax:", { colored(palette, tostring(entry.hl_group or "?"), entry.hl_group) })
+    end
+    for _, entry in ipairs(pos.semantic_tokens) do
+        add_line("semantic:", { colored(palette, tostring(entry.hl_group or "?"), entry.hl_group) })
+    end
+
+    if #lines == 0 then
+        lines[#lines + 1] = "no color influences at the cursor"
+    end
+
+    messages.ensure_open()
+    messages.append(table.concat(lines, "\n"))
 end
 
 function M.setup()
@@ -325,6 +392,9 @@ function M.setup()
     api.nvim_create_user_command("Inspect", inspect, {
         bang = true,
         desc = "Inspect highlight groups and their metadata at the cursor",
+    })
+    api.nvim_create_user_command("InspectCompact", inspect_compact, {
+        desc = "Compact summary of the color influences at the cursor",
     })
 end
 

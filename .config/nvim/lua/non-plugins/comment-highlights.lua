@@ -5,6 +5,8 @@ local inspect = require("devtools.inspect")
 require("non-plugins.syntax_inspector").setup()
 vim.cmd("nnoremap <leader>tsi :Inspect<CR>")
 vim.cmd("nnoremap <leader>tsii :Inspect!<CR>") -- vim.inspect_pos() -- detailed
+-- compact summary of the color influences at the cursor (extmark/treesitter groups)
+vim.cmd("nnoremap <leader>tsic :InspectCompact<CR>")
 vim.keymap.set('n', '<leader>tst', ":InspectTree<CR>")
 
 vim.keymap.set('n', '<leader>tsd', function()
