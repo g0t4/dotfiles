@@ -10,13 +10,17 @@ from wes.diff import sensitive_review
 from wes.diff.side_by_side import added_lines, render_side_by_side
 
 
-def test_allowlist_and_anchors():
+def test_allowlist_and_anchors(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    ignore_file = tmp_path / "git-tail" / "sensitive-ignore.txt"
+    ignore_file.parent.mkdir()
+    ignore_file.write_text("allowed-extra.lan\n")
     names = [
         "build21.lan", "192.168.1.26", "192.168.1.109", "surprise.lan",
         "wes.mcclure+qwen@gmail.com", "/Users/wesdemos", "g0t4/dotfiles/path",
-        "~/repos/github/g0t4/private-demo", "allowed-extra.lan",
+        "~/repos/github/g0t4/private-demo", "allowed-extra.lan", "ask.lan",
     ]
-    kinds = ["host", "ip", "ip", "host", "email", "local_path", "local_path", "private_repo", "host"]
+    kinds = ["host", "ip", "ip", "host", "email", "local_path", "local_path", "private_repo", "host", "host"]
     model_output = {"findings": [
         {"id": i, "kind": kind, "subject": name}
         for i, (name, kind) in enumerate(zip(names, kinds), 1)
@@ -24,7 +28,7 @@ def test_allowlist_and_anchors():
          {"id": 99, "kind": "host", "subject": "surprise.lan"}]}
     indexed = {i: ("settings.py", i, f'value = "{name}"') for i, name in enumerate(names, 1)}
     findings = sensitive_review._parse_findings(
-        json.dumps(model_output), indexed, {"allowed-extra.lan"}, "test-model",
+        json.dumps(model_output), indexed, sensitive_review._allowlist(), "test-model",
     )
     assert [(item.line, item.source) for item in findings] == [(3, "test-model"), (4, "test-model"), (8, "test-model")]
     assert all(item.column == 10 for item in findings)

@@ -73,7 +73,7 @@ def _allowlist():
         subjects = path.read_text().splitlines()
     except FileNotFoundError:
         subjects = []
-    return {value.strip() for value in subjects if value.strip() and not value.lstrip().startswith("#")}
+    return {"ask.lan"} | {value.strip() for value in subjects if value.strip() and not value.lstrip().startswith("#")}
 
 
 def _ignored(subject, extras):
