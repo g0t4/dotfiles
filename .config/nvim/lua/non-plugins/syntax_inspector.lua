@@ -304,7 +304,41 @@ local function colored(palette, text, group)
     return text
 end
 
-local function inspect()
+---@return string|nil treesitter node description at the cursor: type + first-line text
+local function node_description()
+    local ok, node = pcall(vim.treesitter.get_node)
+    if not ok or node == nil then
+        return nil
+    end
+    local text = vim.treesitter.get_node_text(node, 0)
+    -- first line only, trimmed, truncated: headers stay on one line
+    local first_line = text:match("^[^\n]*") or text
+    first_line = first_line:gsub("^%s+", ""):gsub("%s+$", "")
+    if vim.fn.strdisplaywidth(first_line) > 40 then
+        first_line = vim.fn.strcharpart(first_line, 0, 40) .. "…"
+    end
+    return ('%s "%s"'):format(node:type(), first_line)
+end
+
+--- Segments each run in the messages buffer: green "----- text -----" header
+--- (devtools.messages.header) showing the command, cursor position (0-based
+--- row:col), and the target node, so repeated runs stay distinguishable.
+---@param label string
+local function write_header(label)
+    local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+    -- 0-based row to match treesitter/inspect_pos (clamp: headless test
+    -- windows can report row 0)
+    local row_base0 = math.max(row - 1, 0)
+    local desc = ("%s %d:%d"):format(label, row_base0, col)
+    local node = node_description()
+    if node then
+        desc = desc .. " " .. node
+    end
+    messages.header(desc)
+end
+
+local function inspect(cmd)
+    write_header(cmd.bang and "Inspect!" or "Inspect")
     local details = vim.inspect(vim.inspect_pos())
     local chunks = {}
     local offset = 1
@@ -333,6 +367,7 @@ end
 local COMPACT_LABEL_WIDTH = 12
 
 local function inspect_compact()
+    write_header("InspectCompact")
     local pos = vim.inspect_pos()
     local palette = wes_colors.load_palette()
     local lines = {}

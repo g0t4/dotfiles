@@ -15,10 +15,12 @@ describe("Inspect", function()
     local get_hl
     local ensure_open
     local append
+    local header
 
     before_each(function()
         ensure_open = stub(messages, "ensure_open")
         append = stub(messages, "append")
+        header = stub(messages, "header")
         get_hl = stub(vim.api, "nvim_get_hl")
         get_hl.returns({ fg = 0x00FF7F })
     end)
@@ -28,6 +30,7 @@ describe("Inspect", function()
         get_hl:revert()
         ensure_open:revert()
         append:revert()
+        header:revert()
     end)
 
     it("ANSI colors highlight groups and preserves the full inspection details", function()
@@ -49,6 +52,10 @@ describe("Inspect", function()
 
         assert.spy(ensure_open).was_called(1)
         assert.spy(append).was_called(1)
+        -- header segments the run with the command + cursor position
+        assert.spy(header).was_called(1)
+        assert.is_true(header.calls[1].vals[1]:find("^Inspect ", 1) ~= nil)
+        assert.is_true(header.calls[1].vals[1]:find("0:0", 1, true) ~= nil)
         local text = append.calls[1].vals[1]
         local plain = text:gsub("\27%[[0-9;]*m", "")
         assert.same(vim.inspect(details), plain)
@@ -100,6 +107,8 @@ describe("Inspect", function()
         assert.spy(append).was_called(1)
         local text = append.calls[1].vals[1]
         local plain = text:gsub("\27%[[0-9;]*m", "")
+        assert.spy(header).was_called(1)
+        assert.is_true(header.calls[1].vals[1]:find("^InspectCompact ", 1) ~= nil)
         -- color influence + the args worth keeping
         assert.is_true(plain:find("extmark:", 1, true) ~= nil)
         assert.is_true(plain:find("DiagnosticWarn", 1, true) ~= nil)
@@ -133,5 +142,22 @@ describe("Inspect", function()
 
         assert.spy(append).was_called(1)
         assert.same("no color influences at the cursor", append.calls[1].vals[1])
+    end)
+
+    it("Inspect! labels its header with the bang", function()
+        inspect_pos = stub(vim, "inspect_pos", {
+            buffer = 1,
+            col = 0,
+            row = 0,
+            extmarks = {},
+            syntax = {},
+            semantic_tokens = {},
+            treesitter = {},
+        })
+        inspector.setup()
+        vim.cmd("Inspect!")
+
+        assert.spy(header).was_called(1)
+        assert.is_true(header.calls[1].vals[1]:find("^Inspect! ", 1) ~= nil)
     end)
 end)
