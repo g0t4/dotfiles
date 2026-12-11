@@ -1,19 +1,34 @@
+-- testing:
+require("tests.setup").modify_package_path()
 local assert = require("luassert")
 local stub = require("luassert.stub")
 
+-- system under test:
 local directory = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
 local inspector = dofile(directory .. "/syntax_inspector.lua")
 
 describe("Inspect", function()
-    local echo
+    local messages = require("devtools.messages")
     local inspect_pos
+    local get_hl
+    local ensure_open
+    local append
+
+    before_each(function()
+        ensure_open = stub(messages, "ensure_open")
+        append = stub(messages, "append")
+        get_hl = stub(vim.api, "nvim_get_hl")
+        get_hl.returns({ fg = 0x00FF7F })
+    end)
 
     after_each(function()
         inspect_pos:revert()
-        echo:revert()
+        get_hl:revert()
+        ensure_open:revert()
+        append:revert()
     end)
 
-    it("colors highlight groups and preserves the full inspection details", function()
+    it("ANSI colors highlight groups and preserves the full inspection details", function()
         local details = {
             treesitter = {
                 {
@@ -27,23 +42,15 @@ describe("Inspect", function()
             col = 2,
         }
         inspect_pos = stub(vim, "inspect_pos", details)
-        echo = stub(vim.api, "nvim_echo")
         inspector.setup()
         vim.cmd.Inspect()
 
-        local output, colors = {}, {}
-        local chunks, history = unpack(echo.calls[1].vals)
-        for _, chunk in ipairs(chunks) do
-            output[#output + 1] = chunk[1]
-            if chunk[2] then
-                colors[#colors + 1] = chunk
-            end
-        end
-        assert.same(vim.inspect(details), table.concat(output))
-        assert.same({
-            { "@section_header.toml", "@section_header.toml" },
-            { "Type", "Type" },
-        }, colors)
-        assert.is_true(history)
+        assert.spy(ensure_open).was_called(1)
+        assert.spy(append).was_called(1)
+        local text = append.calls[1].vals[1]
+        local plain = text:gsub("\27%[[0-9;]*m", "")
+        assert.same(vim.inspect(details), plain)
+        local colored_group = "\27[38;2;0;255;127m@section_header.toml\27[0m"
+        assert.is_true(text:find(colored_group, 1, true) ~= nil)
     end)
 end)

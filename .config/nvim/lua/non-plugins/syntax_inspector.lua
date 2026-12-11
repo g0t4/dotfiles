@@ -1,6 +1,8 @@
 local M = {}
 local api = vim.api
 local namespace = api.nvim_create_namespace("wes.syntax_inspector")
+local messages = require("devtools.messages")
+local ansi = require("devtools.ansi")
 
 local function range_key(node)
     local kind = node:named() and node:type() or string.format("%q", node:type()):gsub("\n", "n")
@@ -265,6 +267,16 @@ local function open(cmd)
     end
 end
 
+---@param group string
+---@return string|nil hex e.g. "00ff7f" for the highlight group's foreground color
+local function highlight_hex(group)
+    local ok, hl = pcall(vim.api.nvim_get_hl, 0, { name = group, link = true })
+    if not ok or type(hl) ~= "table" or hl.fg == nil then
+        return nil
+    end
+    return ("%06x"):format(hl.fg)
+end
+
 local function inspect()
     local details = vim.inspect(vim.inspect_pos())
     local chunks = {}
@@ -277,8 +289,21 @@ local function inspect()
         end
     end
     chunks[#chunks + 1] = { details:sub(offset) }
-    messages:ensure_open()
-    messages:append(chunks, true, {})
+
+    -- FYI the messages buffer is a terminal buffer: text is sent through a channel,
+    -- so highlighting must be ANSI colors instead of nvim highlight chunks
+    local parts = {}
+    for _, chunk in ipairs(chunks) do
+        local text, group = chunk[1], chunk[2]
+        local hex = group and highlight_hex(group)
+        if hex then
+            text = ansi.rgb_hex(text, hex)
+        end
+        parts[#parts + 1] = text
+    end
+
+    messages.ensure_open()
+    messages.append(table.concat(parts))
 end
 
 function M.setup()
