@@ -342,10 +342,13 @@ reminder_abbr("replace_smart_quotes", f"""
 # * python tools
 abbr("cs", "color_shifter")
 abbr("cc", "colorcode")
-abbr("tq", "toml_query % pyproject.toml", cursor_marker="%")
-abbr("tqc", "toml_query % pyproject.toml -c", cursor_marker="%")
+abbr("tq", "toml_query pyproject.toml .%", cursor_marker="%")
+abbr("tqc", "toml_query pyproject.toml -c .%", cursor_marker="%")
 abbr("h", "highlight")
-abbr("jq", "json_query %", cursor_marker="%")
+abbr("jq", "json_query .%", cursor_marker="%")
+
+# *
+abbr("is", "inference-status")
 
 # * nvim
 _nvim_timing = 'python3 "$WES_DOTFILES/tools/nvim_startup_profile.py"'
