@@ -87,3 +87,48 @@ def test_outgoing_after_rebase(tmp_path):
     comparison = run("range-diff", rebase["old_range"], rebase["new_range"])
     assert "pushed" in comparison
     assert "later" not in comparison
+
+
+def test_push_starts_before_remote_hook_finishes(tmp_path):
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    subprocess.run(["git", "init", "-qb", "main", str(repo)], check=True)
+    git = ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.com",
+           "-c", "commit.gpgsign=false", "-c", "push.default=simple"]
+
+    def run(*args):
+        return subprocess.check_output([*git, *args], text=True).strip()
+
+    run("commit", "--allow-empty", "-qm", "base")
+    run("remote", "add", "origin", str(remote))
+    run("push", "-qu", "origin", "main")
+    run("commit", "--allow-empty", "-qm", "first")
+    first = run("rev-parse", "HEAD")
+    run("commit", "--allow-empty", "-qm", "next")
+
+    subprocess.run(["git", "-C", str(remote), "config", "core.hooksPath", "hooks"], check=True)
+    hook = remote / "hooks/pre-receive"
+    hook.write_text("#!/bin/sh\nfor attempt in 1 2 3 4 5; do\n"
+                    "  test -f release && break\n  sleep 1\ndone\necho rejected >&2\nexit 1\n")
+    hook.chmod(0o755)
+    with (tmp_path / "confirmation").open("w+b") as confirmation:
+        confirmation.write(b"y")
+        confirmation.seek(0)
+        process, output = git_tail["push_oldest"](git, "refs/heads/main", first, confirmation.fileno())
+
+    with output:
+        try:
+            assert process.poll() is None
+        finally:
+            (remote / "release").touch()
+            try:
+                status = process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+        assert status != 0
+        output.seek(0)
+        assert b"rejected" in output.read()
+    assert run("rev-parse", "origin/main") == run("rev-parse", "HEAD~2")

@@ -427,7 +427,7 @@ def latest_rebase(git, ref):
             }
 
 
-def push_oldest(git, ref, commit, terminal, settings):
+def push_oldest(git, ref, commit, terminal):
     fields = subprocess.check_output(
         [*git, "for-each-ref", "--format=%(refname)%09%(push:remotename)%09"
          "%(push:remoteref)%09%(push)%09%(upstream)%09%(upstream:remoteref)", ref],
@@ -439,7 +439,7 @@ def push_oldest(git, ref, commit, terminal, settings):
             break
     else:
         print("Push requires a local branch with a configured push destination.", flush=True)
-        return False
+        return None
 
     branch = ref.removeprefix("refs/heads/")
     if not target:
@@ -449,7 +449,7 @@ def push_oldest(git, ref, commit, terminal, settings):
             target = ref
     if not (remote and target.startswith("refs/heads/") and tracking):
         print("Could not determine the branch's push destination.", flush=True)
-        return False
+        return None
 
     tip = subprocess.run(
         [*git, "rev-parse", "--verify", "--quiet", tracking],
@@ -458,32 +458,36 @@ def push_oldest(git, ref, commit, terminal, settings):
     if not tip or revisions(git, commit, f"^{tip}") != [commit]:
         print("The selected commit must be the only commit ahead of the push-tracking tip.",
               flush=True)
-        return False
+        return None
     for ancestor, descendant in ((tip, commit), (commit, ref)):
         result = subprocess.run([*git, "merge-base", "--is-ancestor", ancestor, descendant])
         if result.returncode:
             print("The selected commit must fast-forward the destination and be on this branch.",
                   flush=True)
-            return False
+            return None
 
     print(f"Push {commit[:12]} to {remote}/{target.removeprefix('refs/heads/')}? [y/N] ",
           end="", flush=True)
     if os.read(terminal, 1) != b"y":
         print("Cancelled.", flush=True)
-        return False
+        return None
     print(flush=True)
 
     # The ancestry check above limits the update to a fast-forward. The lease
     # also prevents pushing extra history if the destination was rewound.
-    termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
+    output = tempfile.TemporaryFile()
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             [*git, "push", "--no-follow-tags", "--no-mirror", "--recurse-submodules=no",
              f"--force-with-lease={target}:{tip}", "--", remote, f"{commit}:{target}"],
+            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
+            start_new_session=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
-    finally:
-        set_review_terminal(terminal)
-    return result.returncode == 0
+    except OSError as error:
+        output.close()
+        print(f"Could not start push: {error}", flush=True)
+        return None
+    return process, output
 
 
 def review(git, repo, ref, renderers, revision, follow_latest):
@@ -532,6 +536,8 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     grouping_errors = {}
     grouping_results = queue.SimpleQueue()
     pending_group = None
+    pending_push = None
+    push_status = []
 
     has_worktree = subprocess.check_output(
         [*git, "rev-parse", "--is-inside-work-tree"], text=True,
@@ -567,6 +573,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
         size = os.get_terminal_size(sys.stdout.fileno())
         width = (detail_size if worktree_poll else size).columns or 80
         lines = [intro.encode()] if intro else []
+        lines.extend(push_status)
         patch_git = python_git if python_driver else git
         if not files_only and (selected >= 0 or dirty):
             layout = "side by side (Tab)" if side_by_side else "unified (Tab)"
@@ -622,7 +629,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  D Python diff  ·  i cycle viewer  ·  w word diff  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
-    controls += "  ·  p push oldest"
+    controls += "  ·  p push oldest and advance"
     terminal = sys.stdin.fileno()
     settings = termios.tcgetattr(terminal)
     key_sequences = {
@@ -661,7 +668,7 @@ def review(git, repo, ref, renderers, revision, follow_latest):
             print(empty_message, flush=True)
 
         while True:
-            timeout = 0.1 if pending_group else (0.5 if follow or has_worktree else None)
+            timeout = 0.1 if pending_group or pending_push else (0.5 if follow or has_worktree else None)
             if resize_at is not None:
                 timeout = max(0, resize_at - time.monotonic())
             ready, _, _ = select.select([terminal, resize_read], [], [], 0 if buffered_key is not None else timeout)
@@ -753,16 +760,20 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                     offset = 0
                     redraw()
                 elif key == b"p":
+                    if pending_push:
+                        continue
                     if selected != 0 or not commits:
                         print("Select the oldest commit to push.", flush=True)
                         continue
-                    if push_oldest(git, ref, commits[0], terminal, settings):
-                        commits.pop(0)
-                        selected = 0 if commits or dirty else -1
-                        offset = 0
+                    commit = commits[0]
+                    push = push_oldest(git, ref, commit, terminal)
+                    if push is not None:
+                        pending_push = (commit, *push)
+                        push_status = [f"Pushing {commit[:12]}…".encode()]
+                        if len(commits) > 1 or dirty:
+                            selected = 1
+                            offset = 0
                         redraw()
-                        if not commits and not dirty:
-                            print("Review queue is empty.", flush=True)
                 elif key in b"\n\tfWDwijkr":
                     if key == b"\t":
                         side_by_side = not side_by_side
@@ -804,6 +815,33 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                         continue
                     if selected >= 0 or overview_open:
                         redraw()
+
+            if pending_push:
+                commit, process, output = pending_push
+                status = process.poll()
+                if status is not None:
+                    pending_push = None
+                    with output:
+                        output.seek(0, os.SEEK_END)
+                        output.seek(max(0, output.tell() - 8192))
+                        messages = output.read().decode(errors="replace").splitlines()
+                    if status == 0:
+                        push_status = [f"Pushed {commit[:12]}.".encode()]
+                        if commit in commits:
+                            index = commits.index(commit)
+                            commits.pop(index)
+                            if selected > index:
+                                selected -= 1
+                            elif selected == index:
+                                selected = min(index, len(commits) + dirty - 1)
+                                offset = 0
+                    else:
+                        push_status = [f"Push failed for {commit[:12]} (exit {status}). Use G then p to retry.".encode()]
+                        push_status.extend(
+                            "".join(char if char.isprintable() else " " for char in line).encode()
+                            for line in messages[-5:]
+                        )
+                    redraw()
 
             if not grouping_results.empty():
                 key, regions, error = grouping_results.get_nowait()
@@ -876,6 +914,9 @@ def review(git, repo, ref, renderers, revision, follow_latest):
         os.close(resize_write)
         termios.tcsetattr(terminal, termios.TCSADRAIN, settings)
         print("\033[r\033[999;1H", flush=True)
+        if pending_push:
+            pending_push[2].close()
+            print(f"Push of {pending_push[0][:12]} is still running.", flush=True)
         if driver_directory is not None:
             driver_directory.cleanup()
 
