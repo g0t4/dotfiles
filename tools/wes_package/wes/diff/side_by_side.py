@@ -179,6 +179,7 @@ def _diff_colors():
         **palette,
         "diff_add": palette.get("diff_add", palette["string"]),
         "diff_delete": palette.get("diff_delete", palette["error"]),
+        "diff_annotation": palette.get("diff_annotation", palette["type"]),
         "diff_hunk": palette.get("diff_hunk", palette["builtin"]),
         "diff_header": palette.get("diff_header", palette["func"]),
         "diff_rename": palette.get("diff_rename", palette["number"]),
@@ -320,7 +321,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
     rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
              for rail in rail_text]
     annotation_width = min(48, width // 3) if annotations and width >= 72 else 0
-    annotation_separator = Text(" │ ", style=colors["diff_hunk"])
+    annotation_separator = Text(" │ ", style=colors["diff_annotation"])
     reserved = annotation_width + annotation_separator.cell_len if annotation_width else 0
     pane_width = (width - reserved - sum(rail[" "].cell_len for rail in rails)) // 2
     number_spacing = 1 if colored else 3
@@ -367,7 +368,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
         if annotation_width and notes:
             note_fragments = [
                 fragment for note in notes
-                for fragment in Text(_visible(note), style=colors["diff_hunk"]).wrap(
+                for fragment in Text(_visible(note), style=colors["diff_annotation"]).wrap(
                     console, annotation_width, overflow="fold", tab_size=4,
                 )
             ]
@@ -394,7 +395,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
             output.append("\n")
         if notes and not annotation_width:
             for note in notes:
-                append_metadata(f"    ↳ {note}", "diff_hunk")
+                append_metadata(f"    ↳ {note}", "diff_annotation")
 
     path = None
     metadata = []

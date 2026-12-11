@@ -49,6 +49,7 @@ themes:
     diff_header: '#82b0df'
     diff_rename: '#d9bd83'
     diff_hunk: '#8ecbbb'
+    diff_annotation: '#ff8faf'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
     #
@@ -100,6 +101,7 @@ themes:
     diff_header: '#82b0df'
     diff_rename: '#d9bd83'
     diff_hunk: '#8ecbbb'
+    diff_annotation: '#ff8faf'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
     #
