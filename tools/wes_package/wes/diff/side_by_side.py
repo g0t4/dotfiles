@@ -252,6 +252,32 @@ def _file_header(lines: list[str], labels: tuple[str, str] | None):
     return None
 
 
+def new_patch_path(header):
+    path = header.removeprefix("+++ ").split("\t", 1)[0]
+    if path.startswith('"'):
+        import ast
+        try:
+            path = ast.literal_eval(path)
+            path = path.encode("latin-1").decode("utf-8")
+        except (SyntaxError, ValueError):
+            pass
+    return path.removeprefix("b/")
+
+
+def added_lines(patch):
+    """Yield new-file paths and inserted lines with their Git line numbers."""
+    text = patch.decode("utf-8", errors="replace")
+    path = None
+    for section in patch_sections(text):
+        if isinstance(section, str) and section.startswith("+++ "):
+            path = new_patch_path(section)
+        elif isinstance(section, Hunk) and path:
+            context_rows = {old.patch_row for old in section.old}
+            for line in section.new:
+                if line.patch_row not in context_rows:
+                    yield path, line
+
+
 def render_side_by_side(
     patch: bytes,
     *,
@@ -259,12 +285,13 @@ def render_side_by_side(
     colored: bool = True,
     word_diff: bool = True,
     labels: tuple[str, str] | None = None,
+    annotations: dict[tuple[str, int], list[str]] | None = None,
 ) -> bytes:
     if not patch:
         return patch
     rendered = _render_sections(
         patch_sections(patch.decode("utf-8", errors="replace")),
-        width=width, colored=colored, word_diff=word_diff, line_numbers=True, labels=labels,
+        width=width, colored=colored, word_diff=word_diff, line_numbers=True, labels=labels, annotations=annotations,
     )
     if rendered is not None:
         return rendered
@@ -273,7 +300,7 @@ def render_side_by_side(
     return render_patch(patch) if colored else patch
 
 
-def _render_sections(sections, *, width, colored, word_diff, line_numbers, labels=None):
+def _render_sections(sections, *, width, colored, word_diff, line_numbers, labels=None, annotations=None):
     if width < MIN_WIDTH:
         return None
 
@@ -292,7 +319,10 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
     rail_text = (f"{left_rail_indent}│ ", "   │ " if colored else " │ ")
     rails = [{marker: Text(rail, style=color) for marker, color in row_colors.items()}
              for rail in rail_text]
-    pane_width = (width - sum(rail[" "].cell_len for rail in rails)) // 2
+    annotation_width = min(48, width // 3) if annotations and width >= 72 else 0
+    annotation_separator = Text(" │ ", style=colors["diff_hunk"])
+    reserved = annotation_width + annotation_separator.cell_len if annotation_width else 0
+    pane_width = (width - reserved - sum(rail[" "].cell_len for rail in rails)) // 2
     number_spacing = 1 if colored else 3
 
     def append_metadata(text, role):
@@ -328,12 +358,20 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
         if is_file:
             separate = not before_hunk
 
-    def append_row(line_pair, panels, number_width, markers):
+    def append_row(line_pair, panels, number_width, markers, notes=()):
         gutter_width = number_width + number_spacing
         fragments = [
             panel.wrap(console, pane_width - gutter_width, overflow="fold", tab_size=4)
             for panel in panels
         ]
+        if annotation_width and notes:
+            note_fragments = [
+                fragment for note in notes
+                for fragment in Text(_visible(note), style=colors["diff_hunk"]).wrap(
+                    console, annotation_width, overflow="fold", tab_size=4,
+                )
+            ]
+            fragments.append(note_fragments)
         for index, pair in enumerate(zip_longest(*fragments, fillvalue=None)):
             for side, (line, fragment) in enumerate(zip(line_pair, pair)):
                 marker = markers[side]
@@ -347,14 +385,23 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
                     render.append(" " * gutter_width)
                 if fragment is not None:
                     render.append(fragment)
-                if not side:
+                if not side or len(pair) == 3 and pair[2] is not None:
                     render.pad_right(max(0, pane_width - render.cell_len))
                 output.append(render)
+            if len(pair) == 3 and pair[2] is not None:
+                output.append(annotation_separator)
+                output.append(pair[2])
             output.append("\n")
+        if notes and not annotation_width:
+            for note in notes:
+                append_metadata(f"    ↳ {note}", "diff_hunk")
 
+    path = None
     metadata = []
     for section in sections:
         if isinstance(section, str):
+            if section.startswith("+++ "):
+                path = new_patch_path(section)
             if _COMMIT.match(section):
                 append_file_metadata(metadata)
                 metadata.clear()
@@ -390,7 +437,8 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
         for old, new in aligned_lines(section):
             same = old is not None and new is not None and old.text == new.text
             markers = (" ", " ") if same else ("-", "+")
-            append_row((old, new), _panels(old, new, colors, word_diff), number_width, markers)
+            notes = annotations.get((path, new.number), ()) if annotations and new is not None else ()
+            append_row((old, new), _panels(old, new, colors, word_diff), number_width, markers, notes)
             if any(line is not None and line.no_newline for line in (old, new)):
                 notes = tuple(Text(_NO_NEWLINE, style=colors["comment"]) if line is not None and line.no_newline else Text()
                               for line in (old, new))

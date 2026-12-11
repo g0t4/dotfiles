@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import curses
+from importlib.util import find_spec
 import json
 import os
 import queue
@@ -254,7 +255,7 @@ def worktree_git(git, directory):
 
 
 def render(git, repo, renderer, executable, commit, width, side_by_side, files_only, function_context,
-           word_diff, worktree=None):
+           word_diff, worktree=None, annotations=None):
     show = commit_show(git)
     if worktree:
         show = [*worktree, "diff", "--cached", "--no-ext-diff", "--no-textconv"]
@@ -270,6 +271,10 @@ def render(git, repo, renderer, executable, commit, width, side_by_side, files_o
     if function_context:
         show.append("--function-context")
     patch = subprocess.check_output([*show, "--patch", "--no-color", *revision])
+    if annotations and renderer == "wes-diff" and side_by_side:
+        from wes.diff.side_by_side import render_side_by_side
+
+        return render_side_by_side(patch, width=width, word_diff=word_diff, annotations=annotations)
     return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff)
 
 
@@ -490,7 +495,7 @@ def push_oldest(git, ref, commit, terminal):
     return process, output
 
 
-def review(git, repo, ref, renderers, revision, follow_latest):
+def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_review=True):
     follow = follow_latest or revision is None
 
     def resolve(spec):
@@ -538,6 +543,12 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     pending_group = None
     pending_push = None
     push_status = []
+    review_requests = queue.Queue()
+    review_results = queue.SimpleQueue()
+    review_pending = set()
+    assessments = {}
+    review_errors = {}
+    review_stop = threading.Event()
 
     has_worktree = subprocess.check_output(
         [*git, "rev-parse", "--is-inside-work-tree"], text=True,
@@ -568,6 +579,28 @@ def review(git, repo, ref, renderers, revision, follow_latest):
             message = str(error) if type(error) is ValueError else "Could not get valid regions from the model."
             grouping_results.put((key, None, message))
 
+    def review_in_background():
+        while not review_stop.is_set():
+            request = review_requests.get()
+            if request is None or review_stop.is_set():
+                break
+            commit, refresh = request
+            try:
+                from wes.diff.sensitive_review import review_commit
+
+                result = review_commit(git, repo_root, commit, refresh=refresh)
+                review_results.put((commit, result, None))
+            except Exception as error:
+                review_results.put((commit, None, f"Sensitive review unavailable ({type(error).__name__})."))
+
+    def queue_reviews(candidates, *, refresh=False):
+        for commit in candidates:
+            if commit in review_pending or (not refresh and (commit in assessments or commit in review_errors)):
+                continue
+            review_pending.add(commit)
+            review_errors.pop(commit, None)
+            review_requests.put((commit, refresh))
+
     def redraw(intro=None, *, worktree_poll=False):
         nonlocal detail_top, detail_size, detail_lines, offset
         size = os.get_terminal_size(sys.stdout.fileno())
@@ -596,15 +629,32 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                 lines.append(b"Could not render the worktree. Git tail will retry.")
         elif selected >= 0:
             key = group_key()
+            commit = commits[selected]
+            assessment = assessments.get(commit)
+            annotations = assessment.annotations() if assessment else None
+            grouped_patch = key in grouping_enabled and not files_only and renderer != "icdiff"
+            if commit in review_pending:
+                lines.append(b"Sensitive review pending")
+            elif commit in review_errors:
+                lines.append(review_errors[commit].encode())
+            if assessment:
+                count = len(assessment.findings)
+                result = ("1 finding" if count == 1 else f"{count} findings") if count else "no findings"
+                if assessment.warnings:
+                    result += " (incomplete)"
+                lines.append(f"Sensitive review · {assessment.model} · {result}".encode())
+                lines.extend(warning.encode() for warning in assessment.warnings)
+                if count and (files_only or renderer != "wes-diff" or not side_by_side or grouped_patch):
+                    lines.append(b"Open the Wes side-by-side patch to see annotations (f / i / Tab / g).")
             if key == pending_group:
                 lines.append(b"Grouping review regions...")
             if key in grouping_errors:
                 lines.append(grouping_errors[key].encode())
-            if key in grouping_enabled and not files_only and renderer != "icdiff":
+            if grouped_patch:
                 patch = render_regions(renderer, renderers[renderer], repo, grouped[key], width, side_by_side, word_diff)
             else:
                 patch = render(patch_git, repo, renderer, renderers[renderer], commits[selected], width,
-                               side_by_side, files_only, function_context, word_diff)
+                               side_by_side, files_only, function_context, word_diff, annotations=annotations)
             if patch:
                 lines.extend(patch.removesuffix(b"\n").split(b"\n"))
         if worktree_poll:
@@ -630,6 +680,8 @@ def review(git, repo, ref, renderers, revision, follow_latest):
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest and advance"
+    if sensitive_review:
+        controls += "  ·  R rerun sensitive review"
     terminal = sys.stdin.fileno()
     settings = termios.tcgetattr(terminal)
     key_sequences = {
@@ -667,8 +719,17 @@ def review(git, repo, ref, renderers, revision, follow_latest):
         if not commits and not dirty:
             print(empty_message, flush=True)
 
+        if sensitive_review:
+            tracking_tip = push_tip or resolve(f"{branch}@{{push}}")
+            local_tip = previous or resolve(ref)
+            if tracking_tip and local_tip:
+                queue_reviews(outgoing(git, local_tip, tracking_tip))
+            threading.Thread(target=review_in_background, daemon=True).start()
+            if review_pending:
+                redraw()
+
         while True:
-            timeout = 0.1 if pending_group or pending_push else (0.5 if follow or has_worktree else None)
+            timeout = 0.1 if pending_group or pending_push or review_pending else (0.5 if follow or has_worktree else None)
             if resize_at is not None:
                 timeout = max(0, resize_at - time.monotonic())
             ready, _, _ = select.select([terminal, resize_read], [], [], 0 if buffered_key is not None else timeout)
@@ -759,6 +820,17 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                     selected = 0 if dirty else -1
                     offset = 0
                     redraw()
+                elif key == b"R" and sensitive_review:
+                    key = group_key()
+                    if key:
+                        commit = key[0]
+                        tracking_tip = resolve(f"{branch}@{{push}}")
+                        local_tip = resolve(ref)
+                        if tracking_tip and local_tip and commit in outgoing(git, local_tip, tracking_tip):
+                            queue_reviews([commit], refresh=True)
+                            redraw()
+                        else:
+                            redraw("Select an unpushed commit to rerun its sensitive review.")
                 elif key == b"p":
                     if pending_push:
                         continue
@@ -843,6 +915,18 @@ def review(git, repo, ref, renderers, revision, follow_latest):
                         )
                     redraw()
 
+            review_changed = False
+            while not review_results.empty():
+                commit, assessment, error = review_results.get_nowait()
+                review_pending.discard(commit)
+                if error:
+                    review_errors[commit] = error
+                else:
+                    assessments[commit] = assessment
+                review_changed |= 0 <= selected < len(commits) and commits[selected] == commit
+            if review_changed:
+                redraw()
+
             if not grouping_results.empty():
                 key, regions, error = grouping_results.get_nowait()
                 pending_group = None
@@ -887,7 +971,10 @@ def review(git, repo, ref, renderers, revision, follow_latest):
             old_commit = commits[selected] if 0 <= selected < len(commits) else None
             on_worktree = dirty and selected == len(commits)
             if tracking:
-                commits = [commit for commit in outgoing(git, current, tracking) if commit not in dismissed]
+                unpushed = outgoing(git, current, tracking)
+                if sensitive_review:
+                    queue_reviews(unpushed)
+                commits = [commit for commit in unpushed if commit not in dismissed]
             else:
                 retained = [commit for commit in commits if not rewritten or is_ancestor(git, commit, current)]
                 specs = [current, f"^{previous}"] if previous else [current]
@@ -909,6 +996,8 @@ def review(git, repo, ref, renderers, revision, follow_latest):
             previous = current
             push_tip = tracking
     finally:
+        review_stop.set()
+        review_requests.put(None)
         signal.signal(signal.SIGWINCH, previous_handler)
         os.close(resize_read)
         os.close(resize_write)
@@ -922,10 +1011,25 @@ def review(git, repo, ref, renderers, revision, follow_latest):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Review Git commits and follow new commits in the terminal.")
+    parser = argparse.ArgumentParser(
+        description="Review Git commits and follow new commits in the terminal.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "  git tail --follow                           Review unpushed commits with Inkling\n"
+            "  git tail --follow --no-sensitive-review     Review without background scans\n"
+            "  GIT_TAIL_REVIEW_PROFILE=qwen4-off git tail   Use another local Clanker profile\n"
+            "\n"
+            "Open the Wes side-by-side patch with f to see line annotations.\n"
+            "Press R to rerun the selected unpushed commit's review.\n"
+            "Add one allowed subject per line to ~/.config/git-tail/sensitive-ignore.txt\n"
+            "(or under XDG_CONFIG_HOME). Lines starting with # are comments."
+        ),
+    )
     parser.add_argument("-C", dest="repo", default=".", metavar="REPO")
     parser.add_argument("--follow", action="store_true", help="open on the newest commit and follow new arrivals")
     parser.add_argument("revision", nargs="?", help="a commit or range (default: unpushed commits, then follow)")
+    parser.add_argument("--no-sensitive-review", action="store_true",
+                        help="disable automatic Gitleaks and local model review of unpushed commits")
     args = parser.parse_args()
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("run in an interactive terminal")
@@ -933,13 +1037,24 @@ def main():
     if not renderers:
         parser.error("install wes-diff, delta, or icdiff")
 
+    if not args.no_sensitive_review and (
+        find_spec("wes") is None or find_spec("langchain_openai_compatible") is None
+    ):
+        checkout = Path(__file__).resolve().parents[1]
+        python = checkout / ".venv/bin/python"
+        if not python.is_file() and find_spec("wes") is None and "wes-diff" in renderers:
+            python = Path(renderers["wes-diff"]).resolve().with_name("python")
+        if python.is_file() and python.parent != Path(sys.executable).parent:
+            os.execv(python, [str(python), str(Path(__file__).resolve()), *sys.argv[1:]])
+
     repo, revision, follow = args.repo, args.revision, args.follow
     while repo:
         git = ["git", "--no-pager", "-C", repo]
         subprocess.run([*git, "rev-parse", "--git-dir"], stdout=subprocess.DEVNULL, check=True)
         branch = subprocess.run([*git, "symbolic-ref", "--quiet", "HEAD"],
                                 capture_output=True, text=True)
-        repo = review(git, repo, branch.stdout.strip() or "HEAD", renderers, revision, follow)
+        repo = review(git, repo, branch.stdout.strip() or "HEAD", renderers, revision, follow,
+                      sensitive_review=not args.no_sensitive_review)
         revision, follow = None, True
 
 
