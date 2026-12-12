@@ -25,6 +25,13 @@ accepted.
 - **Symlinks**: `fast_chown` acts on the link itself (`chown -h`, via lstat
   for detection). `fast_chmod` skips symlinks entirely, because macOS/BSD
   `chmod` follows symlinks and would change the *target's* mode.
+- **Directory traversal needs `g+x`**: `fast_chmod g+rw` on a `700` dir leaves
+  group `rw-` (no execute) — other accounts then can't enter it at all. Dirs
+  that were already `755` are fine (group has `rx`, `g+rw` just adds `w`).
+  For a fresh share of a `700` dir use `fast_chmod g+rwx`. (Caveat: bits apply
+  uniformly — `g+rx` also adds group-execute to regular files, harmless but
+  noisy. And note `chown`/`chmod` both FOLLOW symlinks: use `chown -h` for
+  the link itself.)
 - **Blast radius**: like any chown/chmod, it does whatever you point it at.
   Use care on system trees (`/`, `/etc`, ...).
 - **Requirement**: `fd` must be on PATH.
