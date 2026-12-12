@@ -181,6 +181,7 @@ def register_wes_docker():
     abbr('dcolt', 'docker compose logs -f --tail=0')
     abbr('dcops', 'docker compose ps')
     abbr('dcopsa', 'docker compose ps -a')
+    abbr('dcops_exited', 'docker compose ps --filter status=exited')
     abbr('dcols', 'docker compose ls')
     abbr('dcolsa', 'docker compose ls -a')
     abbr('dcopull', 'docker compose pull')

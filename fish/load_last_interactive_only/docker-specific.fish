@@ -200,6 +200,7 @@ abbr dcolf 'docker compose logs -f'
 abbr dcolt 'docker compose logs -f --tail=0'
 abbr dcops 'docker compose ps'
 abbr dcopsa 'docker compose ps -a'
+abbr dcops_exited 'docker compose ps --filter status=exited'
 abbr dcols 'docker compose ls' # * list ALL COMPOSE projets! (not just current dir's project)
 abbr dcolsa 'docker compose ls -a' # stopped too
 
