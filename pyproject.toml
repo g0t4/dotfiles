@@ -71,6 +71,8 @@ rich_colors = "tools.micro.reminder_commands:rich_colors"
 rich_emoji = "tools.micro.reminder_commands:rich_emoji"
 toml_query = "tools.toml_query.__main__:main"
 json_query = "tools.json_query.__main__:main"
+fast_chown = "tools.fast_perms.fix_permissions:fast_chown"
+fast_chmod = "tools.fast_perms.fix_permissions:fast_chmod"
 # wcl = "tools.wes_clone.cli:main" # TODO refactor into a tools dir
 #
 # FYI intent here is for GLOBAL tools only, to install them all with one call to:
