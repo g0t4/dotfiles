@@ -67,7 +67,7 @@ def expand_attachments(prompt, *, on_error=None):
         from clanker_retrieval import RetrievalError, indexed_repo, retrieve
 
         try:
-            matches = retrieve(indexed_repo(), request)
+            matches = retrieve(indexed_repo(), request, trace_source="clanker-rag")
         except RetrievalError as error:
             if on_error is not None:
                 on_error(f"/rag unavailable: {error}")

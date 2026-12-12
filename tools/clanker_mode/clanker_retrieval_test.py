@@ -62,6 +62,9 @@ def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
     assert [request["query"] for request in servers[0].requests] == [
         "Where is the entry point?", "follow-up",
     ]
+    assert [request["trace_source"] for request in servers[0].requests] == [
+        "clanker-rag", "clanker-agent-tool",
+    ]
     assert all(request["domains"] == "GLOBAL" for request in servers[0].requests)
     assert servers[0].requests[1]["instruct"] == "Find the CLI"
 
@@ -72,6 +75,7 @@ def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
     [request] = servers[1].requests
     assert request["vimFiletype"] == "py"
     assert request["instruct"] == "Find dispatch"
+    assert request["trace_source"] == "semantic-grep-cli"
     assert "domains" not in request
 
 
@@ -92,8 +96,8 @@ def test_indexed_turn_exposes_semantic_grep_to_model(shell, tmp_path, monkeypatc
     (tmp_path / ".rag").mkdir()
     queries = []
 
-    def retrieve(root, query, instruct):
-        queries.append((root, query, instruct))
+    def retrieve(root, query, instruct, *, trace_source):
+        queries.append((root, query, instruct, trace_source))
         return "result.py:1-3\nRelevant code"
 
     monkeypatch.setattr(rag, "retrieve", retrieve)
@@ -114,7 +118,9 @@ def test_indexed_turn_exposes_semantic_grep_to_model(shell, tmp_path, monkeypatc
             return AIMessage(content="Found dispatch.")
 
     assert run_agent("Find the entry point", shell, model=Model(), trace_dir=tmp_path) == "Found dispatch."
-    assert queries == [(tmp_path, "find dispatch", rag.DEFAULT_INSTRUCTION)]
+    assert queries == [(
+        tmp_path, "find dispatch", rag.DEFAULT_INSTRUCTION, "clanker-agent-tool",
+    )]
 
 
 def test_terminal_highlights_each_snippet_by_filename(monkeypatch):

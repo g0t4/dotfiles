@@ -129,7 +129,10 @@ def _close_server():
         _server = None
 
 
-def query_language_server(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+def query_language_server(
+    root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL",
+    trace_source="semantic-grep-cli",
+):
     if root is None:
         raise RetrievalError("The current Git repo needs a .rag index")
     if not query.strip():
@@ -159,6 +162,7 @@ def query_language_server(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="
                     **scope,
                     "topK": 5,
                     "embedTopK": 20,
+                    "trace_source": trace_source,
                 }],
             })
         except (RetrievalError, OSError, KeyboardInterrupt) as error:
@@ -170,8 +174,13 @@ def query_language_server(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="
     return result
 
 
-def retrieve_snippets(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
-    return result_snippets(root, query_language_server(root, query, instruct, domain=domain))
+def retrieve_snippets(
+    root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL",
+    trace_source="semantic-grep-cli",
+):
+    return result_snippets(root, query_language_server(
+        root, query, instruct, domain=domain, trace_source=trace_source,
+    ))
 
 
 def result_snippets(root, result):
@@ -201,9 +210,15 @@ def format_snippets(snippets, *, max_chars=None):
     return "\n\n".join(formatted) or "No matches in this repo."
 
 
-def retrieve(root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+def retrieve(
+    root, query, instruct=DEFAULT_INSTRUCTION, *, domain="GLOBAL",
+    trace_source="semantic-grep-cli",
+):
     return format_snippets(
-        retrieve_snippets(root, query, instruct, domain=domain), max_chars=2000
+        retrieve_snippets(
+            root, query, instruct, domain=domain, trace_source=trace_source,
+        ),
+        max_chars=2000,
     )
 
 
@@ -290,7 +305,7 @@ def make_semantic_grep_tool(root):
     def semantic_grep(query: str, instruct: str = DEFAULT_INSTRUCTION) -> str:
         """Search the current repo's index by meaning and return ranked code excerpts with locations."""
         try:
-            return retrieve(root, query, instruct)
+            return retrieve(root, query, instruct, trace_source="clanker-agent-tool")
         except RetrievalError as error:
             return f"Semantic grep unavailable: {error}"
 
