@@ -324,6 +324,15 @@ if $WATCH_COMMAND:
 else:
     raise RuntimeError("WATCH_COMMAND environment variable not set")
 
+# * fd --owner: files not owned by me (i.e. root/other-user leftovers in my dirs)
+#   fd needs a `.` pattern before the path (fd --owner '!wes' ~/.codex errors: path-shaped arg == pattern),
+#   and it silently skips dirs it cannot read, so the sudo variant is for files I cannot even see into
+import getpass
+_current_owner = getpass.getuser()
+abbr('fd_not_mine', f"fd --owner '!{_current_owner}' . %", cursor_marker="%")
+abbr('sudo_fd_not_mine', f"sudo fd --owner '!{_current_owner}' . %", cursor_marker="%")
+del _current_owner
+
 # * find and replace curly quotes with straight quotes
 # FYI this is why xonsh fuckin rocks... b/c it's pure python here
 
