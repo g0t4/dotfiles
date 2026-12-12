@@ -139,7 +139,29 @@ def wes_colorful_output(cmd: str, **kwargs):
         if "docker compose config" in cmd:
             if not "| highlight -l yaml" in cmd:
                 return f"{cmd} | highlight -l yaml"
-        if "docker compose ps" in cmd:
+            return
+
+        # these have grc configs (my custom ones in .grc/grc.conf + stock grc confs) so colorize with grc
+        #   (same list as the `grc docker ...` aliases in zsh/universals/3-last/docker-specific.zsh)
+        docker_subcommands_with_grc_configs = (
+            "compose ps",
+            "compose ls",
+            "container ps",
+            "container ls",
+            "docker ps",  # plain `docker ps` (covered by stock conf.dockerps)
+            "image ls",
+            "image list",
+            "images",
+            "volume ls",
+            "volume list",
+            "buildx ls",
+            "buildx list",
+            "network ls",
+            "info",  # `docker info` and `docker system info`
+            "version",
+        )
+        docker_subcommand_is_grc_configured = any(subcommand in cmd for subcommand in docker_subcommands_with_grc_configs)
+        if docker_subcommand_is_grc_configured:
             if not cmd.startswith("grc "):
                 return f"grc {cmd}"
 
