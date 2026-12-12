@@ -93,7 +93,7 @@ def test_fix_covers_every_entry_when_all_mismatch(tree):
         "wes", "admin", tree, stat_fn=lambda path: ("root", "wheel"), chown_runner=chown_calls.append, verbose=False
     )
 
-    expected = all_entry_paths(tree)
+    expected = [str(tree), *all_entry_paths(tree)]  # list_entries now includes the root
     assert sorted(fixed) == expected
     assert sorted(call[1] for call in chown_calls) == expected
     assert all(call[0] == "wes:admin" for call in chown_calls)
@@ -103,11 +103,13 @@ def test_fix_covers_every_entry_when_all_mismatch(tree):
     assert any(p.endswith("link_to_a") for p in expected)
 
 
-def test_empty_search_path_raises(tmp_path):
+def test_empty_search_path_yields_root_only(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
-    with pytest.raises(FileNotFoundError):
-        fp.find_mismatches(empty, "wes", "admin", stat_fn=lambda path: ("wes", "admin"))
+    # an empty dir still yields its own root entry (the root's perms matter)
+    mismatches = fp.find_mismatches(empty, "wes", "admin", stat_fn=lambda path: ("wes", "admin"))
+    assert mismatches == []
+    assert fp.list_entries(empty) == [str(empty)]
 
 
 def test_real_stat_matches_current_owner(tmp_path):
@@ -190,7 +192,8 @@ def test_find_perms_mismatches_uses_injected_lstat(tmp_path):
     entry = tree / "a.txt"
     entry.write_text("a")
 
-    fake = FakeStat({str(entry): 0o444}, default=0o444)
+    # the search root is scanned too now, so only mark the entry as bad
+    fake = FakeStat({str(entry): 0o444}, default=0o664)
     mismatches = fp.find_perms_mismatches(tree, "u+rw,g+rw", lstat_fn=fake)
     assert [path for path, _ in mismatches] == [str(entry)]
 
@@ -237,6 +240,7 @@ def test_integration_chmod_fixes_every_missing_bit_and_preserves_extras(perm_tre
         str(paths["nothing.txt"]),
         str(paths["exec.txt"]),
         str(root / "subdir") + "/",  # the dir itself (0o755) also lacks g+rw
+        str(root),                   # the search root is included too (fd doesn't list it)
     }
     # every fixed entry now has all required bits
     for name in ("u_only.txt", "g_only.txt", "nothing.txt", "exec.txt"):

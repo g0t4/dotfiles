@@ -49,6 +49,10 @@ def list_entries(search_path: str | os.PathLike) -> list[str]:
     A single file or symlink path is accepted and returned as-is (implicit
     recursion only matters for directories; a lone entry has nothing to
     recurse into).
+
+    NOTE: fd does not list the search root itself, so we prepend it -- the
+    root's own ownership/mode matter just as much as its children's (e.g. a
+    cache top dir needs g+w for BOTH accounts to create subdirs in it).
     """
     if os.path.isfile(search_path) or os.path.islink(search_path):
         return [str(search_path)]
@@ -60,9 +64,7 @@ def list_entries(search_path: str | os.PathLike) -> list[str]:
         check=True,
     )
     entries = [line for line in fd_result.stdout.splitlines() if line]
-    if not entries:
-        raise FileNotFoundError(f"no paths found under {search_path}")
-    return entries
+    return [str(search_path), *entries]
 
 
 def find_mismatches(
