@@ -2,6 +2,7 @@
 
 import os
 import plistlib
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ class Commands:
         with self.lock:
             if self.stopped:
                 raise RuntimeError("Media work cancelled")
-            process = subprocess.Popen(command, **kwargs)
+            process = subprocess.Popen(command, start_new_session=True, **kwargs)
             self.processes.add(process)
             return process
 
@@ -51,17 +52,22 @@ class Commands:
                 )
             return output
         finally:
+            self.kill(process)
             if process.poll() is None:
-                process.kill()
                 process.wait()
             self.release(process)
+
+    @staticmethod
+    def kill(process):
+        # Launchers such as uvx can exit while their children still own our pipes.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
     def stop(self):
         with self.lock:
             self.stopped = True
             processes = list(self.processes)
         for process in processes:
-            try:
-                process.kill()
-            except ProcessLookupError:
-                pass
+            self.kill(process)
