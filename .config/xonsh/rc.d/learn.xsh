@@ -139,6 +139,9 @@ def wes_colorful_output(cmd: str, **kwargs):
         if "docker compose config" in cmd:
             if not "| highlight -l yaml" in cmd:
                 return f"{cmd} | highlight -l yaml"
+        if "docker compose ps" in cmd:
+            if not cmd.startswith("grc "):
+                return f"grc {cmd}"
 
     # PRN add commands from docker that I had setup with `grcify` that I removed in the fish configs too
     if first_token == "kubectl":
