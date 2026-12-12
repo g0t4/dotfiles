@@ -157,7 +157,8 @@ def wes_colorful_output(cmd: str, **kwargs):
             "buildx ls",
             "buildx list",
             "network ls",
-            "info",  # `docker info` and `docker system info`
+            "docker info",  # explicit so we don't colorize `docker <subcommand> info` (b/c substring match!)
+            "docker system info",  # my grc.conf maps `docker( system|) info` -> conf.dockerversion
             "version",
         )
         docker_subcommand_is_grc_configured = any(subcommand in cmd for subcommand in docker_subcommands_with_grc_configs)
