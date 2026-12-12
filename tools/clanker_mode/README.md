@@ -38,6 +38,12 @@ the same ask-openai.nvim language server, started on first query and replaced
 when a query targets a different repo. The server uses the existing index and
 the ask-openai.nvim checkout's Python environment.
 
+Ask for a second read of the evidence with, for example,
+`clank "Use adversarial_review to check the claim that the actual handler was tested."`
+The tool gives the current model the claim and active conversation, including
+tool calls and their results. The reviewer has no tools of its own. It can flag
+a material gap or return `[]` when it has no findings.
+
 Run `semantic_grep 'where are interrupted tool calls handled?'` in Xonsh to
 query the index directly. Type `sg` and press Space to expand the Xonsh
 abbreviation. A second quoted argument supplies a retrieval
