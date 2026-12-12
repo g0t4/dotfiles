@@ -702,7 +702,15 @@ class Browser(QMainWindow):
         def finished(code, _status):
             stderr = bytes(process.readAllStandardError()).decode(errors="replace").strip()
             if code:
-                QMessageBox.warning(self, "Pip Rot", stderr or "Some items could not be moved to Trash.")
+                message = stderr or "Some items could not be moved to Trash."
+                if "-1701" in stderr or "-1743" in stderr:
+                    message += (
+                        "\n\nAllow Pip Rot to control Finder in System Settings → "
+                        "Privacy & Security → Automation → Pip Rot → Finder. "
+                        "If Pip Rot is not listed, reopen the updated app and try again "
+                        "to request access. Finder access preserves Put Back."
+                    )
+                QMessageBox.warning(self, "Pip Rot", message)
             else:
                 if any(preview_path.is_relative_to(Path(path))
                        for preview_path in self.preview.paths for path in paths):

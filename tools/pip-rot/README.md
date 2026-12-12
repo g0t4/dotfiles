@@ -150,6 +150,11 @@ QT_QPA_PLATFORM=offscreen uv run --project tools/pip-rot python tools/pip-rot/ac
 lua tools/pip-rot/action_context_test.lua
 ```
 
+If trash reports `-1701` or `-1743`, allow **Pip Rot → Finder** under
+**System Settings → Privacy & Security → Automation**. Pip Rot includes the
+permission explanation needed for this request; reopen the updated bundle first.
+Hammerspoon’s Finder permission is separate from Pip Rot’s.
+
 Move to Trash uses Homebrew's `trash -F` (`brew install trash`), asking Finder to preserve
 its **Put Back** metadata. It runs asynchronously and reports failures. The
 Hammerspoon picker uses the same command instead of moving files with `mv`.

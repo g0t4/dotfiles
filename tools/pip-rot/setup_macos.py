@@ -14,6 +14,7 @@ setup(
         'plist': {
             'CFBundleIdentifier': 'com.g0t4.pip-rot',
             'CFBundleName': 'Pip Rot',
+            'NSAppleEventsUsageDescription': 'Pip Rot asks Finder to move selected files to Trash so Finder can Put Back them.',
             'CFBundleDocumentTypes': [{
                 'CFBundleTypeName': 'Folder',
                 'LSItemContentTypes': ['public.folder'],
