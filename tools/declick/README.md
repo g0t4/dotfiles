@@ -34,3 +34,9 @@ overwrite the sibling `-declicked.mkv`. Keep the source for future edits.
 Run tests here with `uv run --with pytest --with scipy python -m pytest -q declick_test.py`.
 Set DECLICK_TAKES to the local folder containing the original and both
 reviewed repairs to include the private regression.
+
+For raw OBS MKVs with a zero-start simple_aac_recording0 stream, the preview
+looks 133 ms later in video to match the local Xonsh shift_only workflow.
+Other inputs default to zero extra offset. Use
+`declick --video-offset-ms 0 take.mkv` for synchronized footage.
+Neither the listed audio times nor the exported tracks get this adjustment.

@@ -191,7 +191,19 @@ def export(path, streams, audio):
     return dest
 
 
-def review(path, x, streams, offset, groups):
+def preview_delay(path, streams, override):
+    if override is not None:
+        return override
+    if path.suffix.lower() == ".mkv" and any(
+        s.get("tags", {}).get("title") == "simple_aac_recording0"
+        and float(s.get("start_time", 0)) == 0
+        for s in streams
+    ):
+        return 133
+    return 0
+
+
+def review(path, x, streams, offset, groups, delay_ms):
     import pyqtgraph as pg
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPixmap, QShortcut
@@ -231,6 +243,11 @@ def review(path, x, streams, offset, groups):
     right.addWidget(title)
     frames = QLabel()
     frames.setAlignment(Qt.AlignCenter)
+    right.addWidget(
+        QLabel(
+            f"Video preview  {delay_ms:+d} ms relative to audio   ·   export keeps source timing"
+        )
+    )
     right.addWidget(frames)
     right.addWidget(
         QLabel(
@@ -291,7 +308,7 @@ def review(path, x, streams, offset, groups):
             graph.setYRange(-peak, peak)
         frames.clear()
         if any(s["codec_type"] == "video" for s in streams):
-            center = offset + (first + last) / (2 * RATE)
+            center = offset + delay_ms / 1000 + (first + last) / (2 * RATE)
             # Five frames at 100 ms intervals around the middle of this group.
             cmd = [
                 "ffmpeg",
@@ -378,7 +395,7 @@ def main():
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Review and export accepted repairs (OBS 48 kHz mono MKV)\n  declick take.mkv\n"
-        "Scan without writing files\n  declick --scan *.mkv\n"
+        "Review already synchronized footage\n  declick --video-offset-ms 0 take.mkv\nScan without writing files\n  declick --scan *.mkv\n"
         "Include weaker bursts during speech\n  declick --scan --threshold .05 take.mov",
     )
     parser.add_argument("--scan", action="store_true")
@@ -387,6 +404,11 @@ def main():
         type=float,
         default=0.08,
         help="minimum group score (default .08)",
+    )
+    parser.add_argument(
+        "--video-offset-ms",
+        type=int,
+        help="Look this many ms later in video for each sound (raw OBS MKV +133, otherwise 0). Preview only.",
     )
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
@@ -409,7 +431,14 @@ def main():
                 + ", ".join(f"{i / RATE + offset:.5f}s" for i, _, _ in group)
             )
         if groups and not args.scan:
-            review(path, x, streams, offset, groups)
+            review(
+                path,
+                x,
+                streams,
+                offset,
+                groups,
+                preview_delay(path, streams, args.video_offset_ms),
+            )
     return int(failed)
 
 

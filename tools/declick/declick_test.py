@@ -49,3 +49,14 @@ def test_reviewed_take():
     assert np.linalg.norm(
         apply(original, groups[:1]) - approved
     ) < 0.2 * np.linalg.norm(original - approved)
+
+
+def test_raw_obs_preview_only():
+    from declick import preview_delay
+
+    tracks = [{"tags": {"title": "simple_aac_recording0"}, "start_time": "0.000000"}]
+    assert preview_delay(Path("raw.mkv"), tracks, None) == 133
+    assert preview_delay(Path("raw.mkv"), tracks, 0) == 0
+    assert preview_delay(Path("shifted.mp4"), tracks, None) == 0
+    tracks[0]["start_time"] = "0.133"
+    assert preview_delay(Path("delayed.mkv"), tracks, None) == 0
