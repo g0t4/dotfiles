@@ -1,7 +1,7 @@
 """Native URL dragging with explicit filesystem drop handling."""
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, Qt, Signal
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, Qt, QTimer, Signal
 from PySide6.QtGui import QDrag, QPainter, QPen
 from PySide6.QtWidgets import QAbstractItemView, QTreeView
 
@@ -38,16 +38,55 @@ class FileTree(QTreeView):
         self.drop_index = QModelIndex()
         self.drop_active = False
         self.notes = DirectoryNotes(self)
+        self.hidden_metadata_timer = QTimer(self)
+        self.hidden_metadata_timer.setSingleShot(True)
+        self.hidden_metadata_timer.timeout.connect(self.hide_metadata_files)
 
     def setModel(self, model):
         super().setModel(model)
         model.directoryLoaded.connect(self.notes.schedule)
         model.rowsInserted.connect(self.notes.schedule)
         model.rowsRemoved.connect(self.notes.schedule)
+        for signal in (model.directoryLoaded, model.rowsInserted, model.rowsRemoved,
+                       model.layoutChanged, model.modelReset, model.dataChanged):
+            signal.connect(self.schedule_metadata_hiding)
+        self.hidden_metadata_timer.start()
         self.notes.schedule()
+
+    def schedule_metadata_hiding(self, *_):
+        self.hidden_metadata_timer.start()
+
+    def hide_metadata_files(self):
+        model = self.model()
+        root = self.rootIndex()
+        if model is None or not root.isValid():
+            return
+        parents = [root]
+        while parents:
+            parent = parents.pop()
+            for row in range(model.rowCount(parent)):
+                index = model.index(row, 0, parent)
+                hidden = model.fileName(index) == '.DS_Store'
+                self.setRowHidden(row, parent, hidden)
+                if hidden:
+                    self.selectionModel().select(index, QItemSelectionModel.SelectionFlag.Deselect
+                                                 | QItemSelectionModel.SelectionFlag.Rows)
+                elif model.isDir(index) and model.rowCount(index):
+                    parents.append(index)
+
+        current = self.currentIndex()
+        if current.isValid() and model.fileName(current) == '.DS_Store':
+            parent = current.parent()
+            replacement = QModelIndex()
+            for row in range(model.rowCount(parent)):
+                if not self.isRowHidden(row, parent):
+                    replacement = model.index(row, 0, parent)
+                    break
+            self.setCurrentIndex(replacement)
 
     def setRootIndex(self, index):
         super().setRootIndex(index)
+        self.hidden_metadata_timer.start()
         self.notes.schedule()
 
     def resizeEvent(self, event):

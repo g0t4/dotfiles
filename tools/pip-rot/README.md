@@ -66,7 +66,9 @@ modification time changes. Duration is display-only; sort by the other columns.
 Duration uses `ffprobe` (`brew install ffmpeg` if missing). `…` means loading;
 `—` means unavailable, unsupported, or corrupt media. Files and folders that
 are not videos have blank duration cells. Long durations use `h:mm:ss`.
-This app does not read or modify Finder's `.DS_Store` files.
+This app does not read or modify Finder's `.DS_Store` files. They are always
+hidden from the tree, including when Show Hidden Files (⌘Shift.) is enabled.
+Other dotfiles remain available through that toggle.
 
 Verification:
 
