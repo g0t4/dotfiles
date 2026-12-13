@@ -96,6 +96,12 @@ configuration before the picker can offer the Slop Reel action.
 
 ## Controls
 
+- The shortcut reference supports **hold-to-filter**: hold Shift, Option, Command,
+  or letter keys to show shortcuts containing **all** held keys. For example,
+  Shift+C shows both timecode-copy actions; adding Option leaves only raw seconds.
+  Release keys to widen the list, or release all to show everything. Losing focus
+  clears the filter. Escape closes the reference; other keys filter rather than
+  executing actions.
 - **?** outside the chat editor (or the **?** button): show keyboard shortcuts; Escape closes the reference.
 - **⇧⌘C** or **File → Copy Timecode** copies the current playhead as `01:35.533`
   (`hh:mm:ss.mmm` once an hour is reached). **⇧⌥⌘C** or **File → Copy Timecode in

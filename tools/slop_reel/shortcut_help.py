@@ -1,30 +1,13 @@
-"""A compact reference for Slop Reel's fixed keyboard shortcuts."""
+"""Slop Reel's fixed shortcuts, displayed using the shared Qt reference."""
 
 import sys
 
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QGridLayout,
-    QLabel,
-    QVBoxLayout,
-)
+from PySide6.QtCore import Qt
+from wes.qt.shortcuts import ShortcutReference
 
 
-class ShortcutHelp(QDialog):
+class ShortcutHelp(ShortcutReference):
     def __init__(self, parent):
-        super().__init__(parent)
-        self.setObjectName("shortcutHelp")
-        self.setWindowTitle("Keyboard shortcuts")
-        layout = QVBoxLayout(self)
-        hint = QLabel(
-            "Player shortcuts apply outside the chat editor.\nHold F6 to dictate, including while editing your message."
-        )
-        layout.addWidget(hint)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(32)
-        grid.setVerticalSpacing(9)
-        layout.addLayout(grid)
         command = "⌘" if sys.platform == "darwin" else "Ctrl+"
         rows = [
             ("?", "Show keyboard shortcuts"),
@@ -57,14 +40,48 @@ class ShortcutHelp(QDialog):
             ),
             (command + "Return", "Send message"),
             (command + "O", "Open video"),
-            ("⇧⌘R" if sys.platform == "darwin" else "Ctrl+Shift+R", "Restart Slop Reel"),
+            (
+                "⇧⌘R" if sys.platform == "darwin" else "Ctrl+Shift+R",
+                "Restart Slop Reel",
+            ),
             (command + "W", "Close review window"),
             (command + "Q / F9", "Quit Slop Reel"),
             ("Esc", "Close this reference or a frame popup"),
         ]
-        for row, (keys, action) in enumerate(rows):
-            grid.addWidget(QLabel(keys), row, 0)
-            grid.addWidget(QLabel(action), row, 1)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        k = Qt.Key
+        ctrl, shift, alt = k.Key_Control, k.Key_Shift, k.Key_Alt
+        bindings = [
+            [{shift, k.Key_Slash}],
+            [{k.Key_Home}, {k.Key_G}],
+            [{k.Key_End}, {shift, k.Key_G}],
+            [{k.Key_Space}],
+            [{k.Key_Left}, {k.Key_Right}],
+            [{k.Key_Down}, {k.Key_Up}],
+            [{ctrl, k.Key_Minus}, {ctrl, k.Key_Equal}, {ctrl, shift, k.Key_Equal}],
+            [{ctrl, k.Key_0}],
+            [{ctrl, k.Key_Left}, {ctrl, k.Key_Right}],
+            [{k.Key_M}],
+            [{alt, k.Key_Left}, {alt, k.Key_Right}],
+            [{k.Key_T}],
+            [{k.Key_B}],
+            [{k.Key_L}],
+            [{k.Key_Z}],
+            [{shift, k.Key_Z}],
+            [{k.Key_F6}],
+            [{ctrl, shift, k.Key_C}],
+            [{ctrl, alt, shift, k.Key_C}],
+            [{ctrl, k.Key_Return}],
+            [{ctrl, k.Key_O}],
+            [{ctrl, shift, k.Key_R}],
+            [{ctrl, k.Key_W}],
+            [{ctrl, k.Key_Q}, {k.Key_F9}],
+            [{k.Key_Escape}],
+        ]
+        super().__init__(
+            parent,
+            [
+                (keys, action, alternatives)
+                for (keys, action), alternatives in zip(rows, bindings, strict=True)
+            ],
+            hint="Player shortcuts apply outside the chat editor.\nHold F6 to dictate, including while editing your message.",
+        )

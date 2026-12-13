@@ -8,7 +8,8 @@ import sys
 def test_question_help_preserves_chat_typing_and_modal_keys():
     script = r"""
 from types import SimpleNamespace
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QEvent
+from PySide6.QtGui import QKeyEvent, QAction, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QPlainTextEdit, QPushButton, QLabel
 from app import Window
@@ -117,6 +118,38 @@ QTest.keyClicks(window.button, '?')
 app.processEvents()
 dialog = window.shortcut_help
 assert dialog is not None and dialog.isVisible()
+def visible_actions():
+    return {action.text() for _, action, _ in dialog.entries if not action.isHidden()}
+def key_event(kind, key, modifiers=Qt.KeyboardModifier.NoModifier):
+    app.sendEvent(dialog, QKeyEvent(kind, key, modifiers))
+shift = Qt.KeyboardModifier.ShiftModifier
+alt = Qt.KeyboardModifier.AltModifier
+key_event(QEvent.Type.KeyPress, Qt.Key.Key_Shift, shift)
+assert 'Changed-frame sequence' in visible_actions()
+assert 'Frame zoom' not in visible_actions()
+key_event(QEvent.Type.KeyPress, Qt.Key.Key_C, shift)
+assert visible_actions() == {'Copy timecode · [hh:]mm:ss.mmm', 'Copy seconds · 95.533s'}
+key_event(QEvent.Type.KeyPress, Qt.Key.Key_Alt, shift | alt)
+assert visible_actions() == {'Copy seconds · 95.533s'}
+key_event(QEvent.Type.KeyRelease, Qt.Key.Key_C, shift | alt)
+assert visible_actions() == {'Copy seconds · 95.533s'}
+key_event(QEvent.Type.KeyRelease, Qt.Key.Key_Alt, shift)
+assert 'Changed-frame sequence' in visible_actions()
+key_event(QEvent.Type.KeyRelease, Qt.Key.Key_Shift)
+assert len(visible_actions()) == len(dialog.entries)
+key_event(QEvent.Type.KeyPress, Qt.Key.Key_X)
+assert dialog.no_matches.isVisible()
+app.sendEvent(dialog, QEvent(QEvent.Type.WindowDeactivate))
+assert len(visible_actions()) == len(dialog.entries)
+triggered = []
+action = QAction(window)
+action.setShortcut(QKeySequence('Ctrl+Shift+C'))
+action.triggered.connect(lambda: triggered.append(True))
+window.addAction(action)
+QTest.keyClick(dialog, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier | shift)
+assert not triggered
+QTest.keyClick(dialog, Qt.Key.Key_F9)
+assert dialog.isVisible() and window.isVisible()
 labels = [item.text() for item in dialog.findChildren(QLabel)]
 assert 'Previous / next material change' in labels
 assert 'Toggle logarithmic waveform amplitude' in labels
