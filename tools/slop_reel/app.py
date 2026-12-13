@@ -38,6 +38,7 @@ from player import Player
 from shortcut_help import ShortcutHelp
 from take_review import cached_review
 from take_review import review as review_take
+from timecode import copy_timecode_actions
 from timeline import Waveform
 from video_tools import VideoTools
 from voice import Dictation
@@ -201,6 +202,9 @@ class Window(QMainWindow):
             "Chat, /frame question, or /frames question\nCtrl+Return to send"
         )
         self.status = QLabel()
+        self.timecode_actions = copy_timecode_actions(
+            self, lambda: self.player.position, self.status.setText
+        )
         self.status.setOpenExternalLinks(False)
         self.status.linkActivated.connect(self.copy_trace_path)
         trace_link(self.status, self.chat.session.path)

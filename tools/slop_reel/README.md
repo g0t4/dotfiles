@@ -81,6 +81,10 @@ Existing files are preserved.
 ## Controls
 
 - **?** outside the chat editor (or the **?** button): show keyboard shortcuts; Escape closes the reference.
+- **⇧⌘C** or **File → Copy Timecode** copies the current playhead as `01:35.533`
+  (`hh:mm:ss.mmm` once an hour is reached). **⇧⌥⌘C** or **File → Copy Timecode in
+  Seconds** copies `95.533s`. Both work anywhere in the review window; no timeline
+  focus is required. Precision is milliseconds, not SMPTE frame-number notation.
 - Play/Pause button or Space outside the chat editor. Playback includes sound.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. The waveform's display gain scales the largest

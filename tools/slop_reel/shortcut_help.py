@@ -45,6 +45,14 @@ class ShortcutHelp(QDialog):
             ("Z", "Frame zoom"),
             ("Shift+Z", "Changed-frame sequence"),
             ("F6 (hold)", "Dictate into the chat box; release to insert"),
+            (
+                "⇧⌘C" if sys.platform == "darwin" else "Ctrl+Shift+C",
+                "Copy timecode · [hh:]mm:ss.mmm",
+            ),
+            (
+                "⇧⌥⌘C" if sys.platform == "darwin" else "Ctrl+Alt+Shift+C",
+                "Copy seconds · 95.533s",
+            ),
             (command + "Return", "Send message"),
             (command + "O", "Open video"),
             (command + "W", "Close review window"),

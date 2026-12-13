@@ -124,6 +124,8 @@ class Application(QApplication):
         action.setShortcut(QKeySequence.StandardKey.Open)
         action.triggered.connect(self.choose_videos)
         menu.addAction(action)
+        if getattr(window, "timecode_actions", None):
+            menu.addActions(window.timecode_actions)
         close = QAction("Close Window", window)
         close.setShortcut(QKeySequence.StandardKey.Close)
         close.triggered.connect(window.close)
