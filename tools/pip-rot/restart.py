@@ -19,19 +19,18 @@ def request_path():
 
 def snapshot(window):
     tabs = []
-    for index in range(window.tabs.count()):
-        tab = window.tabs.widget(index)
+    for tab in window.all_tabs():
         tabs.append({'directory': str(tab.root),
                      'expanded': tab.expanded_paths(),
                      'selected': str(tab.selected()) if tab.tree.selectionModel().selectedRows(0) else None,
                      'scroll': tab.tree.verticalScrollBar().value()})
-    return {'version': 1, 'tabs': tabs, 'active_tab': window.tabs.currentIndex(),
+    return {'version': 1, 'tabs': tabs, 'active_tab': window.all_tabs().index(window.current()),
+            'panes': window.panes.snapshot(),
             'size': [window.width(), window.height()], 'hidden': window.hidden_action.isChecked()}
 
 
 def restore(window, session):
-    for index, entry in enumerate(session['tabs']):
-        tab = window.tabs.widget(index)
+    for tab, entry in zip(window.all_tabs(), session['tabs']):
         tab.pending_reveal = Path(entry['selected']) if entry['selected'] else None
         tab.restore_scroll = entry['scroll']
         tab.initial_selection_done = False
@@ -41,7 +40,10 @@ def restore(window, session):
     window.hidden_action.setChecked(session.get('hidden', False))
     window.toggle_hidden()
     window.resize(*session.get('size', [1200, 740]))
-    window.tabs.setCurrentIndex(min(session.get('active_tab', 0), window.tabs.count() - 1))
+    if 'panes' in session:
+        window.panes.restore(session['panes'])
+    else:
+        window.tabs.setCurrentIndex(min(session.get('active_tab', 0), window.tabs.count() - 1))
     window.update_location()
     window.current().tree.setFocus()
 

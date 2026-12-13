@@ -70,6 +70,10 @@ when checking items off; failures stay unchecked.
 - [ ] Verify restart restores expansions/selection for the active tab while cold
   launch does not restore a previous session. Implemented; `restart_test.py`.
 - [ ] New window from within the app. Assess need and shortcut (Finder: Cmd+N).
+- [x] Side-by-side tabbed panes with focus-scoped actions, keyboard pane switching,
+  preserved tabs on unsplit, both-pane transfer refresh, and restart layout.
+  `panes_test.py` includes a real cross-pane move and active-context checks.
+- [ ] Live: verify the split layout and active-pane cue feel right during course organization.
 - [ ] Moving tabs between windows / detaching tabs. Not inventoried as supported.
 
 ## Selection, navigation, opening

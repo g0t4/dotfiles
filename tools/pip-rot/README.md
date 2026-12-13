@@ -27,6 +27,10 @@ Each invocation opens a separate window. Tabs and layouts are currently in memor
 | → / ← | Expand / collapse a directory |
 | ⌘Return | Open selected directory in a new tab |
 | ⌃T / ⌘T | Duplicate current tab's root |
+| ⌃W, then V | Split side by side (or switch to the other existing pane) |
+| ⌃W, then H / L | Focus the left / right pane |
+| ⌃W, then W | Switch to the other pane |
+| ⌃W, then O | Return to one pane, preserving all tabs |
 | ⌘↓ / ⌘O | Enter directory in current tab, or open file with its default app |
 | F8 | Close tab (last tab closes the window) |
 | ⌘W / F9 | Close current window (last window quits) |
@@ -224,6 +228,40 @@ external drop; filesystem destinations handle their own transfers.
 
 ```sh
 QT_QPA_PLATFORM=offscreen uv run --project tools/pip-rot python tools/pip-rot/drag_test.py
+```
+
+## Side-by-side panes
+
+With the tree focused, press **Control+W**, release it, then **V**. A second pane
+opens at the same directory, with its own tab bar. Use **Control+W, H/L** for
+left/right focus, or **Control+W, W** to switch sides. These are the physical
+Control key on macOS. The View menu lists all pane actions and shortcuts.
+
+The active pane has a highlighted top edge. Clicking a tree, focusing an editor
+inside it, or selecting its tab activates that pane. The shared address bar, tab
+shortcuts, file actions, preview, and launcher selection context follow it. Each
+pane keeps its own tab histories, selections, expanded folders, and scroll state.
+A second Split command switches sides instead of creating a third pane.
+
+To move files: select them on the left and **Cmd+C**, switch to the right pane,
+navigate to the destination, then **Option+Cmd+V**. **Cmd+V** copies instead. A
+selected destination folder receives the paste; blank-space deselection targets
+that pane's tab root. Drag/drop uses its explicit target directory. Transfers
+refresh affected tabs in both panes without moving focus to the background pane.
+Existing collision and cross-volume protections still apply.
+
+**Control+W, O** returns to one pane and gathers all tabs into the active pane;
+no tabs are discarded. F8 closes a tab in the active pane; closing its last tab
+removes that pane, and closing the window's final tab closes the window. Restart
+preserves pane membership, active tabs/pane, splitter sizes, and existing tab view
+state. Cold launches start with one pane as before.
+
+Regression check (real cross-pane move, keyboard/mouse focus, tab operations,
+unsplit without data loss, and restart layout):
+
+```sh
+cd tools/pip-rot
+QT_QPA_PLATFORM=offscreen .venv/bin/python panes_test.py
 ```
 
 ## Shared z directory jumper

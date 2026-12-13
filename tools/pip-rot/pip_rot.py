@@ -10,7 +10,7 @@ from PySide6.QtCore import QDir, QItemSelectionModel, QMimeData, QProcess, Qt, Q
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QFileSystemModel, QHeaderView, QInputDialog, QLineEdit, QMainWindow,
-    QMenu, QMessageBox, QTabWidget, QVBoxLayout, QWidget,
+    QMenu, QMessageBox, QVBoxLayout, QWidget,
 )
 
 
@@ -21,6 +21,7 @@ from directory_picker import DirectoryHistory, DirectoryPicker
 from path_picker import PathPicker, PROVIDERS
 from restart import RestartController
 from file_tree import FileTree, dropped_paths
+from panes import FilePanes
 from transfers import CrossVolumeMove, Transfers, name_parts
 from status_line import StatusLine
 from diagnostics import log_refresh
@@ -248,7 +249,7 @@ class FileTab(QWidget):
         self.history_index += 1
         self.show_location()
 
-    def show_location(self):
+    def show_location(self, *, focus=True):
         self.refresh_state = None
         self.pending_expansions.clear()
         entry = self.history[self.history_index]
@@ -260,7 +261,8 @@ class FileTab(QWidget):
         self.tree.clearSelection()
         self.tree.setCurrentIndex(self.model.index(-1, -1))
         self.loaded(str(self.root))
-        self.tree.setFocus()
+        if focus:
+            self.tree.setFocus()
 
     def selected(self):
         index = self.tree.currentIndex()
@@ -296,15 +298,11 @@ class Browser(QMainWindow):
         self.preview_follow_timer.setSingleShot(True)
         self.preview_follow_timer.setInterval(150)
         self.preview_follow_timer.timeout.connect(self.follow_preview_selection)
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.tabs.setTabsClosable(True)
-        self.tabs.setMovable(True)
-        self.tabs.tabBar().setAcceptDrops(True)
-        self.tabs.tabBar().setChangeCurrentOnDrag(True)
-        self.tabs.tabCloseRequested.connect(self.close_tab)
-        self.tabs.currentChanged.connect(self.update_location)
-        self.setCentralWidget(self.tabs)
+        self.panes = FilePanes(self)
+        self.panes.close_requested.connect(self.close_pane_tab)
+        self.panes.tab_changed.connect(self.pane_tab_changed)
+        self.panes.active_changed.connect(self.pane_activated)
+        self.setCentralWidget(self.panes)
         toolbar = self.addToolBar("Location")
         toolbar.setMovable(False)
         self.location = QLineEdit()
@@ -377,6 +375,17 @@ class Browser(QMainWindow):
         # Qt swaps Ctrl/Meta on macOS: Meta means the physical Control key.
         control = "Meta" if sys.platform == "darwin" else "Ctrl"
         self.action(go_menu, "Jump to Directory…", f"{control}+P", self.jump_directory)
+        self.pane_actions = []
+        for title, key, callback in (
+            ('Split Side by Side', 'V', self.split_pane),
+            ('Focus Left Pane', 'H', lambda: self.panes.focus_pane(0)),
+            ('Focus Right Pane', 'L', lambda: self.panes.focus_pane(1)),
+            ('Other Pane', 'W', self.switch_pane),
+            ('Return to One Pane', 'O', self.panes.unsplit),
+        ):
+            action = self.action(view_menu, title, f'{control}+W, {key}', callback)
+            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+            self.pane_actions.append(action)
         for provider in PROVIDERS:
             self.action(go_menu, provider.title + "…", provider.shortcut,
                         lambda _checked=False, provider=provider: self.pick_path(provider))
@@ -395,14 +404,44 @@ class Browser(QMainWindow):
         menu.addAction(action)
         return action
 
+    @property
+    def tabs(self):
+        return self.panes.active
+
     def all_tabs(self):
-        return [self.tabs.widget(index) for index in range(self.tabs.count())]
+        return self.panes.all_tabs()
 
     def has_tab(self, tab):
         return tab in self.all_tabs()
 
     def current(self):
         return self.tabs.currentWidget()
+
+    def pane_activated(self):
+        self.update_location()
+        if self.preview.following:
+            self.preview_follow_timer.start()
+
+    def pane_tab_changed(self, pane):
+        if pane is self.tabs:
+            self.update_location()
+
+    def split_pane(self):
+        if len(self.panes.groups) == 2:
+            self.panes.focus_pane(1 - self.panes.groups.index(self.tabs))
+            return
+        root = self.current().root
+        pane = self.panes.add_pane()
+        self.panes.activate(pane)
+        self.add_tab(root)
+        self.panes.setSizes([self.width() // 2, self.width() // 2])
+
+    def switch_pane(self):
+        self.panes.focus_pane((self.panes.groups.index(self.tabs) + 1) % len(self.panes.groups))
+
+    def close_pane_tab(self, pane, index):
+        self.panes.activate(pane)
+        self.close_tab(index)
 
     def add_path(self, path, reveal=False):
         path = Path(path).expanduser().absolute()
@@ -412,9 +451,11 @@ class Browser(QMainWindow):
                      path if reveal or not path.is_dir() else None)
 
     def add_tab(self, root, reveal=None):
+        pane = self.tabs
         tab = FileTab(root, self.duration_cache, reveal)
-        self.tabs.setCurrentIndex(self.tabs.addTab(tab, root.name or str(root)))
-        self.tabs.setTabToolTip(self.tabs.currentIndex(), str(root))
+        pane.setCurrentIndex(pane.addTab(tab, root.name or str(root)))
+        pane.setTabToolTip(pane.currentIndex(), str(root))
+        self.panes.activate(pane)
         tab.tree.files_dropped.connect(self.transfer_files)
         tab.tree.drop_hint.connect(lambda text: self.statusBar().showMessage(text, 4000))
         tab.tree.addAction(self.tree_parent_action)
@@ -427,6 +468,8 @@ class Browser(QMainWindow):
         tab.tree.addAction(self.trash_action)
         tab.tree.addAction(self.preview_action)
         tab.tree.addAction(self.regenerate_preview_action)
+        for action in self.pane_actions:
+            tab.tree.addAction(action)
         for action in self.clipboard_actions:
             tab.tree.addAction(action)
         tab.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -446,7 +489,8 @@ class Browser(QMainWindow):
         )
         tab.model.path_created.connect(lambda path: QTimer.singleShot(0, lambda: self.created_path(tab, Path(path))))
         tab.model.rename_failed.connect(lambda message: self.statusBar().showMessage(message, 7000, warning=True))
-        tab.tree.setFocus()
+        if tab is self.current():
+            tab.tree.setFocus()
         self.publish_selection()
 
     def refresh_current(self):
@@ -457,6 +501,7 @@ class Browser(QMainWindow):
         tab.refresh()
 
     def context_menu(self, tab, point):
+        self.panes.activate(self.panes.owner(tab))
         index = tab.tree.indexAt(point)
         if index.isValid():
             if not tab.tree.selectionModel().isSelected(index):
@@ -615,7 +660,7 @@ class Browser(QMainWindow):
                     entry.root = remap(entry.root)
                     entry.selected = remap(entry.selected)
                 if tab.root != tab.history[tab.history_index].root:
-                    tab.show_location()
+                    tab.show_location(focus=tab is self.current())
         # Worker completion is emitted only after rename/copy publication finishes.
         # Rebuild affected views instead of relying solely on filesystem watchers.
         parents = {path.parent for source, target, _ in completed for path in (source, target)}
@@ -887,16 +932,22 @@ class Browser(QMainWindow):
                 self.add_tab(path)
 
     def close_tab(self, index):
-        if self.tabs.count() == 1 and self.transfers.busy:
+        if len(self.all_tabs()) == 1 and self.transfers.busy:
             self.statusBar().showMessage("File transfer in progress; let it finish before closing.", 5000, warning=True)
             return
-        tab = self.tabs.widget(index)
-        self.tabs.removeTab(index)
+        pane = self.tabs
+        tab = pane.widget(index)
+        pane.removeTab(index)
         tab.deleteLater()
-        if not self.tabs.count():
-            self.close()
+        if not pane.count():
+            if len(self.panes.groups) > 1:
+                self.panes.remove_pane(pane)
+                self.current().tree.setFocus()
+            else:
+                self.close()
         else:
-            self.current().tree.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.panes.activate(pane)
+            pane.currentWidget().tree.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def update_location(self, *_):
         if self.current():
