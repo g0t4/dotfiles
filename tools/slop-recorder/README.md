@@ -4,7 +4,36 @@ Capture the main Mac display at its logical size and 30 fps, with default microp
 
 Use macOS 15 or later and the Swift command line tools. The launcher builds locally on first use and when the Swift files change. Only the offline helpers need Python 3 and FFmpeg.
 
-## Check video before a session
+## Check the whole setup before a session
+
+```sh
+cd ~/repos/github/g0t4/dotfiles/tools/slop-recorder
+./slop-recorder --test-all
+```
+
+The 12-second test captures the barcode window, Cam Link video, HDMI audio and the default MixPre mic. Your desktop stays out of the test. Temporary recordings are removed when the test finishes or you cancel with **Ctrl+C**. The checker reads the barcode back from the saved screen movie, checks screen and camera frame timing and scans the saved mic track for digital silence. Use the clapper test below to measure physical A/V sync.
+
+For a cable check, choose 4–600 seconds. Move one thing at a time and watch for the panel to turn orange.
+
+```sh
+./slop-recorder --test-all 60
+```
+
+The panel refreshes about ten times a second. It keeps the time and source of the last warning. The terminal lists each change. Camera issues include gaps, dropped callbacks and rejected frames, so one incident can count more than once. The MixPre counter includes rejected buffers and runs of at least 100 ms of exact zeros on all channels. A gate or mute can trip it too. The HDMI counter tracks rejected buffers. Let the test finish for the saved-file checks.
+
+### Remember a known good setup
+
+After an intentional change, run
+
+```sh
+./slop-recorder --test-all --save-setup
+```
+
+A passing full test saves USB routes, audio rates and display modes in `~/Library/Application Support/Slop Recorder/setup.json`. The recorder compares them at startup and prints the old and new routes if a device moved. It leaves device settings alone.
+
+Setup warnings allow a normal recording session to start but cause tests to exit nonzero. The full test requires one Cam Link 4K and one MixPre-6 II on separate USB controllers, the MixPre as default input, readable sample rates and macOS Screenshot closed. An open Screenshot app is a warning sign even if it's idle. Only `--save-setup` accepts changes from the saved setup, and the setup must stay stable through the test.
+
+## Check video alone
 
 ```sh
 cd ~/repos/github/g0t4/dotfiles/tools/slop-recorder
@@ -58,7 +87,7 @@ Each `take-001/`, `take-002/` and so on contains
 - `clicks.json` with mouse down and up events, coordinates and times
 - `frames.json` with expected, accepted and saved frames, missed ticks, writer failures and the first detected gap
 
-After a real take the recorder scans the saved microphone track. Any span of at least 100 ms of exact zeros across all channels fails the check and is listed in `frames.json` under `micCheck.gaps`. This flags possible USB dropouts even when timestamps are continuous. Intentional mutes or gates can also trigger it. The audio is unchanged. The temporary video preflight leaves the default mic out, so use a real spoken take to test USB audio.
+After a real take the recorder scans the saved microphone track. Any span of at least 100 ms of exact zeros across all channels fails the check and is listed in `frames.json` under `micCheck.gaps`. This flags possible USB dropouts even when timestamps are continuous. Intentional mutes or gates can also trigger it. The audio is unchanged. Use `--test-all` to include the mic in a temporary test.
 
 The session root contains `session.json` with per-take timing and pass/fail status. Failures return a nonzero exit code at session end. Checks run when you stop a take. The writer repeats the last screen image during idle periods. Real takes have no known pattern, so their timing checks cannot distinguish an unchanged desktop from a frozen source with continuous timestamps.
 
@@ -77,4 +106,4 @@ These regenerate `with_cursor.mp4` with microphone audio and `silence.json` resp
 ./test.sh
 ```
 
-The offline tests exercise a still movie, a three-frame gap, an interrupted marker sequence, missed timer callbacks and rejected writes.
+The offline tests simulate USB and display changes, a competing recorder, missing frames, freezes, repeated barcode cycles, camera timing gaps, rejected writes and mic silence across buffer boundaries.

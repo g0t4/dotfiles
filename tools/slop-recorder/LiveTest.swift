@@ -34,7 +34,15 @@ final class PatternView: NSView {
 }
 
 enum LiveTest {
-    @MainActor static func run(mode: RecordingMode) async throws {
+    @MainActor static func run(mode: RecordingMode, seconds: Int, full: Bool) async throws {
+        // An interrupted run must still remove its temporary camera and mic files.
+        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        signal(SIGINT, SIG_IGN)
+        var cancelled = false
+        interrupt.setEventHandler { cancelled = true }
+        interrupt.resume()
+        defer { interrupt.cancel() }
+
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("slop-test-\(UUID().uuidString)")
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -48,7 +56,7 @@ enum LiveTest {
         panel.hidesOnDeactivate = false
         panel.hasShadow = false
         panel.level = .floating
-        panel.center()
+        panel.setFrameTopLeftPoint(NSPoint(x: 14, y: (NSScreen.screens.first?.visibleFrame.maxY ?? 700) - 16))
         panel.orderFrontRegardless()
         defer { panel.orderOut(nil) }
         panel.display()
@@ -58,42 +66,54 @@ enum LiveTest {
               let main = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
             throw RecorderError("Cannot find the test window or main display")
         }
-        print("Testing \(main.width)×\(main.height) at 30 fps for 4 seconds. Test window, no desktop or default microphone.")
+        print("Testing \(main.width)×\(main.height) at 30 fps for \(seconds) seconds. Test window only, no desktop.")
         if mode == .clap { print("Testing Cam Link video and HDMI audio. Temporary capture will be discarded.") }
-        let recorder = Recorder(dir: dir, test: true, mode: mode)
+        if full { print("Testing MixPre microphone. Temporary media is deleted at the end.") }
+        if cancelled { throw RecorderError("Test cancelled") }
+        let recorder = Recorder(dir: dir, test: true, mode: mode, full: full)
         let stream = try await recorder.start(filter: SCContentFilter(desktopIndependentWindow: window),
                                               width: main.width, height: main.height)
+        let dashboard = full ? DiagnosticPanel(parent: panel, recorder: recorder, seconds: seconds) : nil
         try await Task.sleep(for: .milliseconds(300))
         let clock = ContinuousClock()
         let start = clock.now
-        for marker in 1...PatternView.markers {
+        let count = seconds * 15
+        for marker in 1...count {
+            if cancelled { break }
             try await clock.sleep(until: start + .seconds(Double(marker - 1) / 15))
-            view.marker = marker
+            view.marker = (marker - 1) % PatternView.markers + 1
             view.needsDisplay = true
             view.displayIfNeeded()
         }
-        try await clock.sleep(until: start + .seconds(4.2))
+        if !cancelled { try await clock.sleep(until: start + .seconds(Double(seconds) + 0.2)) }
+        dashboard?.close()
         let health = try await recorder.stop(stream)
         panel.orderOut(nil)
+        if cancelled { throw RecorderError("Test cancelled") }
         print(health.summary)
-        guard health.ok, health.expected >= 120 else { throw RecorderError("Capture verification failed") }
+        if dashboard?.interrupted == true { throw RecorderError("Live input stalled or microphone format unsupported") }
+        guard health.ok, health.expected >= seconds * Int(FrameHealth.fps) else { throw RecorderError("Capture verification failed") }
         let markers = try await decode(dir.appendingPathComponent("nocursor.mov"))
-        try validate(markers, expectedFrames: health.expected)
-        print("PASS  All \(PatternView.markers) markers in order. All \(markers.count) output frames decoded.")
+        if cancelled { throw RecorderError("Test cancelled") }
+        try validate(markers, expectedFrames: health.expected, expectedMarkers: count)
+        print("All \(count) markers in order. All \(markers.count) output frames decoded.")
     }
 
-    static func validate(_ markers: [Int], expectedFrames: Int) throws {
+    static func validate(_ markers: [Int], expectedFrames: Int, expectedMarkers: Int = PatternView.markers) throws {
         guard markers.count == expectedFrames else {
             throw RecorderError("Decoded \(markers.count) of \(expectedFrames) frames")
         }
         var last = 0
+        var seen = 0
         for (frame, marker) in markers.enumerated() where marker != last {
-            guard marker == last + 1 else {
-                throw RecorderError("Frame \(frame) expected marker \(last + 1), saw \(marker)")
+            let next = last % PatternView.markers + 1
+            guard marker == next else {
+                throw RecorderError("Frame \(frame) expected marker \(next), saw \(marker)")
             }
+            seen += 1
             last = marker
         }
-        guard last == PatternView.markers else { throw RecorderError("Stopped at marker \(last) of \(PatternView.markers)") }
+        guard seen == expectedMarkers else { throw RecorderError("Saw \(seen) of \(expectedMarkers) markers") }
     }
 
     static func decode(_ url: URL) async throws -> [Int] {

@@ -41,14 +41,37 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private var ticker: DispatchSourceTimer?
 
     private let test: Bool
+    private let captureMic: Bool
+    private var liveMic = LiveMic()
+    private var lastMicTime: Double?
+    private var lastTickTime: Double?
     private let mode: RecordingMode
-    init(dir: URL, test: Bool = false, mode: RecordingMode = .screen) {
+    init(dir: URL, test: Bool = false, mode: RecordingMode = .screen, full: Bool = false) {
         self.dir = dir
         self.test = test
         self.mode = mode
-        health.expectsMic = !test
+        captureMic = !test || full
+        health.expectsMic = captureMic
     }
 
+
+    func liveStats() async -> LiveStats {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let now = CACurrentMediaTime()
+                var stats = LiveStats()
+                stats.screen = self.health.outputDrops + self.health.sourceInterruptions
+                stats.frames = self.health.accepted
+                stats.mic = self.liveMic.gaps + self.health.micFailures
+                stats.micSilent = self.liveMic.silent
+                stats.micUnsupported = self.liveMic.unsupported
+                if self.started && now - (self.lastMicTime ?? self.clockOrigin) > 0.3 { stats.issue = "Mic stalled" }
+                if self.started && now - (self.lastTickTime ?? self.clockOrigin) > 0.3 { stats.issue = "Screen stalled" }
+                if let camera = self.camera { camera.addStats(to: &stats) }
+                continuation.resume(returning: stats)
+            }
+        }
+    }
 
     func logClick(button: String, down: Bool, time: Double, point: CGPoint) {
         queue.async {
@@ -70,7 +93,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         guard writer.canAdd(input) else { throw RecorderError("Cannot add video track") }
         writer.add(input)
 
-        if test { return }
+        if !captureMic { return }
 
         // nil outputSettings = passthrough: the mic's native format (whatever
         // SCStreamOutputTypeMicrophone actually delivers -- not necessarily a
@@ -123,6 +146,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private func handleMicSample(_ sampleBuffer: CMSampleBuffer) {
         guard started, let firstFrameRawPTS else { return }
 
+        if test {
+            liveMic.observe(sampleBuffer)
+            lastMicTime = CACurrentMediaTime()
+        }
         // Retime relative to the *raw* pts of the first video frame, not our
         // fabricated ticker-based video clock -- mic and screen samples share
         // one underlying SCStream host clock, so this keeps audio in sync
@@ -181,6 +208,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         let time = CMTime(value: Int64(slot), timescale: FrameHealth.fps)
         let result = writeFrame(frame, at: time)
         health.record(slot: slot, result: result)
+        if test { lastTickTime = CACurrentMediaTime() }
         if test { return }
         let loc = CGEvent(source: nil)?.location ?? .zero
         let cursorId = resolveCursorId(NSCursor.currentSystem)
@@ -306,7 +334,7 @@ extension Recorder {
         // and timer phases are less likely to miss a short-lived change.
         config.minimumFrameInterval = CMTime(value: 1, timescale: FrameHealth.fps * 2)
         config.queueDepth = 5
-        config.captureMicrophone = !test
+        config.captureMicrophone = captureMic
         if test {
             config.ignoreShadowsSingleWindow = true
             config.scalesToFit = true
@@ -315,7 +343,7 @@ extension Recorder {
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        if !test { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
+        if captureMic { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
         if mode != .screen {
             print("Opening Cam Link 4K at 1080p30, ProRes 422 LT…")
             camera = try await Camera.open(dir: dir, includeHDMI: mode == .clap)
@@ -368,10 +396,26 @@ struct RecordCLI {
                     mode = selected
                     arguments.removeFirst()
                 }
-                if arguments.first == "--test" {
-                    try await LiveTest.run(mode: mode)
+                if arguments.first == "--test" || arguments.first == "--test-all" {
+                    let full = arguments.first == "--test-all"
+                    let seconds = full ? Int(arguments.dropFirst().first ?? "") ?? 0 : 4
+                    guard (4...600).contains(seconds) else { throw RecorderError("Test duration must be 4–600 seconds") }
+                    let save = arguments.contains("--save-setup")
+                    let before = try Setup.current()
+                    before.show()
+                    let warnings = try before.reportChanges()
+                    if full && !before.problems.isEmpty {
+                        throw RecorderError("Resolve the hardware warnings before the full test.")
+                    }
+                    try await LiveTest.run(mode: full ? .clap : mode, seconds: seconds, full: full)
+                    guard try Setup.current() == before else { throw RecorderError("Setup changed during the test. Check connections.") }
+                    if full && save { try before.save() }
+                    else if warnings { throw RecorderError("Review setup warnings. To accept a change, use --test-all --save-setup.") }
+                    print("PASS  Test completed.")
                     exit(0)
                 }
+                do { _ = try Setup.current().reportChanges() }
+                catch { print("WARN  Could not compare setup: \(error.localizedDescription)") }
                 try await run()
             } catch {
                 report(error.localizedDescription)

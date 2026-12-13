@@ -4,12 +4,18 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 mode=--screen
 test_mode=0
+seconds=12
+save_setup=0
 while (( $# )); do
     case "$1" in
         --camera|--clap-trap)
             if [[ $mode != --screen ]]; then echo "Choose one camera mode." >&2; exit 2; fi
             mode=$1 ;;
         --test) test_mode=1 ;;
+        --test-all)
+            test_mode=2
+            if [[ ${2:-} =~ ^[0-9]+$ ]]; then seconds=$2; shift; fi ;;
+        --save-setup) save_setup=1 ;;
         *) break ;;
     esac
     shift
@@ -19,7 +25,14 @@ case "${1:-}" in
         cat <<'HELP'
 Slop Recorder — main display, default microphone and a separate cursor track
 
-Check the video path using only a temporary test window
+Test the full setup with live counters (Cam Link, HDMI audio and MixPre)
+  ./slop-recorder --test-all
+  ./slop-recorder --test-all 60
+
+Accept new USB paths and rates after an intentional change and a passing test
+  ./slop-recorder --test-all --save-setup
+
+Check device paths and screen video without recording the mic or camera
   ./slop-recorder --test
 
 Include the Cam Link in a temporary test or a new session
@@ -50,12 +63,21 @@ HELP
 esac
 if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory. Try --help." >&2; exit 2; fi
 
+if (( save_setup && test_mode != 2 )); then echo "Use --save-setup with --test-all." >&2; exit 2; fi
 bin="$here/.build/slop-recorder"
-if [[ ! -x "$bin" || "$here/record.swift" -nt "$bin" || "$here/FrameHealth.swift" -nt "$bin" || "$here/LiveTest.swift" -nt "$bin" || "$here/Camera.swift" -nt "$bin" ]]; then
-    mkdir -p "$here/.build"
-    swiftc -parse-as-library "$here/record.swift" "$here/FrameHealth.swift" "$here/LiveTest.swift" "$here/Camera.swift" -o "$bin"
-fi
+sources=("$here"/{record,FrameHealth,LiveTest,Camera,Preflight}.swift)
+for source in "${sources[@]}"; do
+    if [[ ! -x "$bin" || "$source" -nt "$bin" ]]; then
+        mkdir -p "$here/.build"
+        swiftc -parse-as-library "${sources[@]}" -o "$bin"
+        break
+    fi
+done
 if [[ ${1:-} == --build ]]; then exit 0; fi
+if (( test_mode == 2 )); then
+    if (( save_setup )); then exec "$bin" --clap-trap --test-all "$seconds" --save-setup; fi
+    exec "$bin" --clap-trap --test-all "$seconds"
+fi
 if (( test_mode )); then exec "$bin" "$mode" --test; fi
 if (( $# )); then
     dir="$1"

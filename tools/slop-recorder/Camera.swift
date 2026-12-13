@@ -94,6 +94,16 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
     private var origin: CMTime?
     private var warmup: [(CMSampleBuffer, CMTime)] = []
     private var closed = false
+    private var lastCallback: Double?
+
+    func addStats(to stats: inout LiveStats) {
+        queue.sync {
+            stats.camera = health.gaps + health.droppedCallbacks + health.rejected
+            stats.cameraFrames = health.accepted
+            stats.hdmi = health.hdmiRejected
+            if let lastCallback, CACurrentMediaTime() - lastCallback > 0.3 { stats.issue = "Camera stalled" }
+        }
+    }
 
     init(dir: URL, includeHDMI: Bool) throws {
         let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
@@ -229,6 +239,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             health.error = "Unexpected camera format or clock"
             return
         }
+        lastCallback = CACurrentMediaTime()
         if origin == nil {
             if warmup.count == 6 { warmup.removeFirst() }
             warmup.append((frame, pts))
