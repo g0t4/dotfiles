@@ -303,6 +303,7 @@ class Browser(QMainWindow):
         self.panes.tab_changed.connect(self.pane_tab_changed)
         self.panes.active_changed.connect(self.pane_activated)
         self.setCentralWidget(self.panes)
+        self.shell_panel = None
         toolbar = self.addToolBar("Location")
         toolbar.setMovable(False)
         self.location = QLineEdit()
@@ -329,6 +330,9 @@ class Browser(QMainWindow):
         self.preview_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.regenerate_preview_action = self.action(view_menu, 'Regenerate Image Description', 'Ctrl+Shift+I', self.regenerate_preview_description)
         self.regenerate_preview_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+        self.shell_action = self.action(file_menu, "Command Line", ":", self.command_line)
+        self.shell_action.setShortcuts([QKeySequence(":"), QKeySequence("Shift+:")])
+        self.shell_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.action(file_menu, "Open Terminal Here", "Ctrl+Alt+T", self.open_terminal)
         self.terminal_file_action = self.action(
             file_menu, "Open Terminal with Filename", "Ctrl+Alt+Shift+T", self.terminal_with_filename
@@ -398,7 +402,7 @@ class Browser(QMainWindow):
         next_tab.setShortcuts([QKeySequence(f"{control}+Tab"), QKeySequence(f"{control}+PgDown")])
         previous_tab = self.action(view_menu, "Previous Tab", f"{control}+Shift+Tab", lambda: self.cycle_tab(-1))
         previous_tab.setShortcuts([QKeySequence(f"{control}+Shift+Tab"), QKeySequence(f"{control}+PgUp")])
-        self.statusBar().showMessage("← → collapse / expand · ⌘↓ open · ⌘↵ new tab · ⌃P jump · ⌘L path")
+        self.statusBar().showMessage("← → collapse / expand · ⌘↓ open · ⌘↵ new tab · ⌃P jump · ⌘L path · : shell")
         for path in paths:
             self.add_path(path, reveal)
 
@@ -463,6 +467,7 @@ class Browser(QMainWindow):
         self.panes.activate(pane)
         tab.tree.files_dropped.connect(self.transfer_files)
         tab.tree.drop_hint.connect(lambda text: self.statusBar().showMessage(text, 4000))
+        tab.tree.addAction(self.shell_action)
         tab.tree.addAction(self.tree_parent_action)
         tab.tree.addAction(self.previous_sibling_action)
         tab.tree.addAction(self.next_sibling_action)
@@ -814,8 +819,14 @@ class Browser(QMainWindow):
             self.restart_controller = RestartController(self)
         self.restart_controller.restart()
 
+    def shell_busy(self):
+        return self.shell_panel is not None and self.shell_panel.screen.busy
+
     def quit_app(self):
         windows = list(getattr(QApplication.instance(), 'windows', [self]))
+        if any(window.shell_busy() for window in windows):
+            self.statusBar().showMessage("A terminal command is running. Let it finish before quitting.", 5000, warning=True)
+            return
         if any(window.transfers.busy for window in windows):
             self.statusBar().showMessage("File transfer in progress; let it finish before quitting.", 5000, warning=True)
             return
@@ -825,6 +836,10 @@ class Browser(QMainWindow):
             window.close()
 
     def closeEvent(self, event):
+        if self.shell_busy():
+            self.statusBar().showMessage("Terminal running · : to resume · Control+C to interrupt", 5000, warning=True)
+            event.ignore()
+            return
         if self.restart_controller and self.restart_controller.child:
             event.ignore()
             return
@@ -835,6 +850,8 @@ class Browser(QMainWindow):
         if self.restart_controller:
             self.restart_controller.close()
         self.preview.close()
+        if self.shell_panel:
+            self.shell_panel.screen.stop()
         app = QApplication.instance()
         if hasattr(app, "forget_window"):
             if app.last_browser is self:
@@ -869,6 +886,21 @@ class Browser(QMainWindow):
 
     def edit_directory_notes(self):
         self.current().tree.notes.begin_edit(self.action_directory())
+
+    def command_line(self):
+        if self.restart_controller and self.restart_controller.child:
+            return
+        try:
+            from shell_panel import ShellPanel, selection
+        except (ImportError, OSError) as error:
+            self.statusBar().showMessage(f"Terminal unavailable · run uv sync --inexact in tools/pip-rot · {error}", 8000, warning=True)
+            return
+
+        if not self.shell_panel:
+            self.shell_panel = ShellPanel(self)
+        tab = self.current()
+        paths = self.selected_paths() if tab.tree.selectionModel().selectedRows(0) else []
+        self.shell_panel.open_selection(selection(tab.root, paths))
 
     def open_terminal(self):
         try:

@@ -18,11 +18,12 @@ $PATH.insert(0, $WES_DOTFILES + '/tools/pip-rot')
 ```
 
 Or run `./tools/pip-rot/pip-rot` directly from the checkout. Requires `uv` and
-Python 3.12+; uv installs the isolated, locked Qt dependency on first launch.
+Python 3.12+; uv installs the locked Qt and libghostty dependencies on first launch.
 Each invocation opens a separate window. Tabs and layouts are currently in memory.
 
 | Key (macOS) | Action |
 | --- | --- |
+| `:` | Open the embedded Xonsh prompt with selected paths after the cursor |
 | ↑ / ↓, type a name | Select a file or directory |
 | → / ← | Expand / collapse a directory |
 | ⌘Return | Open selected directory in a new tab |
@@ -114,6 +115,32 @@ Native Pip Rot actions are also available in File and the tree's context menu:
 | ⌘ShiftN | New Folder Inside: create immediately inside the selected directory, or file's parent, then rename inline |
 | File / action picker | New Path…: prompt for a relative file or directory path (`mkpath` semantics) |
 | ⌘Backspace | Move explicitly selected files/directories to Trash |
+
+### Command line
+
+With the tree focused, select a video and type `:ffprobe`, then Return. The
+colon opens a resizable terminal below the tree. You type only `ffprobe`.
+Xonsh already has the separating space and quoted filename after the cursor.
+You can edit the whole line, use your abbreviations, or cancel with Control+C.
+
+- Select siblings and try `:ls -l`. Files and directories become separate
+  arguments in their shared parent. With mixed parents, paths are relative
+  to the active tab root. Clear the selection for an empty prompt there.
+- Escape hides the terminal and returns focus to the tree. Shift+Escape
+  sends Escape to the terminal. Shift+Page Up/Down or the wheel scroll output.
+- One shell lives per window. At an idle prompt, another `:` replaces any
+  unfinished input with the new selection. During a command, `:` resumes
+  the terminal without injecting filenames. Control+C interrupts a command.
+  Use `exit` to end the session. Restarting Pip Rot discards shell state.
+- This first version focuses on command lines. Use iTerm for full-screen
+  programs, mouse selection, and complex Unicode rendering.
+
+Qt paints the libghostty-vt grid via pyghostty. A PTY runs
+`~/.local/bin/xonsh --login`. The prompt_toolkit hook in
+`~/.config/xonsh/rc.d/pip-rot.py` receives paths over a private socket pair.
+No listening server or clipboard handoff is involved.
+
+### External terminal
 
 **Open Terminal with Filename** opens a local iTerm tab in the file's parent.
 Type a command such as `ffprobe` and press Return. The space and quoted filename

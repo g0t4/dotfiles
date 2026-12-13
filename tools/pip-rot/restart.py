@@ -138,6 +138,9 @@ class RestartController(QObject):
 
     def restart(self):
         windows = self.application_windows()
+        if any(window.shell_busy() for window in windows):
+            self.window.statusBar().showMessage('Let the terminal command finish before restarting.', 5000, warning=True)
+            return
         if any(window.transfers.busy for window in windows):
             self.window.statusBar().showMessage('Let the file transfer finish before restarting.', 5000, warning=True)
             return
