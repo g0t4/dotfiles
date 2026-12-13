@@ -21,6 +21,8 @@ class Review(Window):
         self.closed = False
         self.shortcut_help = None
         self.dictation = SimpleNamespace(release=lambda: None)
+        self.seconds = []
+        self.jump_one_second = self.seconds.append
         self.edges = []
         self.jump_timeline_edge = lambda end=False: self.edges.append(end)
         self.jumps = []
@@ -58,6 +60,20 @@ edge_target = SimpleNamespace(media=SimpleNamespace(times=[0.067, 95.533]), play
 Window.jump_timeline_edge(edge_target)
 Window.jump_timeline_edge(edge_target, end=True)
 assert seeks == [0, 95.533] and edge_target.player.engine.pause
+for fps in (24, 30, 60):
+    seeks.clear()
+    edge_target.media.times = [i / fps for i in range(fps * 4)]
+    edge_target.player.position = 1.5
+    Window.jump_one_second(edge_target, 1)
+    Window.jump_one_second(edge_target, -1)
+    assert seeks == [2.5, .5]
+seeks.clear()
+edge_target.player.position = 0
+Window.jump_one_second(edge_target, -1)
+assert seeks == [0]
+edge_target.player.position = 99
+Window.jump_one_second(edge_target, 1)
+assert seeks[-1] == edge_target.media.times[-1]
 
 app = Application([])
 window = Review()
@@ -73,12 +89,17 @@ QTest.keyClick(window.input, Qt.Key.Key_Home)
 QTest.keyClick(window.input, Qt.Key.Key_End)
 assert window.input.toPlainText() == '?tlbggG'
 assert window.edges == []
+QTest.keyClick(window.input, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
+assert window.seconds == []
 assert window.word_toggles == 0
 assert not window.log_scale_button.isChecked()
 assert not window.breaths_button.isChecked()
 assert window.shortcut_help is None
 window.button.setFocus()
 app.processEvents()
+QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
+QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+assert window.seconds == [-1, 1]
 QTest.keyClick(window.button, Qt.Key.Key_Home)
 QTest.keyClick(window.button, Qt.Key.Key_End)
 QTest.keyClicks(window.button, 'gg')

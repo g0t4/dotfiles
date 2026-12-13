@@ -3,6 +3,7 @@
 import argparse
 import sys
 import time
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -275,6 +276,18 @@ class Window(QMainWindow):
         self.shortcut_help.raise_()
         self.shortcut_help.activateWindow()
 
+    def jump_one_second(self, direction):
+        if not self.media:
+            self.status.setText("Wait for the source frame index to finish loading.")
+            return
+        times = self.media.times
+        target = max(times[0], min(times[-1], self.player.position + direction))
+        index = bisect_left(times, target)
+        candidates = range(max(0, index - 1), min(len(times), index + 1))
+        frame = min(candidates, key=lambda i: abs(times[i] - target))
+        self.player.engine.pause = True
+        self.player.seek(times[frame])
+
     def jump_timeline_edge(self, end=False):
         if end and not self.media:
             self.status.setText("Wait for the source frame index to finish loading.")
@@ -361,6 +374,8 @@ class Window(QMainWindow):
                 Qt.Key.Key_Right,
             ):
                 self.wave.scroll_playhead(-1 if key == Qt.Key.Key_Left else 1)
+            elif modifiers == Qt.KeyboardModifier.ShiftModifier and key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+                self.jump_one_second(-1 if key == Qt.Key.Key_Left else 1)
             elif key == Qt.Key.Key_T and not modifiers:
                 if not event.isAutoRepeat():
                     self.words_button.click()
