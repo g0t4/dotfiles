@@ -60,3 +60,46 @@ def test_raw_obs_preview_only():
     assert preview_delay(Path("shifted.mp4"), tracks, None) == 0
     tracks[0]["start_time"] = "0.133"
     assert preview_delay(Path("delayed.mkv"), tracks, None) == 0
+
+
+def test_waveform_clicks_play_from_zoomed_position(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    import pyqtgraph as pg
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from scipy.io import wavfile
+
+    import declick
+
+    app = QApplication.instance() or QApplication([])
+    x = np.linspace(-0.5, 0.5, 4 * RATE, dtype="f")
+    groups = [[(2 * RATE, 1, np.ones(400, dtype="f"))]]
+    fixed = apply(x, groups)
+    played = []
+
+    def capture(args):
+        played.append(wavfile.read(args[1])[1])
+
+    def exercise():
+        app.processEvents()
+        voice, removed = sorted(
+            [w for w in app.allWidgets() if isinstance(w, pg.PlotWidget)],
+            key=lambda w: w.y(),
+        )
+        voice.setXRange(2.247, 2.251, padding=0)
+        app.processEvents()
+        for graph, modifier, signal in [
+            (voice, Qt.NoModifier, x),
+            (voice, Qt.ShiftModifier, fixed),
+            (removed, Qt.NoModifier, x - fixed),
+        ]:
+            scene = graph.getViewBox().mapViewToScene(QPointF(2.249, 0))
+            point = graph.mapFromScene(scene)
+            QTest.mouseClick(graph.viewport(), Qt.LeftButton, modifier, point)
+            np.testing.assert_array_equal(played.pop(), signal[2 * RATE - 48 : 3 * RATE])
+        voice.window().close()
+
+    monkeypatch.setattr(declick.sp, "Popen", capture)
+    monkeypatch.setattr(app, "exec", exercise)
+    declick.review(Path("test.wav"), x, [], 0.25, groups, 133)

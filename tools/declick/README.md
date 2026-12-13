@@ -20,7 +20,13 @@ voices and other mic levels can yield misses. Consonants can trigger it.
 
 Each selection shows five context frames roughly 100 ms apart, the waveform
 and the difference. Use the mouse wheel over a waveform to zoom. Preview
-audio includes about a second on either side. The difference includes the
+audio includes about a second on either side. Click **Voice** for original
+audio, Shift+click **Voice** for repaired audio, or click **Removed** for
+the difference. Playback starts where you click and continues to the end of
+the preview, even when zoomed in. Press 1, 2 or 3 for the full original,
+repair or difference, respectively. Esc stops playback.
+
+The difference includes the
 voice estimate. A short difference is a consequence of the repair window.
 Decisions last until you close the window.
 
@@ -31,7 +37,7 @@ audio track. Only accepted groups change. Export uses float PCM, copies
 video and secondary audio, verifies the decoded result, and refuses to
 overwrite the sibling `-declicked.mkv`. Keep the source for future edits.
 
-Run tests here with `uv run --with pytest --with scipy python -m pytest -q declick_test.py`.
+Run tests here with `uv run --with pytest --with scipy --with pyside6-essentials --with pyqtgraph python -m pytest -q declick_test.py`.
 Set DECLICK_TAKES to the local folder containing the original and both
 reviewed repairs to include the private regression.
 

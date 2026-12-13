@@ -251,12 +251,32 @@ def review(path, x, streams, offset, groups, delay_ms):
     right.addWidget(frames)
     right.addWidget(
         QLabel(
-            '<font color="#ff9966">Original</font>　 <font color="#54e4d3">Proposed repair</font>'
+            '<font color="#ff9966">Click Voice · Original</font>　 '
+            '<font color="#54e4d3">Shift+click Voice · Repaired</font>　 '
+            '<font color="#c99cff">Click Removed · Diff</font>'
         )
     )
+
+    class WaveformView(pg.ViewBox):
+        def __init__(self, removed):
+            super().__init__()
+            self.removed = removed
+
+        def mouseClickEvent(self, event):
+            if event.button() != Qt.LeftButton:
+                return super().mouseClickEvent(event)
+            event.accept()
+            seconds = self.mapSceneToView(event.scenePos()).x()
+            start = round((seconds - offset) * RATE) - clip_start
+            if 0 <= start < len(clips[0]):
+                track = 1 if event.modifiers() & Qt.ShiftModifier else 0
+                play(2 if self.removed else track, start)
+
     graphs = []
     for label in ["Voice", "Removed"]:
-        graph = pg.PlotWidget(background="#101c28")
+        graph = pg.PlotWidget(
+            background="#101c28", viewBox=WaveformView(removed=label == "Removed")
+        )
         graph.setLabel("left", label)
         graph.getAxis("left").enableAutoSIPrefix(False)
         graph.setMouseEnabled(y=False)
@@ -266,6 +286,7 @@ def review(path, x, streams, offset, groups, delay_ms):
     graphs[1].setLabel("bottom", "Seconds")
     accepted = set()
     clips = []
+    clip_start = 0
     player = None
     tmp = tempfile.TemporaryDirectory()
 
@@ -276,18 +297,20 @@ def review(path, x, streams, offset, groups, delay_ms):
             player.wait()
         player = None
 
-    def play(n):
+    def play(n, start=0):
         nonlocal player
         stop()
         filename = Path(tmp.name) / "preview.wav"
-        wavfile.write(filename, RATE, clips[n])
+        wavfile.write(filename, RATE, clips[n][start:])
         player = sp.Popen(["afplay", filename])
 
     def select(row):
+        nonlocal clip_start
         stop()
         group = groups[row]
         first, last = group[0][0], group[-1][0]
         lo, hi = max(0, first - RATE), min(len(x), last + RATE)
+        clip_start = lo
         before = x[lo:hi]
         after = apply(before, [[(i - lo, s, f) for i, s, f in group]])
         clips[:] = [before, after, before - after]
@@ -395,6 +418,7 @@ def main():
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Review and export accepted repairs (OBS 48 kHz mono MKV)\n  declick take.mkv\n"
+        "  Click Voice for original, Shift+click Voice for repaired, or click Removed for diff.\n"
         "Review already synchronized footage\n  declick --video-offset-ms 0 take.mkv\nScan without writing files\n  declick --scan *.mkv\n"
         "Include weaker bursts during speech\n  declick --scan --threshold .05 take.mov",
     )
