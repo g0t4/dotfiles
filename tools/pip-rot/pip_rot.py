@@ -395,6 +395,12 @@ class Browser(QMainWindow):
         menu.addAction(action)
         return action
 
+    def all_tabs(self):
+        return [self.tabs.widget(index) for index in range(self.tabs.count())]
+
+    def has_tab(self, tab):
+        return tab in self.all_tabs()
+
     def current(self):
         return self.tabs.currentWidget()
 
@@ -489,14 +495,14 @@ class Browser(QMainWindow):
     def gather_finished(self, folder, completed, errors):
         tab, self.gather_tab = self.gather_tab, None
         self.transfer_finished(completed, errors)
-        if errors or tab is None or self.tabs.indexOf(tab) < 0:
+        if errors or tab is None or not self.has_tab(tab):
             return
         self.edit_created_folder(tab, folder)
 
     def edit_created_folder(self, tab, folder):
         # Wait for the replacement model's asynchronous directory loading.
         def edit_when_ready(attempt=0):
-            if self.tabs.indexOf(tab) < 0 or self.current() is not tab or not tab.tree.hasFocus():
+            if not self.has_tab(tab) or self.current() is not tab or not tab.tree.hasFocus():
                 return
             if tab.refresh_state is not None:
                 if attempt < 100:
@@ -519,7 +525,7 @@ class Browser(QMainWindow):
         QTimer.singleShot(0, edit_when_ready)
 
     def created_path(self, tab, target):
-        if self.tabs.indexOf(tab) < 0:
+        if not self.has_tab(tab):
             return
         tab.pending_reveal = target
         tab.initial_selection_done = False
@@ -603,8 +609,7 @@ class Browser(QMainWindow):
                 if path is not None and path.is_relative_to(source):
                     return target / path.relative_to(source)
                 return path
-            for index in range(self.tabs.count()):
-                tab = self.tabs.widget(index)
+            for tab in self.all_tabs():
                 tab.save_location()
                 for entry in tab.history:
                     entry.root = remap(entry.root)
@@ -614,8 +619,7 @@ class Browser(QMainWindow):
         # Worker completion is emitted only after rename/copy publication finishes.
         # Rebuild affected views instead of relying solely on filesystem watchers.
         parents = {path.parent for source, target, _ in completed for path in (source, target)}
-        for index in range(self.tabs.count()):
-            tab = self.tabs.widget(index)
+        for tab in self.all_tabs():
             if any(parent.is_relative_to(tab.root) or tab.root.is_relative_to(parent) for parent in parents):
                 tab.refresh()
         self.update_location()
@@ -1016,8 +1020,8 @@ class Browser(QMainWindow):
         tab.model.setFilter(flags)
 
     def toggle_hidden(self):
-        for index in range(self.tabs.count()):
-            self.apply_hidden(self.tabs.widget(index))
+        for tab in self.all_tabs():
+            self.apply_hidden(tab)
 
 
 def main():
