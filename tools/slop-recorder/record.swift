@@ -12,6 +12,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     let queue = DispatchQueue(label: "slop-recorder.media", qos: .userInitiated)
     private var health = FrameHealth()
     private var closed = false
+    private var camera: Camera?
     private let dir: URL
     private var videoURL: URL { dir.appendingPathComponent("nocursor.mov") }
     private var cursorsDir: URL { dir.appendingPathComponent("cursors") }
@@ -40,9 +41,11 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private var ticker: DispatchSourceTimer?
 
     private let test: Bool
-    init(dir: URL, test: Bool = false) {
+    private let mode: RecordingMode
+    init(dir: URL, test: Bool = false, mode: RecordingMode = .screen) {
         self.dir = dir
         self.test = test
+        self.mode = mode
         health.expectsMic = !test
     }
 
@@ -111,6 +114,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
             writer.startSession(atSourceTime: .zero)
             clockOrigin = CACurrentMediaTime()
             firstFrameRawPTS = sampleBuffer.presentationTimeStamp
+            camera?.begin(at: sampleBuffer.presentationTimeStamp)
             tick(slot: 0)
             startTicker()
         }
@@ -254,6 +258,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
                 audioInput?.markAsFinished()
             }
         }
+        if let camera {
+            health.camera = await camera.finish(duration: Double(health.expected) / Double(FrameHealth.fps))
+        }
         if writer.status == .writing { await writer.finishWriting() }
         if writer.status == .completed {
             do { try await health.verify(videoURL) }
@@ -309,7 +316,12 @@ extension Recorder {
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         if !test { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
-        try await stream.startCapture()
+        if mode != .screen {
+            print("Opening Cam Link 4K at 1080p30, ProRes 422 LT…")
+            camera = try await Camera.open(dir: dir, includeHDMI: mode == .clap)
+        }
+        do { try await stream.startCapture() }
+        catch { camera?.cancel(); throw error }
         return stream
     }
 
@@ -321,6 +333,12 @@ extension Recorder {
     }
 }
 
+enum RecordingMode: String {
+    case screen = "--screen"
+    case camera = "--camera"
+    case clap = "--clap-trap"
+}
+
 #if !TESTING
 @main
 #endif
@@ -329,6 +347,8 @@ struct RecordCLI {
     static var sigintSource: DispatchSourceSignal?
     static var hotKey: EventHotKeyRef?
     static var clickMonitor: Any?
+    static var mode = RecordingMode.screen
+    static var arguments = Array(CommandLine.arguments.dropFirst())
     static var projectDir: URL!
     static var display: SCDisplay!
     static var processStartedAt: CFTimeInterval = 0
@@ -344,8 +364,12 @@ struct RecordCLI {
         app.setActivationPolicy(.prohibited)
         Task { @MainActor in
             do {
-                if CommandLine.arguments.dropFirst().first == "--test" {
-                    try await LiveTest.run()
+                if let flag = arguments.first, let selected = RecordingMode(rawValue: flag) {
+                    mode = selected
+                    arguments.removeFirst()
+                }
+                if arguments.first == "--test" {
+                    try await LiveTest.run(mode: mode)
                     exit(0)
                 }
                 try await run()
@@ -363,8 +387,8 @@ struct RecordCLI {
     }
 
     static func run() async throws {
-        guard CommandLine.arguments.count == 2 else { throw RecorderError("Expected a project directory") }
-        projectDir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        guard arguments.count == 1 else { throw RecorderError("Expected a project directory") }
+        projectDir = URL(fileURLWithPath: arguments[0], isDirectory: true)
         let fm = FileManager.default
         try fm.createDirectory(at: projectDir, withIntermediateDirectories: true)
         guard try fm.contentsOfDirectory(atPath: projectDir.path).isEmpty else {
@@ -410,6 +434,7 @@ struct RecordCLI {
         source.resume()
         print("Project: \(projectDir.path)")
         print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
+        if mode != .screen { print("Camera: Cam Link 4K 1080p30. HDMI audio: \(mode == .clap ? "on" : "off").") }
         print("Option+P starts or stops a take. Ctrl+C finishes the session.")
     }
 
@@ -433,12 +458,13 @@ struct RecordCLI {
     }
 
     static func start() async throws {
-        let index = takes.count + 1
+        var index = takes.count + 1
+        while FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(String(format: "take-%03d", index)).path) { index += 1 }
         let name = String(format: "take-%03d", index)
         let dir = projectDir.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("cursors"), withIntermediateDirectories: false)
-        let recorder = Recorder(dir: dir)
+        let recorder = Recorder(dir: dir, mode: mode)
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let stream = try await recorder.start(filter: filter, width: display.width, height: display.height)
         currentTake = ActiveTake(recorder: recorder, stream: stream, index: index, dirName: name,

@@ -37,13 +37,27 @@ struct FrameHealthTest {
         } catch let error as RecorderError {
             print("PASS  Detected freeze. \(error.localizedDescription)")
         }
+        var camera = CameraHealth(name: "fixture", fps: 30)
+        for frame in 0..<30 { camera.note(Double(frame) / 30) }
+        camera.accepted = 30
+        camera.expectsHDMI = true
+        camera.hdmiBuffers = 1
+        try await camera.verify(URL(fileURLWithPath: args[3]), duration: 1)
+        precondition(camera.ok && camera.saved == 30)
+        var lost = CameraHealth(name: "fixture", fps: 30)
+        for frame in 0..<30 where !(15...17).contains(frame) { lost.note(Double(frame) / 30) }
+        lost.accepted = 27
+        try await lost.verify(URL(fileURLWithPath: args[4]), duration: 1)
+        precondition(!lost.ok && lost.saved == 27 && lost.savedGaps == 1 && lost.gaps == 1)
+        print("PASS  ProRes with audio and camera gaps despite matching accepted and saved counts")
+
         // Optionally verify a real --test fixture with a freeze injected into its video.
-        if args.count == 4 {
-            let markers = try await LiveTest.decode(URL(fileURLWithPath: args[3]))
+        if args.count == 6 {
+            let markers = try await LiveTest.decode(URL(fileURLWithPath: args[5]))
             var movie = FrameHealth()
             movie.expectsMic = false
             for slot in markers.indices { movie.record(slot: slot, result: .accepted) }
-            try await movie.verify(URL(fileURLWithPath: args[3]))
+            try await movie.verify(URL(fileURLWithPath: args[5]))
             precondition(movie.ok)
             do {
                 try LiveTest.validate(markers, expectedFrames: movie.expected)

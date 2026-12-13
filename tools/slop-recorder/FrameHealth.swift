@@ -16,6 +16,7 @@ struct FrameHealth: Codable {
     var micFailures = 0
     var micBuffers = 0
     var expectsMic = true
+    var camera: CameraHealth?
     var streamError: String?
     var writerError: String?
     var verificationError: String?
@@ -93,7 +94,7 @@ struct FrameHealth: Codable {
     }
 
     var ok: Bool {
-        expected > 0 && saved == expected && missingFromMovie == 0 && outputDrops == 0 &&
+        (camera?.ok ?? true) && expected > 0 && saved == expected && missingFromMovie == 0 && outputDrops == 0 &&
         sourceInterruptions == 0 && micFailures == 0 && (!expectsMic || micBuffers > 0) &&
         streamError == nil && writerError == nil && verificationError == nil
     }
@@ -106,7 +107,8 @@ struct FrameHealth: Codable {
         let first = firstDropSeconds.map { String(format: " First gap at %.3f s.", $0) } ?? ""
         return "\(count)/\(expected) saved, \(missing) missing. " +
             "Missed ticks \(missedTicks), writer busy \(writerBusy), timing errors \(timingErrors), " +
-            "rejected \(appendFailures), source interruptions \(sourceInterruptions), mic failures \(micFailures)." + first + (errors.isEmpty ? "" : " " + errors)
+            "rejected \(appendFailures), source interruptions \(sourceInterruptions), mic failures \(micFailures)." + first + (errors.isEmpty ? "" : " " + errors) +
+            (camera.map { "\n" + $0.summary } ?? "")
     }
 }
 

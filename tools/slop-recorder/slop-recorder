@@ -2,6 +2,18 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+mode=--screen
+test_mode=0
+while (( $# )); do
+    case "$1" in
+        --camera|--clap-trap)
+            if [[ $mode != --screen ]]; then echo "Choose one camera mode." >&2; exit 2; fi
+            mode=$1 ;;
+        --test) test_mode=1 ;;
+        *) break ;;
+    esac
+    shift
+done
 case "${1:-}" in
     -h|--help)
         cat <<'HELP'
@@ -9,6 +21,14 @@ Slop Recorder — main display, default microphone and a separate cursor track
 
 Check the video path using only a temporary test window
   ./slop-recorder --test
+
+Include the Cam Link in a temporary test or a new session
+  ./slop-recorder --camera --test
+  ./slop-recorder --camera "$HOME/Movies/demo-camera"
+
+Add HDMI reference audio to camera.mov for a sync check
+  ./slop-recorder --clap-trap --test
+  ./slop-recorder --clap-trap "$HOME/Movies/clap-trap-camera"
 
 Build without starting a session
   ./slop-recorder --build
@@ -25,22 +45,22 @@ Review a take with the pointer or inspect silence
   python3 detect_silence.py "$HOME/Movies/clap-trap/take-001"
 HELP
         exit 0 ;;
-    --build|--test) ;;
+    --build) ;;
     -*) echo "Unknown option $1. Try --help." >&2; exit 2 ;;
 esac
-if (( $# > 1 )); then echo "Expected one session directory. Try --help." >&2; exit 2; fi
+if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory. Try --help." >&2; exit 2; fi
 
 bin="$here/.build/slop-recorder"
-if [[ ! -x "$bin" || "$here/record.swift" -nt "$bin" || "$here/FrameHealth.swift" -nt "$bin" || "$here/LiveTest.swift" -nt "$bin" ]]; then
+if [[ ! -x "$bin" || "$here/record.swift" -nt "$bin" || "$here/FrameHealth.swift" -nt "$bin" || "$here/LiveTest.swift" -nt "$bin" || "$here/Camera.swift" -nt "$bin" ]]; then
     mkdir -p "$here/.build"
-    swiftc -parse-as-library "$here/record.swift" "$here/FrameHealth.swift" "$here/LiveTest.swift" -o "$bin"
+    swiftc -parse-as-library "$here/record.swift" "$here/FrameHealth.swift" "$here/LiveTest.swift" "$here/Camera.swift" -o "$bin"
 fi
 if [[ ${1:-} == --build ]]; then exit 0; fi
-if [[ ${1:-} == --test ]]; then exec "$bin" --test; fi
+if (( test_mode )); then exec "$bin" "$mode" --test; fi
 if (( $# )); then
     dir="$1"
 else
     mkdir -p "$here/recordings"
     dir="$(mktemp -d "$here/recordings/$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX")"
 fi
-exec "$bin" "$dir"
+exec "$bin" "$mode" "$dir"

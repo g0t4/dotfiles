@@ -34,7 +34,7 @@ final class PatternView: NSView {
 }
 
 enum LiveTest {
-    @MainActor static func run() async throws {
+    @MainActor static func run(mode: RecordingMode) async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("slop-test-\(UUID().uuidString)")
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -58,8 +58,9 @@ enum LiveTest {
               let main = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
             throw RecorderError("Cannot find the test window or main display")
         }
-        print("Testing \(main.width)×\(main.height) at 30 fps for 4 seconds. Test window only, no microphone.")
-        let recorder = Recorder(dir: dir, test: true)
+        print("Testing \(main.width)×\(main.height) at 30 fps for 4 seconds. Test window, no desktop or default microphone.")
+        if mode == .clap { print("Testing Cam Link video and HDMI audio. Temporary capture will be discarded.") }
+        let recorder = Recorder(dir: dir, test: true, mode: mode)
         let stream = try await recorder.start(filter: SCContentFilter(desktopIndependentWindow: window),
                                               width: main.width, height: main.height)
         try await Task.sleep(for: .milliseconds(300))
@@ -75,7 +76,7 @@ enum LiveTest {
         let health = try await recorder.stop(stream)
         panel.orderOut(nil)
         print(health.summary)
-        guard health.ok, health.expected >= 120 else { throw RecorderError("Output cadence failed") }
+        guard health.ok, health.expected >= 120 else { throw RecorderError("Capture verification failed") }
         let markers = try await decode(dir.appendingPathComponent("nocursor.mov"))
         try validate(markers, expectedFrames: health.expected)
         print("PASS  All \(PatternView.markers) markers in order. All \(markers.count) output frames decoded.")
