@@ -51,13 +51,25 @@ struct FrameHealthTest {
         precondition(!lost.ok && lost.saved == 27 && lost.savedGaps == 1 && lost.gaps == 1)
         print("PASS  ProRes with audio and camera gaps despite matching accepted and saved counts")
 
+        let mic = try await MicCheck.scan(URL(fileURLWithPath: args[5]))
+        precondition(mic.gaps.count == 1 && abs(mic.gaps[0].start - 0.3) < 0.001 && abs(mic.duration - 0.2) < 0.001)
+        let clean = try await MicCheck.scan(URL(fileURLWithPath: args[3]))
+        precondition(clean.gaps.isEmpty)
+        still.expectsMic = true
+        still.micBuffers = 1
+        still.micCheck = mic
+        precondition(!still.ok)
+        still.micCheck = clean
+        precondition(still.ok)
+        print("PASS  Mic silence across packet boundaries, one inactive channel and a clean control")
+
         // Optionally verify a real --test fixture with a freeze injected into its video.
-        if args.count == 6 {
-            let markers = try await LiveTest.decode(URL(fileURLWithPath: args[5]))
+        if args.count == 7 {
+            let markers = try await LiveTest.decode(URL(fileURLWithPath: args[6]))
             var movie = FrameHealth()
             movie.expectsMic = false
             for slot in markers.indices { movie.record(slot: slot, result: .accepted) }
-            try await movie.verify(URL(fileURLWithPath: args[5]))
+            try await movie.verify(URL(fileURLWithPath: args[6]))
             precondition(movie.ok)
             do {
                 try LiveTest.validate(markers, expectedFrames: movie.expected)

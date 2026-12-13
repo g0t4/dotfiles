@@ -58,6 +58,8 @@ Each `take-001/`, `take-002/` and so on contains
 - `clicks.json` with mouse down and up events, coordinates and times
 - `frames.json` with expected, accepted and saved frames, missed ticks, writer failures and the first detected gap
 
+After a real take the recorder scans the saved microphone track. Any span of at least 100 ms of exact zeros across all channels fails the check and is listed in `frames.json` under `micCheck.gaps`. This flags possible USB dropouts even when timestamps are continuous. Intentional mutes or gates can also trigger it. The audio is unchanged. The temporary video preflight leaves the default mic out, so use a real spoken take to test USB audio.
+
 The session root contains `session.json` with per-take timing and pass/fail status. Failures return a nonzero exit code at session end. Checks run when you stop a take. The writer repeats the last screen image during idle periods. Real takes have no known pattern, so their timing checks cannot distinguish an unchanged desktop from a frozen source with continuous timestamps.
 
 ## Preview a take

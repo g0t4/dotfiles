@@ -17,6 +17,7 @@ struct FrameHealth: Codable {
     var micBuffers = 0
     var expectsMic = true
     var camera: CameraHealth?
+    var micCheck: MicCheck?
     var streamError: String?
     var writerError: String?
     var verificationError: String?
@@ -81,6 +82,7 @@ struct FrameHealth: Codable {
             count += 1
         }
         guard reader.status == .completed else { throw reader.error ?? RecorderError("Incomplete movie read") }
+        if expectsMic { micCheck = try await MicCheck.scan(url) }
         saved = count
         let missing = IndexSet(integersIn: 0..<expected).subtracting(slots)
         missingFromMovie = missing.count
@@ -94,7 +96,7 @@ struct FrameHealth: Codable {
     }
 
     var ok: Bool {
-        (camera?.ok ?? true) && expected > 0 && saved == expected && missingFromMovie == 0 && outputDrops == 0 &&
+        (camera?.ok ?? true) && (!expectsMic || micCheck?.gaps.isEmpty == true) && expected > 0 && saved == expected && missingFromMovie == 0 && outputDrops == 0 &&
         sourceInterruptions == 0 && micFailures == 0 && (!expectsMic || micBuffers > 0) &&
         streamError == nil && writerError == nil && verificationError == nil
     }
@@ -108,6 +110,7 @@ struct FrameHealth: Codable {
         return "\(count)/\(expected) saved, \(missing) missing. " +
             "Missed ticks \(missedTicks), writer busy \(writerBusy), timing errors \(timingErrors), " +
             "rejected \(appendFailures), source interruptions \(sourceInterruptions), mic failures \(micFailures)." + first + (errors.isEmpty ? "" : " " + errors) +
+            (micCheck.map { "\n" + $0.summary } ?? "") +
             (camera.map { "\n" + $0.summary } ?? "")
     }
 }
@@ -115,4 +118,74 @@ struct FrameHealth: Codable {
 struct RecorderError: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
+}
+
+// ScreenCaptureKit may insert timed buffers of zeros after a USB input
+// interruption. Check the saved samples across all channels. This flags
+// suspected gaps, including intentional digital mutes, without changing audio.
+struct MicCheck: Codable {
+    struct Span: Codable {
+        let start: Double
+        let duration: Double
+    }
+
+    var gaps: [Span] = []
+    var duration: Double { gaps.reduce(0) { $0 + $1.duration } }
+    var summary: String {
+        guard let first = gaps.first else { return "No sustained digital silence." }
+        return String(format: "%d all-zero mic spans (%.3f s total), first at %.3f s. Check for dropouts or muting.",
+                      gaps.count, duration, first.start)
+    }
+
+    static func scan(_ url: URL) async throws -> MicCheck {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+            throw RecorderError("No saved mic track")
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
+            AVLinearPCMIsBigEndianKey: false
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? RecorderError("Cannot read mic track") }
+        var check = MicCheck()
+        var start: Double?
+        var end = 0.0
+        var samples = [Float]()
+        func closeSpan() {
+            if let start, end - start >= 0.1 { check.gaps.append(Span(start: start, duration: end - start)) }
+            start = nil
+        }
+        while let buffer = output.copyNextSampleBuffer() {
+            if buffer.numSamples == 0 { continue }
+            guard let block = buffer.dataBuffer,
+                  let format = buffer.formatDescription?.audioStreamBasicDescription,
+                  format.mSampleRate > 0, format.mChannelsPerFrame > 0 else {
+                throw RecorderError("Invalid mic samples")
+            }
+            let channels = Int(format.mChannelsPerFrame)
+            let count = buffer.numSamples * channels
+            if samples.count < count { samples = Array(repeating: 0, count: count) }
+            let status = samples.withUnsafeMutableBytes {
+                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size,
+                                           destination: $0.baseAddress!)
+            }
+            guard status == noErr else { throw RecorderError("Cannot inspect mic samples") }
+            let pts = buffer.outputPresentationTimeStamp.seconds
+            for frame in 0..<buffer.numSamples {
+                let i = frame * channels
+                var silent = true
+                for j in i..<(i + channels) where samples[j] != 0 { silent = false; break }
+                if silent {
+                    if start == nil { start = pts + Double(frame) / format.mSampleRate }
+                    end = pts + Double(frame + 1) / format.mSampleRate
+                } else if start != nil { closeSpan() }
+            }
+        }
+        guard reader.status == .completed, !samples.isEmpty else { throw reader.error ?? RecorderError("No mic samples") }
+        closeSpan()
+        return check
+    }
 }
