@@ -107,12 +107,19 @@ Native Pip Rot actions are also available in File and the tree's context menu:
 | Key | Action |
 | --- | --- |
 | ⌘OptionT | Open Terminal Here (iTerm; selected directory or file's parent) |
+| ⌘OptionShiftT | Open Terminal with Filename (one selected file, also in File Actions and the context menu) |
 | ⌘ShiftC | Copy Path (raw paths, one per line) |
 | ⌘OptionShiftC | Copy File Contents (text files) |
 | ⌃⌘N | New Folder with Selection, then inline rename (items must share a parent) |
 | ⌘ShiftN | New Folder Inside: create immediately inside the selected directory, or file's parent, then rename inline |
 | File / action picker | New Path…: prompt for a relative file or directory path (`mkpath` semantics) |
 | ⌘Backspace | Move explicitly selected files/directories to Trash |
+
+**Open Terminal with Filename** opens a local iTerm tab in the file's parent.
+Type a command such as `ffprobe` and press Return. The space and quoted filename
+are already after the cursor. Nothing runs automatically. This uses the dotfiles
+venv's iTerm2 API and the Xonsh first-prompt hook in `rc.d/pip-rot.py`.
+Names containing `$` or `~` use Xonsh's `@(...)` syntax to prevent expansion.
 
 New Path… follows the shell `mkpath` convention: `drafts/notes/` creates a
 directory; `drafts/notes.md` creates a file. Missing parents are created in both

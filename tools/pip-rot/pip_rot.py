@@ -330,6 +330,9 @@ class Browser(QMainWindow):
         self.regenerate_preview_action = self.action(view_menu, 'Regenerate Image Description', 'Ctrl+Shift+I', self.regenerate_preview_description)
         self.regenerate_preview_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.action(file_menu, "Open Terminal Here", "Ctrl+Alt+T", self.open_terminal)
+        self.terminal_file_action = self.action(
+            file_menu, "Open Terminal with Filename", "Ctrl+Alt+Shift+T", self.terminal_with_filename
+        )
         self.action(file_menu, "Copy Path", "Ctrl+Shift+C", self.copy_paths)
         self.action(file_menu, "Copy File Contents", "Ctrl+Alt+Shift+C", self.copy_contents)
         self.action(file_menu, "New Folder Inside", "Ctrl+Shift+N", self.new_directory)
@@ -514,6 +517,8 @@ class Browser(QMainWindow):
         else:
             menu.addAction("Open Selected Files", self.open_selected)
         menu.addAction("Open Terminal Here", self.open_terminal)
+        if self.single_file():
+            menu.addAction(self.terminal_file_action)
         menu.addAction("Copy Path", self.copy_paths)
         menu.addAction("Copy File Contents", self.copy_contents)
         menu.addAction("New Folder Inside", self.new_directory)
@@ -870,6 +875,33 @@ class Browser(QMainWindow):
             subprocess.Popen(["/usr/bin/open", "-a", "iTerm", str(self.action_directory())])
         except OSError as error:
             QMessageBox.warning(self, "Pip Rot", str(error))
+
+    def single_file(self):
+        paths = self.selected_paths()
+        return paths[0] if len(paths) == 1 and paths[0].is_file() else None
+
+    def terminal_with_filename(self):
+        path = self.single_file()
+        if not path:
+            self.statusBar().showMessage("Select one file to prefill its filename", 4000, warning=True)
+            return
+        repo = Path(__file__).resolve().parents[2]
+        process = QProcess(self)
+
+        def done(code, *_):
+            if code:
+                error = bytes(process.readAllStandardError()).decode(errors="replace").strip()
+                QMessageBox.warning(self, "Pip Rot", error or "Could not open iTerm. Check its Python API.")
+            process.deleteLater()
+
+        def failed(error):
+            if error == QProcess.ProcessError.FailedToStart:
+                QMessageBox.warning(self, "Pip Rot", process.errorString())
+                process.deleteLater()
+
+        process.finished.connect(done)
+        process.errorOccurred.connect(failed)
+        process.start(str(repo / ".venv/bin/python"), [str(repo / "iterm2/terminal_with_filename.py"), str(path)])
 
     def new_directory(self):
         tab = self.current()

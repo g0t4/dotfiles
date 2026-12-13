@@ -6,6 +6,7 @@ import tempfile
 from unittest.mock import patch
 
 from PySide6.QtCore import QEventLoop, QItemSelectionModel, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from action_context import context_path
@@ -37,13 +38,25 @@ with tempfile.TemporaryDirectory() as directory:
         assert context['paths'] == [str(file)]
         assert context['window_title'] == window.windowTitle()
         assert context_path().stat().st_mode & 0o777 == 0o600
+        window.show()
+        window.activateWindow()
+        tab.tree.setFocus()
+        pump()
+        with patch('pip_rot.QProcess') as process:
+            QTest.keySequence(tab.tree, window.terminal_file_action.shortcut())
+            process.return_value.start.assert_called_once()
+            executable, args = process.return_value.start.call_args.args
+            assert executable.endswith('/.venv/bin/python')
+            assert args[0].endswith('/iterm2/terminal_with_filename.py') and args[1:] == [str(file)]
         window.copy_paths()
         assert app.clipboard().text() == str(file)
         window.copy_contents()
         assert app.clipboard().text() == 'clippy!\n'
         tab.tree.selectionModel().select(tab.model.index(str(other)), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        assert window.single_file() is None
         assert set(json.loads(context_path().read_text())['paths']) == {str(file), str(other)}
         tab.tree.setCurrentIndex(tab.model.index(str(nested)))
+        assert window.single_file() is None
         with patch('pip_rot.subprocess.Popen') as popen:
             window.open_terminal()
             assert popen.call_args.args[0] == ['/usr/bin/open', '-a', 'iTerm', str(nested)]

@@ -4,6 +4,7 @@ local M = {}
 -- File actions menu for selected files (like Alfred's file actions)
 local chooser = nil
 local trashTasks = {}
+local terminalTasks = {}
 
 local function shellQuote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"
@@ -349,6 +350,22 @@ local function onChoice(choice)
             hs.alert.show("Copied " .. #links .. " markdown links")
         end
 
+    elseif choice.action == "terminal_with_filename" then
+        local repo = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles"
+        local task
+        task = hs.task.new(repo .. "/.venv/bin/python", function(code, _, stderr)
+            terminalTasks[task] = nil
+            if code ~= 0 then
+                log:error("Terminal with filename failed:", stderr)
+                hs.alert.show("Could not open iTerm with filename")
+            end
+        end, {repo .. "/iterm2/terminal_with_filename.py", paths[1]})
+        if task and task:start() then
+            terminalTasks[task] = true
+        else
+            hs.alert.show("Could not start iTerm helper")
+        end
+
     elseif choice.action == "open_terminal" then
         for _, path in ipairs(paths) do
             -- Resolve directory: if path is a file, use its containing folder
@@ -503,6 +520,15 @@ function M.show()
         end
     end
     if context and context.source == "pip-rot" then
+        if context.selection_explicit and #paths == 1 and hs.fs.attributes(paths[1], "mode") == "file" then
+            table.insert(actions, {
+                text = "Open Terminal with Filename",
+                subText = "Prefill Xonsh · " .. getFilename(paths[1]),
+                action = "terminal_with_filename",
+                paths = paths,
+                image = hs.image.imageFromName("NSActionTemplate"),
+            })
+        end
         for index = #actions, 1, -1 do
             if actions[index].action == "new_nested_folder" then table.remove(actions, index) end
         end

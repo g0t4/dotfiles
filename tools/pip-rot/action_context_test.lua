@@ -42,12 +42,17 @@ for _, action in ipairs(actions) do if action.action=='trash' then trash=action 
 assert(trash, 'explicit selection must offer Trash')
 callback(trash)
 assert(task_args[1]=='-F' and task_args[2]==payload.paths[1])
+local prefill
+for _, action in ipairs(actions) do if action.action=='terminal_with_filename' then prefill=action end end
+assert(prefill)
 local terminal
 for _, action in ipairs(actions) do if action.action=='open_terminal' then terminal=action end end
 assert(terminal.context_source=='pip-rot')
 assert(terminal.paths[1]==payload.paths[1])
 -- Selection is captured before the picker activates, and survives later updates.
 payload={version=1,kind='files',source='pip-rot',pid=123,window_title=title,paths={'/different'}}
+callback(prefill)
+assert(task_args[1]:match('/iterm2/terminal_with_filename.py$') and task_args[2]=="/tmp/a $ ' file")
 callback(terminal)
 assert(task_args[1]=='-a' and task_args[2]=='iTerm' and task_args[3]=='/tmp')
 app.bundleID=function() return 'com.apple.finder' end
@@ -56,13 +61,27 @@ local finder=provider.capture()
 assert(finder.source=='finder' and finder.paths[1]=='/tmp/new\nline' and finder.paths[2]=='/')
 print('PASS: context validation, wrong PID/window rejection, picker snapshot, Terminal args, Finder list preserves newlines and root')
 
-local created = {}
-hs.dialog={textPrompt=function() return 'Create', "new/child $ ' name" end}
-hs.fs.attributes=function(path) return path=='/tmp' and {mode='directory'} or nil end
-hs.fs.mkdir=function(path) table.insert(created,path); return true end
-callback({action='new_nested_folder',context_source='pip-rot',paths={'/tmp'}})
-assert(created[1]=='/tmp/new' and created[2]=="/tmp/new/child $ ' name")
-print('PASS: picker creates nested directories from captured parent')
+-- Finder owns the legacy folder script. Pip Rot provides its own folder actions.
+file_actions.show()
+for _, action in ipairs(actions) do assert(action.action~='terminal_with_filename') end
+app.bundleID=function() return 'com.g0t4.pip-rot' end
+payload.selection_explicit=true
+payload.paths={'/tmp/a', '/tmp/b'}
+file_actions.show()
+for _, action in ipairs(actions) do assert(action.action~='terminal_with_filename') end
+payload.paths={'/tmp'}
+hs.fs.attributes=function(_, key)
+    local attrs={mode='directory', modification=os.time()}
+    return key and attrs[key] or attrs
+end
+file_actions.show()
+local here=false
+for _, action in ipairs(actions) do
+    assert(action.action~='terminal_with_filename' and action.action~='new_nested_folder')
+    if action.action=='open_terminal' then here=true end
+end
+assert(here)
+print('PASS: Pip Rot directories keep Open Terminal Here without the filename or Finder folder actions')
 
 app.bundleID=function() return 'com.microsoft.Powerpoint' end
 local powerpoint=provider.capture()
