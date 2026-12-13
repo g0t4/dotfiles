@@ -26,7 +26,7 @@ Each invocation opens a separate window. Tabs and layouts are currently in memor
 | ↑ / ↓, type a name | Select a file or directory |
 | → / ← | Expand / collapse a directory |
 | ⌘Return | Open selected directory in a new tab |
-| ⌘T | Duplicate current tab's root |
+| ⌃T / ⌘T | Duplicate current tab's root |
 | ⌘↓ / ⌘O | Enter directory in current tab, or open file with its default app |
 | F8 | Close tab (last tab closes the window) |
 | ⌘W / F9 | Close current window (last window quits) |
@@ -234,7 +234,10 @@ database as Xonsh. On macOS this is the physical Control key, matching Neovim.
 - Start typing to fuzzy-match directory paths; multiple words narrow the match.
 - Up/Down choose a result while the query keeps focus.
 - Return navigates in the current tab and records normal Back/Forward history.
-- Command+Return opens the result in a new tab.
+- Control+T or Command+Return opens the highlighted result in a new tab and
+  returns focus to its tree, leaving the original tab intact. For example:
+  Control+P → type a directory query → Control+T.
+- Outside the picker, Control+T and Command+T duplicate the current tab’s root.
 - Escape cancels and returns focus to the file tree.
 - The ordering selector switches between **Most recent** (default) and
   **Frequent + recent (z)**. Search uses only the shared z history; it does not

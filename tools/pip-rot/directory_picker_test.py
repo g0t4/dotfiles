@@ -1,10 +1,12 @@
 """Shared z adapter, asynchronous loading/recording, fuzzy picker and navigation."""
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 from unittest.mock import patch
 
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QTimer, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from directory_picker import DirectoryHistory, DirectoryPicker, fuzzy_score
@@ -138,8 +140,6 @@ picker.reject()
 print('PASS: unavailable semantic backend reports a useful error')
 
 # Exercise actual shortcut dispatch, including QLineEdit's own Return handling.
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
 with tempfile.TemporaryDirectory() as directory:
     target = Path(directory)
     history = DirectoryHistory(backend=Backend([target]))
@@ -158,3 +158,60 @@ with tempfile.TemporaryDirectory() as directory:
         assert picker.destination == target and picker.action == action, (action, picker.action)
         assert picker.result() == picker.DialogCode.Accepted
 print('PASS: standalone Return, Command+Return, Option+Return dispatch distinct actions')
+
+
+# Physical Control+T accepts the highlighted result even with focus in the query.
+control = Qt.KeyboardModifier.MetaModifier if sys.platform == 'darwin' else Qt.KeyboardModifier.ControlModifier
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    target = root / 'target'
+    target.mkdir()
+    history = DirectoryHistory(backend=Backend([target]))
+    for focus in ('query', 'results'):
+        picker = DirectoryPicker(history)
+        picker.show()
+        picker.activateWindow()
+        for _ in range(30):
+            pump()
+            if picker.results.count():
+                break
+        getattr(picker, focus).setFocus()
+        QTest.keyClick(getattr(picker, focus), Qt.Key.Key_T, control)
+        assert picker.destination == target and picker.new_tab
+        assert picker.result() == picker.DialogCode.Accepted
+    with patch('action_context.Path.home', return_value=root):
+        window = Browser([root])
+        window.show()
+        window.activateWindow()
+        pump()
+        tree = window.current().tree
+        tree.setFocus()
+        QTest.keyClick(tree, Qt.Key.Key_T, control)
+        assert window.tabs.count() == 2 and window.current().root == root
+        if sys.platform == 'darwin':
+            QTest.keyClick(window.current().tree, Qt.Key.Key_T, Qt.KeyboardModifier.ControlModifier)
+            assert window.tabs.count() == 3 and window.current().root == root
+        original = window.current()
+        old_count = window.tabs.count()
+        window.directory_history = history
+
+        def real_picker(history, parent):
+            dialog = DirectoryPicker(history, parent)
+            def accept_when_loaded():
+                if dialog.results.count():
+                    dialog.query.setFocus()
+                    QTest.keyClick(dialog.query, Qt.Key.Key_T, control)
+                elif dialog.isVisible():
+                    QTimer.singleShot(10, accept_when_loaded)
+            QTimer.singleShot(0, accept_when_loaded)
+            QTimer.singleShot(2000, dialog.reject)
+            return dialog
+
+        with patch('pip_rot.DirectoryPicker', side_effect=real_picker):
+            window.jump_directory()
+        assert window.tabs.count() == old_count + 1
+        assert window.current().root == target and original.root == root
+        pump()
+        assert window.current().tree.hasFocus()
+        window.close()
+print('PASS: Control+T selects a new-tab destination in picker and duplicates normal tab; Command+T retained')

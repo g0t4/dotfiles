@@ -349,7 +349,9 @@ class Browser(QMainWindow):
         self.trash_action = self.action(file_menu, "Move to Trash", "Ctrl+Backspace", self.trash_selected)
         self.trash_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.action(file_menu, "Open Directory in New Tab", "Ctrl+Return", self.tab_selected)
-        self.action(file_menu, "Duplicate Tab", "Ctrl+T", lambda: self.add_tab(self.current().root))
+        duplicate_tab = self.action(file_menu, "Duplicate Tab", "Ctrl+T", lambda: self.add_tab(self.current().root))
+        if sys.platform == "darwin":
+            duplicate_tab.setShortcuts([QKeySequence("Ctrl+T"), QKeySequence("Meta+T")])
         open_item = self.action(file_menu, "Open Selected Items", "Ctrl+Down", self.open_selected)
         open_item.setShortcuts([QKeySequence("Ctrl+Down"), QKeySequence("Ctrl+O")])
         self.action(file_menu, "Close Tab", "F8", lambda: self.close_tab(self.tabs.currentIndex()))
@@ -938,6 +940,7 @@ class Browser(QMainWindow):
                 self.current().navigate(path)
                 self.update_location()
         picker.deleteLater()
+        self.activateWindow()
         if self.current():
             self.current().tree.setFocus()
 

@@ -124,7 +124,7 @@ class DirectoryPicker(QDialog):
         self.order = QComboBox()
         self.order.addItems(['Most recent', 'Frequent + recent (z)'])
         self.results = QListWidget()
-        self.message = QLabel('Return: navigate · ⌘Return: new tab · Escape: cancel')
+        self.message = QLabel('Return: navigate · ⌃T / ⌘Return: new tab · Escape: cancel')
         for widget in (self.query, self.order, self.results, self.message):
             layout.addWidget(widget)
         self.query.textChanged.connect(self.query_changed)
@@ -134,7 +134,8 @@ class DirectoryPicker(QDialog):
         self.order.currentIndexChanged.connect(self.reload)
         history.loaded.connect(self.loaded)
         open_tab = QAction(self)
-        open_tab.setShortcut(QKeySequence('Ctrl+Return'))
+        control = 'Meta' if sys.platform == 'darwin' else 'Ctrl'
+        open_tab.setShortcuts([QKeySequence('Ctrl+Return')] + ([] if standalone else [QKeySequence(f'{control}+T')]))
         open_tab.triggered.connect(lambda: self.choose(True, action='open' if self.standalone else 'use'))
         self.addAction(open_tab)
         if standalone:
@@ -143,7 +144,6 @@ class DirectoryPicker(QDialog):
             copy_path.triggered.connect(lambda: self.choose(action='copy'))
             self.addAction(copy_path)
         toggle = QAction(self)
-        control = 'Meta' if sys.platform == 'darwin' else 'Ctrl'
         toggle.setShortcut(QKeySequence(f'{control}+R'))
         toggle.triggered.connect(self.toggle_semantic)
         self.addAction(toggle)
@@ -221,7 +221,7 @@ class DirectoryPicker(QDialog):
             self.results.addItem(item)
         if matches:
             self.results.setCurrentRow(0)
-        action = 'use folder · ⌘Return: Pip Rot · ⌥Return: copy path' if self.standalone else 'navigate · ⌘Return: new tab'
+        action = 'use folder · ⌘Return: Pip Rot · ⌥Return: copy path' if self.standalone else 'navigate · ⌃T / ⌘Return: new tab'
         mode = 'fuzzy' if self.semantic_mode else 'semantic (zr)'
         self.message.setText(f'{len(matches)} directories · Return: {action} · Ctrl+R: {mode} · Escape: cancel')
 
