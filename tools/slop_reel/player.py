@@ -34,6 +34,7 @@ class Player(QOpenGLWidget):
 
     def __init__(self, path, parent=None):
         super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.path = str(path)
         # QApplication applies the user's locale after python-mpv's import-time
         # reset. libmpv requires C numeric parsing for its entire lifetime.

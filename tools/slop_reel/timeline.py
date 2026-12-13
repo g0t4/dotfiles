@@ -21,6 +21,7 @@ class Waveform(QWidget):
 
     def __init__(self):
         super().__init__()
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.duration = 1.0
         self.position = 0.0
         self.peaks = ()

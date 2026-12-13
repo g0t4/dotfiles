@@ -115,7 +115,8 @@ configuration before the picker can offer the Slop Reel action.
 - **Shift+Left/Right** pauses and jumps back/forward one second, landing on the
   nearest source frame (30 frames in 30 fps video). Actual timestamps handle
   fractional and variable frame rates; jumps clamp to video boundaries. Chat
-  text selection retains its normal Shift+Arrow behavior.
+  text selection retains its normal Shift+Arrow behavior. Click the video or waveform to
+  return keyboard control to playback.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. The waveform's display gain scales the largest
   visible peak to about 80% of the plot height, with a gain limit for quiet

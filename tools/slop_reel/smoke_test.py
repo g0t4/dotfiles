@@ -5,7 +5,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from app import FrameZoom, Window
@@ -63,6 +64,11 @@ def main():
                     window.player.engine.pause,
                 )
                 window.toggle()
+                for surface in (window.wave, window.player):
+                    window.input.setFocus()
+                    assert window.focusWidget() is window.input
+                    QTest.mouseClick(surface, Qt.MouseButton.LeftButton)
+                    assert window.focusWidget() is surface
                 window.player.seek(0.5)
                 advance(4)
             elif phase == 4 and elapsed > 0.3:
@@ -112,6 +118,7 @@ def main():
                 )
                 advance(8)
             elif phase == 8:
+                timer.stop()
                 window.grab().save(str(output / "chat.png"))
                 print(
                     "PASS: native rendering, playback, forward/back stepping, seek, seven-frame zoom"
