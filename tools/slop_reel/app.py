@@ -890,6 +890,7 @@ def main():
         nargs="*",
         help="Videos to open as one review playlist",
     )
+    parser.add_argument("--restore-session", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     for video in args.videos:
         if not video.expanduser().is_file():
@@ -897,7 +898,10 @@ def main():
     from macos_app import Application
 
     app = Application(sys.argv[:1])
-    app.start(args.videos)
+    if args.restore_session:
+        app.restart_controller.restore(args.restore_session)
+    else:
+        app.start(args.videos)
     return app.exec()
 
 

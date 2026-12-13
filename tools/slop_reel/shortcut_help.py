@@ -57,6 +57,7 @@ class ShortcutHelp(QDialog):
             ),
             (command + "Return", "Send message"),
             (command + "O", "Open video"),
+            ("⇧⌘R" if sys.platform == "darwin" else "Ctrl+Shift+R", "Restart Slop Reel"),
             (command + "W", "Close review window"),
             (command + "Q / F9", "Quit Slop Reel"),
             ("Esc", "Close this reference or a frame popup"),

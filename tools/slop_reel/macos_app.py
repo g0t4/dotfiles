@@ -76,6 +76,8 @@ class Application(QApplication):
         self.setWindowIcon(QIcon(str(SLOP_REEL_DIR / "assets/slop-reel.png")))
         self.setStyle("Fusion")
         apply_app_theme(self)
+        from restart import RestartController
+        self.restart_controller = RestartController(self)
         self.aboutToQuit.connect(self.close_reviews)
         self.installEventFilter(self)
 
@@ -126,6 +128,10 @@ class Application(QApplication):
         menu.addAction(action)
         if getattr(window, "timecode_actions", None):
             menu.addActions(window.timecode_actions)
+        restart = QAction("Restart App", window)
+        restart.setShortcut(QKeySequence("Ctrl+Shift+R"))
+        restart.triggered.connect(self.restart_controller.restart)
+        menu.addAction(restart)
         close = QAction("Close Window", window)
         close.setShortcut(QKeySequence.StandardKey.Close)
         close.triggered.connect(window.close)

@@ -80,7 +80,7 @@ app.welcome.dropEvent(drop)
 assert drop.isAccepted() and len(app.windows) == 2
 # File-menu actions are present on each review.
 file_menu = one.menuBar().actions()[0].menu()
-assert [action.text() for action in file_menu.actions()] == ['Open Video…', 'Close Window', 'Quit Slop Reel']
+assert [action.text() for action in file_menu.actions()] == ['Open Video…', 'Restart App', 'Close Window', 'Quit Slop Reel']
 # Closing a window releases it from the application; a later open makes a new one.
 one.close()
 assert one.closed and app.windows == [two]

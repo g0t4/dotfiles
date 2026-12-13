@@ -5,6 +5,12 @@ local log = require("config.logs").hammerspoons()
 function M.capture()
     local app = hs.application.frontmostApplication()
     if not app then return nil end
+    local focused = app:focusedWindow()
+    if app:bundleID() == "com.g0t4.slop-reel" or (focused and focused:title():sub(1, #"Slop Reel —") == "Slop Reel —") then
+        local context = hs.json.read(os.getenv("HOME") .. "/.local/state/slop-reel/context-" .. app:pid() .. ".json")
+        if context and context.version == 1 and context.source == "slop-reel" and context.pid == app:pid() then return context end
+        return nil
+    end
     if app:bundleID() == "com.microsoft.Powerpoint" then
         return {kind = "app", source = "powerpoint", pid = app:pid(), paths = {},
             capabilities = {"restart"}}

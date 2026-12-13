@@ -78,6 +78,22 @@ The tool verifies the container, decoded starts, and every packet before
 writing the final filename. Use a separate output directory for the copies.
 Existing files are preserved.
 
+## Restart after code changes
+
+Press **⇧⌘R**, choose **File → Restart App**, or **Restart App** in Hammerspoon’s action picker
+while Slop Reel is focused. This action targets Slop Reel specifically. The old
+process stays open until the replacement has initialized its restored videos.
+Playlists, current video indices, playheads, paused/playing state, window geometry,
+pane widths, and unsent chat drafts are restored. Chat conversations start fresh;
+existing trace files are retained. Other transient overlays are reset.
+
+Restart state, readiness files, and logs live under `~/.local/state/slop-reel/`.
+A failed child process leaves the original reviews open and reports `restart.log`.
+The installed alias bundle is preferred; source launches use the current Python
+and `app.py` if no bundle exists. Reopen once to enable restart in an older running
+version; subsequent edits can use Restart App. Hammerspoon must reload its updated
+configuration before the picker can offer the Slop Reel action.
+
 ## Controls
 
 - **?** outside the chat editor (or the **?** button): show keyboard shortcuts; Escape closes the reference.

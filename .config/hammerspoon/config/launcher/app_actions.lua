@@ -5,7 +5,7 @@ local powerpointBundleID = "com.microsoft.Powerpoint"
 local pendingRestarts = {}
 
 local function canRestart(context)
-    if not context or (context.source ~= "pip-rot" and context.source ~= "powerpoint") then return false end
+    if not context or (context.source ~= "pip-rot" and context.source ~= "powerpoint" and context.source ~= "slop-reel") then return false end
     for _, capability in ipairs(context.capabilities or {}) do
         if capability == "restart" then return true end
     end
@@ -16,7 +16,8 @@ function M.choices(context)
     if not canRestart(context) then return {} end
     local description = context.source == "powerpoint"
         and "PowerPoint · quit and relaunch; reopen your presentation afterward"
-        or "Pip Rot · restore tabs and current directory"
+        or (context.source == "slop-reel" and "Slop Reel · restore video playlists and playheads"
+        or "Pip Rot · restore tabs and current directory")
     local choices = {{text = "Restart App", subText = description,
         action = "restart_app", app_context = context,
         image = hs.image.imageFromName("NSRefreshTemplate")}}
@@ -112,10 +113,11 @@ function M.restart(context)
         app:kill()
         return true
     end
-    local directory = os.getenv("HOME") .. "/.local/state/pip-rot/"
+    local appName = context.source == "slop-reel" and "Slop Reel" or "Pip Rot"
+    local directory = os.getenv("HOME") .. "/.local/state/" .. (context.source == "slop-reel" and "slop-reel/" or "pip-rot/")
     local live = hs.json.read(directory .. "context-" .. context.pid .. ".json")
-    if not canRestart(live) or live.pid ~= context.pid or not hs.application.applicationForPID(context.pid) then
-        hs.alert.show("Pip Rot is no longer available")
+    if not canRestart(live) or live.source ~= context.source or live.pid ~= context.pid or not hs.application.applicationForPID(context.pid) then
+        hs.alert.show(appName .. " is no longer available")
         return false
     end
     local filename = directory .. "request-" .. context.pid .. ".json"
@@ -127,13 +129,13 @@ function M.restart(context)
         local ok
         ok, err = os.rename(temporary, filename)
         if ok then
-            log:info("Requested Pip Rot restart:", context.pid)
+            log:info("Requested app restart:", context.source, context.pid)
             return true
         end
         os.remove(temporary)
     end
     log:error("Could not request restart:", err)
-    hs.alert.show("Could not request Pip Rot restart")
+    hs.alert.show("Could not request " .. appName .. " restart")
     return false
 end
 
