@@ -20,6 +20,8 @@ class Review(Window):
         self.closed = False
         self.shortcut_help = None
         self.dictation = SimpleNamespace(release=lambda: None)
+        self.edges = []
+        self.jump_timeline_edge = lambda end=False: self.edges.append(end)
         self.jumps = []
         self.zooms = []
         self.scrolls = []
@@ -50,6 +52,12 @@ class Review(Window):
     def closeEvent(self, event):
         event.accept()
 
+seeks = []
+edge_target = SimpleNamespace(media=SimpleNamespace(times=[0.067, 95.533]), player=SimpleNamespace(engine=SimpleNamespace(pause=False), seek=seeks.append))
+Window.jump_timeline_edge(edge_target)
+Window.jump_timeline_edge(edge_target, end=True)
+assert seeks == [0, 95.533] and edge_target.player.engine.pause
+
 app = Application([])
 window = Review()
 app.installEventFilter(window)
@@ -59,12 +67,29 @@ app.processEvents()
 window.input.setFocus()
 QTest.keyClicks(window.input, '?tlb')
 assert window.input.toPlainText() == '?tlb'
+QTest.keyClicks(window.input, 'ggG')
+QTest.keyClick(window.input, Qt.Key.Key_Home)
+QTest.keyClick(window.input, Qt.Key.Key_End)
+assert window.input.toPlainText() == '?tlbggG'
+assert window.edges == []
 assert window.word_toggles == 0
 assert not window.log_scale_button.isChecked()
 assert not window.breaths_button.isChecked()
 assert window.shortcut_help is None
 window.button.setFocus()
 app.processEvents()
+QTest.keyClick(window.button, Qt.Key.Key_Home)
+QTest.keyClick(window.button, Qt.Key.Key_End)
+QTest.keyClicks(window.button, 'gg')
+QTest.keyClicks(window.button, 'G')
+assert window.edges == [False, True, False, True]
+QTest.keyClicks(window.button, 'g')
+window.input.setFocus()
+app.processEvents()
+window.button.setFocus()
+app.processEvents()
+QTest.keyClicks(window.button, 'g')
+assert window.edges == [False, True, False, True]
 QTest.keyClick(window.button, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)

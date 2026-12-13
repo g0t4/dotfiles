@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -274,7 +275,17 @@ class Window(QMainWindow):
         self.shortcut_help.raise_()
         self.shortcut_help.activateWindow()
 
+    def jump_timeline_edge(self, end=False):
+        if end and not self.media:
+            self.status.setText("Wait for the source frame index to finish loading.")
+            return
+        self.player.engine.pause = True
+        self.player.seek(self.media.times[-1] if end else 0)
+
     def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.WindowDeactivate):
+            self._g_prefix = None
+
         if (
             isinstance(watched, QWidget)
             and watched.window().objectName() == "shortcutHelp"
@@ -314,6 +325,20 @@ class Window(QMainWindow):
         ):
             key = event.key()
             modifiers = event.modifiers()
+            prefix = getattr(self, "_g_prefix", None)
+            self._g_prefix = None
+            if key in (Qt.Key.Key_Home, Qt.Key.Key_End) and not modifiers:
+                self.jump_timeline_edge(end=key == Qt.Key.Key_End)
+                return True
+            if key == Qt.Key.Key_G and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
+                if not event.isAutoRepeat():
+                    if modifiers & Qt.KeyboardModifier.ShiftModifier or event.text() == "G":
+                        self.jump_timeline_edge(end=True)
+                    elif prefix is not None and time.monotonic() - prefix < 0.8:
+                        self.jump_timeline_edge()
+                    else:
+                        self._g_prefix = time.monotonic()
+                return True
             if modifiers & Qt.KeyboardModifier.ControlModifier and key in (
                 Qt.Key.Key_Equal,
                 Qt.Key.Key_Plus,

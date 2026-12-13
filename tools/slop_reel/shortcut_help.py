@@ -28,6 +28,8 @@ class ShortcutHelp(QDialog):
         command = "⌘" if sys.platform == "darwin" else "Ctrl+"
         rows = [
             ("?", "Show keyboard shortcuts"),
+            ("Home / gg", "Jump to start of full timeline"),
+            ("End / G", "Jump to last frame of full timeline"),
             ("Space", "Play / pause"),
             ("← / →", "Previous / next source frame"),
             ("↓ / ↑", "Previous / next material change"),

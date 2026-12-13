@@ -85,6 +85,10 @@ Existing files are preserved.
   (`hh:mm:ss.mmm` once an hour is reached). **⇧⌥⌘C** or **File → Copy Timecode in
   Seconds** copies `95.533s`. Both work anywhere in the review window; no timeline
   focus is required. Precision is milliseconds, not SMPTE frame-number notation.
+- **Home** or **gg** (two presses within 0.8 seconds): pause and jump to the start
+  of the full timeline. **End** or **G** (Shift+G): pause and jump to its last
+  source frame, regardless of timeline zoom. These keys leave chat editing alone;
+  changing focus or pressing another key cancels a pending `g`.
 - Play/Pause button or Space outside the chat editor. Playback includes sound.
 - Previous/next frame buttons or Left/Right outside the editor. Stepping pauses.
 - Click the waveform to seek. The waveform's display gain scales the largest
