@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
-from PySide6.QtCore import QEventLoop, QItemSelectionModel, QModelIndex, QMimeData, Qt, QTimer, QUrl
+from PySide6.QtCore import QEventLoop, QItemSelectionModel, QModelIndex, QMimeData, QPoint, Qt, QTimer, QUrl
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -93,6 +93,20 @@ with tempfile.TemporaryDirectory() as directory, patch('pip_rot.QMessageBox.warn
         with patch.object(window, 'transfer_files') as transfer:
             window.paste_files()
             transfer.assert_called_once_with([copies / files[0].name], destination_folder, copy=True)
+        # Clicking blank space deselects but Qt retains a current index.
+        tree = window.current().tree
+        blank = tree.viewport().rect().bottomRight() - QPoint(8, 8)
+        assert not tree.indexAt(blank).isValid()
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=blank)
+        assert not tree.selectionModel().selectedRows(0)
+        assert tree.currentIndex().isValid(), 'exercise the stale current-row case'
+        with patch.object(window, 'transfer_files') as transfer:
+            QTest.keyClick(tree, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+            transfer.assert_called_once_with([copies / files[0].name], moves, copy=True)
+            transfer.reset_mock()
+            QTest.keyClick(tree, Qt.Key.Key_V,
+                           Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
+            transfer.assert_called_once_with([copies / files[0].name], moves, copy=False)
         selected_file = moves / files[0].name
         wait_for(lambda: window.current().model.index(str(selected_file)).isValid())
         window.current().tree.setCurrentIndex(window.current().model.index(str(selected_file)))

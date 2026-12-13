@@ -28,6 +28,9 @@ when checking items off; failures stay unchecked.
 - [x] Paste targets a selected directory; otherwise the selected file's parent,
   or tab root when no current item. `clipboard_test.py` (selected folder, file parent, and root).
 - [x] Paste beside a selected file targets its parent. `clipboard_test.py`.
+- [x] Clicking blank space below tree rows deselects; Cmd+V and Option+Cmd+V
+  then target the tab root despite Qt retaining the previous current folder.
+  `clipboard_test.py` reproduces the mouse click and both keyboard shortcuts.
 - [x] A destination collision rejects the batch without replacing existing items.
   `clipboard_test.py`, `transfers_test.py`.
 - [x] Transfer races cannot overwrite an item created after preflight; self-moves,

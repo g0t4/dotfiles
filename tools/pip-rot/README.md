@@ -722,7 +722,8 @@ Regression checks: `QT_QPA_PLATFORM=offscreen tools/pip-rot/.venv/bin/python too
 With the tree focused, **Cmd+C** copies all selected items as native file URLs,
 **Cmd+V** copies them into the selected directory (or the selected file's parent),
 and **Option+Cmd+V** moves them there. With nothing selected, paste targets the tab's
-root. No Cmd+X step is needed. These shortcuts leave text editing in rename fields,
+root. Clicking the blank area below the tree deselects items and makes paste target
+that root, even if Qt still remembers the last focused row. No Cmd+X step is needed. These shortcuts leave text editing in rename fields,
 notes, and the address bar alone. Native file URLs also allow clipboard exchange
 with Finder; arbitrary text paths and remote URLs are not treated as files.
 

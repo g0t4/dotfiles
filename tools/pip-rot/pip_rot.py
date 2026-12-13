@@ -578,7 +578,9 @@ class Browser(QMainWindow):
         if self.transfers.busy:
             self.statusBar().showMessage("Let the current transfer finish first", 4000, warning=True)
             return
-        self.transfer_files(paths, self.action_directory(), copy=not move)
+        tab = self.current()
+        destination = self.action_directory() if tab.tree.selectionModel().selectedRows(0) else tab.root
+        self.transfer_files(paths, destination, copy=not move)
 
     def transfer_files(self, paths, destination, copy):
         log_refresh('transfer-submit', destination, {'sources': list(map(str, paths)), 'copy': copy})
