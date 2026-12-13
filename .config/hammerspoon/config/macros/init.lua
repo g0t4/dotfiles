@@ -115,5 +115,6 @@ require("config.macros.frontmost")
 require("config.macros.sdeck_config_app")
 require("config.macros.macos")
 require("config.macros.lights")
+require("config.macros.obs")
 
 return M
