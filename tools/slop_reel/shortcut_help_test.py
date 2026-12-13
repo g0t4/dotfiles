@@ -100,6 +100,8 @@ app.processEvents()
 QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
 assert window.seconds == [-1, 1]
+QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier)
+assert window.seconds == [-1, 1, 1]
 QTest.keyClick(window.button, Qt.Key.Key_Home)
 QTest.keyClick(window.button, Qt.Key.Key_End)
 QTest.keyClicks(window.button, 'gg')

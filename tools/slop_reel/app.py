@@ -337,7 +337,8 @@ class Window(QMainWindow):
             and not self.input.isAncestorOf(watched)
         ):
             key = event.key()
-            modifiers = event.modifiers()
+            # Cocoa marks arrow/navigation keys as keypad keys, including the main arrows.
+            modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
             prefix = getattr(self, "_g_prefix", None)
             self._g_prefix = None
             if key in (Qt.Key.Key_Home, Qt.Key.Key_End) and not modifiers:
