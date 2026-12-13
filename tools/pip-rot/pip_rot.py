@@ -402,9 +402,23 @@ class Browser(QMainWindow):
         next_tab.setShortcuts([QKeySequence(f"{control}+Tab"), QKeySequence(f"{control}+PgDown")])
         previous_tab = self.action(view_menu, "Previous Tab", f"{control}+Shift+Tab", lambda: self.cycle_tab(-1))
         previous_tab.setShortcuts([QKeySequence(f"{control}+Shift+Tab"), QKeySequence(f"{control}+PgUp")])
+        self.shortcut_help = None
+        self.help_action = self.action(view_menu, "Keyboard Shortcuts", "?", self.show_shortcuts)
+        self.help_action.setShortcuts([QKeySequence("?"), QKeySequence("Shift+?")])
+        self.help_action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         self.statusBar().showMessage("← → collapse / expand · ⌘↓ open · ⌘↵ new tab · ⌃P jump · ⌘L path · : shell")
         for path in paths:
             self.add_path(path, reveal)
+
+    def show_shortcuts(self):
+        from wes.qt.shortcuts import ShortcutReference, action_rows
+        if self.shortcut_help is None:
+            self.shortcut_help = ShortcutReference(self, action_rows(self),
+                hint="Hold keys to filter. Tree shortcuts apply in the file tree, not text fields.\nFor multi-step shortcuts, matches include keys anywhere in the sequence.")
+            self.shortcut_help.setWindowModality(Qt.WindowModality.WindowModal)
+        self.shortcut_help.show()
+        self.shortcut_help.raise_()
+        self.shortcut_help.activateWindow()
 
     def action(self, menu, label, shortcut, callback):
         action = QAction(label, self)
@@ -475,6 +489,7 @@ class Browser(QMainWindow):
         tab.tree.addAction(self.duplicate_action)
         tab.tree.addAction(self.rename_action)
         tab.tree.addAction(self.notes_action)
+        tab.tree.addAction(self.help_action)
         tab.tree.addAction(self.trash_action)
         tab.tree.addAction(self.preview_action)
         tab.tree.addAction(self.regenerate_preview_action)

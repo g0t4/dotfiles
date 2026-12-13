@@ -6,4 +6,13 @@ requires-python = ">=3.12"
 dependencies = [
     "pyghostty==0.1.4",
     "PySide6-Essentials>=6.8,<7",
+    "wes-package",
+]
+
+[tool.uv.sources]
+wes-package = { path = "../wes_package", editable = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
 ]

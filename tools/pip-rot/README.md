@@ -873,3 +873,26 @@ dash, for example `pip-rot -- -drafts`.
 `launch_test.py` covers relative and absolute paths, reveal, explicit separators,
 and no-argument invocation. Startup routing events (`app-*`) are recorded in
 `~/.local/share/devtools/pip-rot.log`.
+
+
+### Discover keyboard shortcuts
+
+Press **?** in the file tree, or choose **View → Keyboard Shortcuts**. Hold keys
+to filter the list: **Shift+C** shows Copy Path and Copy File Contents; add
+**Option** to narrow it to Copy File Contents. Matching requires every held key,
+but permits additional modifiers in the shortcut. Release keys to widen the list;
+release all to show everything. **Escape** closes the reference. Other keys filter
+instead of executing actions; typing `?` in location, notes, or rename editors
+keeps its ordinary editing behavior.
+
+The scrollable list comes from the app's QAction shortcuts, including alternatives
+and multi-step chords. For chords, matching looks at keys anywhere in the sequence,
+not their order. Unbound actions and built-in tree navigation are not enumerated.
+Shared dialog/filter code lives in `wes.qt.shortcuts` in `tools/wes_package`; each
+app supplies its own bindings. PySide6 is supplied by the host app.
+
+Check the Pip Rot interaction from its project directory:
+
+```sh
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest shortcut_help_test.py -q
+```
