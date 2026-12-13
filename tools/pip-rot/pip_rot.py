@@ -385,6 +385,8 @@ class Browser(QMainWindow):
         ):
             action = self.action(view_menu, title, f'{control}+W, {key}', callback)
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+            if arrow := {'H': 'Left', 'L': 'Right'}.get(key):
+                action.setShortcuts([action.shortcut(), QKeySequence(f'Alt+{arrow}')])
             self.pane_actions.append(action)
         for provider in PROVIDERS:
             self.action(go_menu, provider.title + "…", provider.shortcut,

@@ -233,9 +233,10 @@ QT_QPA_PLATFORM=offscreen uv run --project tools/pip-rot python tools/pip-rot/dr
 ## Side-by-side panes
 
 With the tree focused, press **Control+W**, release it, then **V**. A second pane
-opens at the same directory, with its own tab bar. Use **Control+W, H/L** for
-left/right focus, or **Control+W, W** to switch sides. These are the physical
-Control key on macOS. The View menu lists all pane actions and shortcuts.
+opens at the same directory, with its own tab bar. Use **Option+←/→** or
+**Control+W, H/L** to focus the left or right tree. **Control+W, W** switches
+sides. Use the physical Control key on macOS. Option+arrows keep their usual
+word navigation while editing text.
 
 The active pane has a highlighted top edge. Clicking a tree, focusing an editor
 inside it, or selecting its tab activates that pane. The shared address bar, tab

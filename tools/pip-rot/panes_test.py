@@ -57,6 +57,15 @@ with tempfile.TemporaryDirectory() as directory, patch('pip_rot.QMessageBox.warn
         right_tab = window.current()
         right_tab.navigate(right)
         window.update_location()
+        alt = Qt.KeyboardModifier.AltModifier
+        window.location.setFocus()
+        QTest.keyClick(window.location, Qt.Key.Key_Left, alt)
+        assert window.location.hasFocus() and window.current() is right_tab
+        right_tab.tree.setFocus()
+        QTest.keyClick(right_tab.tree, Qt.Key.Key_Left, alt)
+        assert window.current() is left_tab and left_tab.tree.hasFocus()
+        QTest.keyClick(left_tab.tree, Qt.Key.Key_Right, alt)
+        assert window.current() is right_tab and right_tab.tree.hasFocus()
         chord(window, Qt.Key.Key_H)
         assert window.current() is left_tab
         left_tab.tree.setCurrentIndex(left_tab.model.index(str(source)))
