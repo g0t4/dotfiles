@@ -1,0 +1,417 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12,<3.15"
+# dependencies = ["numpy", "scipy", "pyside6-essentials", "pyqtgraph"]
+# ///
+"""Review sharp bursts during voiced speech on the first audio track."""
+
+import argparse
+import json
+import subprocess as sp
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import butter, find_peaks, sosfiltfilt
+
+RATE = 48000
+BAND = butter(3, [2200, 10500], fs=RATE, btype="band", output="sos")
+HIGH = butter(4, 850, fs=RATE, btype="high", output="sos")
+
+
+def bursts(x):
+    # Compare a short transient with the surrounding 20 ms, excluding its core.
+    h = sosfiltfilt(BAND, x)
+    power = h * h
+
+    def energy(n):
+        return uniform_filter1d(power, n) * n
+
+    background = (energy(960) - energy(192)) / 768
+    contrast = np.sqrt(
+        np.maximum(energy(32) / 32, 0) / (np.maximum(background, 0) + 0.002**2)
+    )
+    for i in find_peaks(contrast, distance=600, height=3)[0]:
+        if i < 800 or i + 800 >= len(x):
+            continue
+        j = np.arange(i - 200, i + 200)
+        voice = x[j]
+        if voice.std() < 0.018:
+            continue
+        # Find a similar pitch cycle on each side. Reject unpredictable speech.
+        lags = np.arange(150, 485)
+        neighbors = []
+        confidence = 1.0
+        for direction in (-1, 1):
+            frames = x[j + direction * lags[:, None]]
+            similarity = (frames @ voice) / (
+                np.linalg.norm(frames, axis=1) * np.linalg.norm(voice) + 1e-9
+            )
+            best = similarity.argmax()
+            confidence = min(confidence, similarity[best])
+            neighbors.append(j + direction * lags[best])
+        if confidence < 0.78:
+            continue
+        residual = h[j] - h[neighbors].mean(axis=0)
+        strength = (
+            residual[178:222].var()
+            * confidence**3
+            / (residual[abs(j - i) > 90].std() + 0.002)
+        )
+        if strength < 0.04:
+            continue
+        # Keep the low voice frequencies and taper the edit to zero at both ends.
+        local = sosfiltfilt(HIGH, x[i - 800 : i + 800])
+        weight = np.sin(np.clip((112 - abs(j - i)) / 54, 0, 1) * np.pi / 2) ** 2
+        fix = voice - weight * (
+            local[j - i + 800] - local[np.array(neighbors) - i + 800].mean(axis=0)
+        )
+        yield int(i), float(strength), fix.astype("f")
+
+
+def scan(x, threshold=0.08):
+    groups = []
+    step = 30 * RATE
+    for start in range(0, len(x), step):
+        lo = max(0, start - 2400)
+        block = x[lo : start + step + 2400]
+        if len(block) < 1601:
+            continue
+        for pos, score, fix in bursts(block):
+            i = lo + pos
+            if not start <= i < start + step:
+                continue
+            if not groups or i - groups[-1][0][0] > 0.15 * RATE:
+                groups.append([])
+            groups[-1].append((i, score, fix))
+
+    def rank(group):
+        return sum(item[1] for item in group)
+
+    return sorted((g for g in groups if rank(g) >= threshold), key=rank, reverse=True)
+
+
+def apply(x, groups):
+    out = x.copy()
+    for group in groups:
+        for i, _, fix in group:
+            out[i - 200 : i + 200] = fix
+    return out
+
+
+def read(path):
+    streams = json.loads(
+        sp.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", path]
+        )
+    )["streams"]
+    track = next(s for s in streams if s["codec_type"] == "audio")
+    raw = sp.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            path,
+            "-map",
+            "0:a:0",
+            "-ac",
+            "1",
+            "-ar",
+            "48000",
+            "-f",
+            "f32le",
+            "-",
+        ]
+    )
+    return np.frombuffer(raw, "f"), streams, float(track.get("start_time", 0))
+
+
+def export(path, streams, audio):
+    if path.suffix.lower() != ".mkv" or [s["codec_type"] for s in streams] not in (
+        ["video", "audio"],
+        ["video", "audio", "audio"],
+    ):
+        raise ValueError(
+            "Export requires an MKV with one video and one or two audio tracks."
+        )
+    mic = streams[1]
+    if (
+        mic["channels"] != 1
+        or mic["sample_rate"] != "48000"
+        or float(mic.get("start_time", 0)) != 0
+    ):
+        raise ValueError("Export requires a 48 kHz mono first track starting at zero.")
+    dest = path.with_name(path.stem + "-declicked.mkv")
+    if dest.exists():
+        raise FileExistsError(dest)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        target = Path(tmp) / "render.mkv"
+        sp.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-copyts",
+                "-i",
+                path,
+                "-f",
+                "f32le",
+                "-ar",
+                "48000",
+                "-ac",
+                "1",
+                "-i",
+                "-",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-map",
+                "0:a:1?",
+                "-map_metadata:s:a:0",
+                "0:s:a:0",
+                "-c",
+                "copy",
+                "-c:a:0",
+                "pcm_f32le",
+                "-avoid_negative_ts",
+                "disabled",
+                target,
+            ],
+            input=audio.tobytes(),
+            check=True,
+        )
+        if not np.array_equal(read(target)[0], audio):
+            raise ValueError("Export failed audio verification")
+        dest.hardlink_to(target)
+    return dest
+
+
+def review(path, x, streams, offset, groups):
+    import pyqtgraph as pg
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QPixmap, QShortcut
+    from PySide6.QtWidgets import (
+        QApplication,
+        QHBoxLayout,
+        QLabel,
+        QListWidget,
+        QMessageBox,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    app = QApplication.instance() or QApplication([])
+    window = QWidget()
+    window.setWindowTitle("Declick  ·  " + path.name)
+    window.resize(1100, 710)
+    window.setStyleSheet("""
+        QWidget { background:#101c28; color:#edf4fa; font-size:14px }
+        QPushButton { background:#243b50; border-radius:5px; padding:9px }
+        QPushButton:hover { background:#346082 }
+        QListWidget { border:0; background:#172938 }
+        QListWidget::item { padding:8px }
+        QListWidget::item:selected { background:#296c75 }
+    """)
+    layout = QHBoxLayout(window)
+    choices = QListWidget()
+    choices.setFixedWidth(206)
+    left = QVBoxLayout()
+    left.addWidget(QLabel(f"  {len(groups)} candidates by score"))
+    left.addWidget(choices)
+    layout.addLayout(left)
+    right = QVBoxLayout()
+    layout.addLayout(right)
+    title = QLabel()
+    right.addWidget(title)
+    frames = QLabel()
+    frames.setAlignment(Qt.AlignCenter)
+    right.addWidget(frames)
+    right.addWidget(
+        QLabel(
+            '<font color="#ff9966">Original</font>　 <font color="#54e4d3">Proposed repair</font>'
+        )
+    )
+    graphs = []
+    for label in ["Voice", "Removed"]:
+        graph = pg.PlotWidget(background="#101c28")
+        graph.setLabel("left", label)
+        graph.getAxis("left").enableAutoSIPrefix(False)
+        graph.setMouseEnabled(y=False)
+        right.addWidget(graph)
+        graphs.append(graph)
+    graphs[1].setXLink(graphs[0])
+    graphs[1].setLabel("bottom", "Seconds")
+    accepted = set()
+    clips = []
+    player = None
+    tmp = tempfile.TemporaryDirectory()
+
+    def stop():
+        nonlocal player
+        if player and player.poll() is None:
+            player.terminate()
+            player.wait()
+        player = None
+
+    def play(n):
+        nonlocal player
+        stop()
+        filename = Path(tmp.name) / "preview.wav"
+        wavfile.write(filename, RATE, clips[n])
+        player = sp.Popen(["afplay", filename])
+
+    def select(row):
+        stop()
+        group = groups[row]
+        first, last = group[0][0], group[-1][0]
+        lo, hi = max(0, first - RATE), min(len(x), last + RATE)
+        before = x[lo:hi]
+        after = apply(before, [[(i - lo, s, f) for i, s, f in group]])
+        clips[:] = [before, after, before - after]
+        title.setText("   ·   ".join(f"{offset + i / RATE:.4f} s" for i, _, _ in group))
+        for graph in graphs:
+            graph.clear()
+        for signal, graph, color in zip(
+            clips, [graphs[0], graphs[0], graphs[1]], ["#ff9966", "#54e4d3", "#c99cff"]
+        ):
+            graph.plot(np.arange(lo, hi) / RATE + offset, signal, pen=color)
+        graphs[0].setXRange(
+            offset + first / RATE - 0.005, offset + last / RATE + 0.005, padding=0
+        )
+        for graph, signal in zip(graphs, [before, clips[2]]):
+            peak = max(
+                0.001, float(abs(signal[first - lo - 200 : last - lo + 200]).max())
+            )
+            graph.setYRange(-peak, peak)
+        frames.clear()
+        if any(s["codec_type"] == "video" for s in streams):
+            center = offset + (first + last) / (2 * RATE)
+            # Five frames at 100 ms intervals around the middle of this group.
+            cmd = [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                str(max(0, center - 0.25)),
+                "-i",
+                path,
+                "-an",
+                "-vf",
+                "fps=10,scale=168:110:force_original_aspect_ratio=decrease,pad=168:110:(ow-iw)/2:(oh-ih)/2,tile=5x1",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "png",
+                "-f",
+                "image2pipe",
+                "-",
+            ]
+            pix = QPixmap()
+            if pix.loadFromData(sp.run(cmd, check=False, stdout=sp.PIPE).stdout):
+                frames.setPixmap(pix)
+
+    def decide(keep):
+        row = choices.currentRow()
+        (accepted.add if keep else accepted.discard)(row)
+        choices.item(row).setText(("✓  " if keep else "×  ") + labels[row])
+        move(1)
+
+    def move(delta):
+        choices.setCurrentRow(
+            max(0, min(len(groups) - 1, choices.currentRow() + delta))
+        )
+
+    def save():
+        if not accepted:
+            QMessageBox.information(
+                window, "Declick", "Accept at least one repair first."
+            )
+            return
+        try:
+            dest = export(path, streams, apply(x, [groups[i] for i in accepted]))
+        except (OSError, ValueError, sp.CalledProcessError) as e:
+            QMessageBox.warning(window, "Export failed", str(e))
+        else:
+            QMessageBox.information(window, "Saved", str(dest))
+
+    labels = [f"{offset + g[0][0] / RATE:8.3f} s    ×{len(g)}" for g in groups]
+    choices.addItems(labels)
+    choices.currentRowChanged.connect(select)
+    choices.setCurrentRow(0)
+    shortcuts = []
+    for controls in [
+        [
+            ("Original", "1", lambda: play(0)),
+            ("Repaired", "2", lambda: play(1)),
+            ("Diff", "3", lambda: play(2)),
+            ("Stop", "Esc", stop),
+        ],
+        [
+            ("Back", "K", lambda: move(-1)),
+            ("Next", "J", lambda: move(1)),
+            ("Accept", "A", lambda: decide(True)),
+            ("Skip", "S", lambda: decide(False)),
+            ("Export", "E", save),
+            ("Quit", "F9", window.close),
+        ],
+    ]:
+        bar = QHBoxLayout()
+        right.addLayout(bar)
+        for label, key, command in controls:
+            button = QPushButton(f"{label}  {key}")
+            button.clicked.connect(command)
+            shortcuts.append(QShortcut(key, window, activated=command))
+            bar.addWidget(button)
+    app.aboutToQuit.connect(stop)
+    window.show()
+    app.exec()
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Review and export accepted repairs (OBS 48 kHz mono MKV)\n  declick take.mkv\n"
+        "Scan without writing files\n  declick --scan *.mkv\n"
+        "Include weaker bursts during speech\n  declick --scan --threshold .05 take.mov",
+    )
+    parser.add_argument("--scan", action="store_true")
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=0.08,
+        help="minimum group score (default .08)",
+    )
+    parser.add_argument("files", nargs="+", type=Path)
+    args = parser.parse_args()
+    if not args.scan and len(args.files) > 1:
+        parser.error("Use --scan for multiple recordings")
+    failed = False
+    for path in args.files:
+        print(f"Scanning {path.name}", flush=True)
+        try:
+            x, streams, offset = read(path)
+            groups = scan(x, args.threshold)
+        except (StopIteration, OSError, sp.CalledProcessError, ValueError) as exc:
+            print(f"{path}: {exc or 'check audio track'}", file=sys.stderr)
+            failed = True
+            continue
+        print(f"{len(groups)} candidate groups")
+        for group in groups:
+            print(
+                f"{sum(s for _, s, _ in group):.3f}  "
+                + ", ".join(f"{i / RATE + offset:.5f}s" for i, _, _ in group)
+            )
+        if groups and not args.scan:
+            review(path, x, streams, offset, groups)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
