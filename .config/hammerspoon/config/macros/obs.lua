@@ -1,4 +1,4 @@
--- Stream Deck / Keyboard Maestro action: StreamDeckOpenOBS()
+-- Stream Deck single press: StreamDeckOpenOBS()   Double press: StreamDeckRestartOBS()
 -- Install from the course NOTES directory: ln -s "$PWD/check_camlink.py" ~/.local/bin/check_camlink
 local log = require("config.logs").hammerspoons()
 local bundleID = "com.obsproject.obs-studio"
@@ -44,4 +44,28 @@ function StreamDeckOpenOBS()
     log:error("Cannot start Cam Link check", checker)
     warn("Cam Link check unavailable\nCheck ~/.local/bin/check_camlink")
     return openOBS()
+end
+
+---Quit normally, wait for OBS to finish saving, then repair and reopen.
+function StreamDeckRestartOBS()
+    if pending then return true end
+    local app = hs.application.applicationsForBundleID(bundleID)[1]
+    if not app then return StreamDeckOpenOBS() end
+
+    local pid = app:pid()
+    local deadline = hs.timer.secondsSinceEpoch() + 60
+    -- Keep quit confirmations interactive. Never force quit a recording.
+    app:kill()
+    pending = hs.timer.doEvery(0.2, function()
+        local running = hs.application.applicationForPID(pid)
+        if running and hs.timer.secondsSinceEpoch() < deadline then return end
+        pending:stop()
+        pending = nil
+        if running then
+            warn("OBS restart stopped. Quit was canceled or is still pending.")
+            return
+        end
+        StreamDeckOpenOBS()
+    end)
+    return true
 end

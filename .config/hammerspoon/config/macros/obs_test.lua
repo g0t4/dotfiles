@@ -42,3 +42,48 @@ canStart = true
 assert(open())
 finish(0, "No Cam Link port changes to apply.", "")
 assert(launches == 5 and #alerts == 3)
+
+local restart = env.StreamDeckRestartOBS
+local quits, clock, tick = 0, 0, nil
+local app = {
+    pid = function() return 42 end,
+    kill = function() quits = quits + 1 end,
+}
+mock.application.applicationsForBundleID = function() return running and { app } or {} end
+mock.application.applicationForPID = function(pid)
+    assert(pid == 42)
+    return running and app or nil
+end
+mock.timer = {
+    secondsSinceEpoch = function() return clock end,
+    doEvery = function(_, callback)
+        tick = callback
+        return { stop = function() tick = nil end }
+    end,
+}
+
+-- Closed OBS goes directly to the checker.
+assert(restart() and checks == 5 and quits == 0)
+finish(0, "", "")
+assert(launches == 6)
+
+-- Both buttons share the same guard throughout quit and repair.
+running = true
+assert(restart() and restart() and open())
+tick()
+assert(quits == 1 and checks == 5 and launches == 6)
+running = false
+tick()
+assert(not tick and checks == 6 and launches == 6)
+assert(restart() and checks == 6)
+finish(0, "", "")
+assert(launches == 7)
+
+-- Canceling a quit must not write the collection or force an exit.
+running = true
+assert(restart())
+clock = 61
+tick()
+assert(not tick and quits == 2 and checks == 6 and launches == 7)
+assert(alerts[#alerts]:find("restart stopped"))
+assert(open() and launches == 8)
