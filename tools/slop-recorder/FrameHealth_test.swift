@@ -1,0 +1,56 @@
+import Foundation
+
+@main
+struct FrameHealthTest {
+    static func main() async throws {
+        setbuf(stdout, nil)
+        var counts = FrameHealth()
+        counts.record(slot: 0, result: .accepted)
+        counts.record(slot: 3, result: .busy)
+        counts.record(slot: 4, result: .timingError)
+        counts.record(slot: 5, result: .rejected)
+        counts.end(at: 8.0 / 30)
+        precondition(counts.expected == 8 && counts.accepted == 1 && counts.missedTicks == 4)
+        precondition(counts.outputDrops == 7 && counts.firstDropSeconds == 1.0 / 30)
+
+        let args = CommandLine.arguments
+        var still = FrameHealth()
+        still.expectsMic = false
+        for slot in 0..<30 { still.record(slot: slot, result: .accepted) }
+        var gap = still
+        try await still.verify(URL(fileURLWithPath: args[1]))
+        print(still.summary)
+        precondition(still.ok && still.saved == 30)
+        try await gap.verify(URL(fileURLWithPath: args[2]))
+        print(gap.summary)
+        precondition(!gap.ok && gap.saved == 27 && gap.missingFromMovie == 3)
+        precondition(gap.longestGapFrames == 3 && gap.firstDropSeconds == 0.5)
+        print("PASS  Static movie, three missing frames at 0.5 s, missed ticks and rejected writes")
+
+        let expected = Array(1...60).flatMap { [$0, $0] }
+        try LiveTest.validate(expected, expectedFrames: expected.count)
+        var frozen = expected
+        frozen.replaceSubrange(42..<64, with: repeatElement(21, count: 22))
+        do {
+            try LiveTest.validate(frozen, expectedFrames: expected.count)
+            fatalError("Missed a freeze with intact timestamps")
+        } catch let error as RecorderError {
+            print("PASS  Detected freeze. \(error.localizedDescription)")
+        }
+        // Optionally verify a real --test fixture with a freeze injected into its video.
+        if args.count == 4 {
+            let markers = try await LiveTest.decode(URL(fileURLWithPath: args[3]))
+            var movie = FrameHealth()
+            movie.expectsMic = false
+            for slot in markers.indices { movie.record(slot: slot, result: .accepted) }
+            try await movie.verify(URL(fileURLWithPath: args[3]))
+            precondition(movie.ok)
+            do {
+                try LiveTest.validate(markers, expectedFrames: movie.expected)
+                fatalError("Frozen test movie passed")
+            } catch let error as RecorderError {
+                print("PASS  Detected injected freeze in \(markers.count)-frame movie. \(error.localizedDescription)")
+            }
+        }
+    }
+}

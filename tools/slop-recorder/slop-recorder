@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+case "${1:-}" in
+    -h|--help)
+        cat <<'HELP'
+Slop Recorder — main display, default microphone and a separate cursor track
+
+Check the video path using only a temporary test window
+  ./slop-recorder --test
+
+Build without starting a session
+  ./slop-recorder --build
+
+Start a session in a fresh directory
+  ./slop-recorder
+  ./slop-recorder "$HOME/Movies/clap-trap"
+
+Option+P starts or stops a take. Ctrl+C finishes the session.
+With no path, sessions go in recordings/ beside the launcher.
+
+Review a take with the pointer or inspect silence
+  python3 composite.py "$HOME/Movies/clap-trap/take-001"
+  python3 detect_silence.py "$HOME/Movies/clap-trap/take-001"
+HELP
+        exit 0 ;;
+    --build|--test) ;;
+    -*) echo "Unknown option $1. Try --help." >&2; exit 2 ;;
+esac
+if (( $# > 1 )); then echo "Expected one session directory. Try --help." >&2; exit 2; fi
+
+bin="$here/.build/slop-recorder"
+if [[ ! -x "$bin" || "$here/record.swift" -nt "$bin" || "$here/FrameHealth.swift" -nt "$bin" || "$here/LiveTest.swift" -nt "$bin" ]]; then
+    mkdir -p "$here/.build"
+    swiftc -parse-as-library "$here/record.swift" "$here/FrameHealth.swift" "$here/LiveTest.swift" -o "$bin"
+fi
+if [[ ${1:-} == --build ]]; then exit 0; fi
+if [[ ${1:-} == --test ]]; then exec "$bin" --test; fi
+if (( $# )); then
+    dir="$1"
+else
+    mkdir -p "$here/recordings"
+    dir="$(mktemp -d "$here/recordings/$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX")"
+fi
+exec "$bin" "$dir"

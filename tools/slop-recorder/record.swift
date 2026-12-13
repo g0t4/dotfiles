@@ -1,0 +1,472 @@
+import ScreenCaptureKit
+import AVFoundation
+import AppKit
+import Carbon.HIToolbox
+import CoreGraphics
+import CoreMedia
+import Foundation
+
+// Screen, microphone and timer callbacks share a serial queue. Stop drains
+// that queue before finalizing the writer and exporting the sidecars.
+final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    let queue = DispatchQueue(label: "slop-recorder.media", qos: .userInitiated)
+    private var health = FrameHealth()
+    private var closed = false
+    private let dir: URL
+    private var videoURL: URL { dir.appendingPathComponent("nocursor.mov") }
+    private var cursorsDir: URL { dir.appendingPathComponent("cursors") }
+    private var clicks: [[String: Any]] = []
+    private var writer: AVAssetWriter!
+    private var input: AVAssetWriterInput!
+    private var audioInput: AVAssetWriterInput!
+    private var started = false
+    private var clockOrigin: CFTimeInterval = 0
+    // Raw (untouched) pts of the very first video sample -- used to rebase
+    // microphone sample timestamps onto the same elapsed-from-zero timeline
+    // the ticker fabricates for video. Both come from the same SCStream/host
+    // clock, so this is a safe shared origin even though video timestamps
+    // are otherwise entirely ticker-driven, not tied to raw capture pts.
+    private var firstFrameRawPTS: CMTime?
+    private var cursorSamples: [(t: Double, x: Double, y: Double, cursor: String)] = []
+
+    // AppKit's system cursor is deprecated. If unavailable, retain the
+    // previous shape, falling back to an arrow for the first sample.
+    private var lastCursorObject: NSCursor?
+    private var lastCursorId = "c0"
+    private var knownCursorPNGs: [Data: String] = [:]
+    private var cursorMeta: [String: [String: Any]] = [:]
+    // The 30 Hz output timer reuses the last frame while the display is idle.
+    private var latestFrame: CMSampleBuffer?
+    private var ticker: DispatchSourceTimer?
+
+    private let test: Bool
+    init(dir: URL, test: Bool = false) {
+        self.dir = dir
+        self.test = test
+        health.expectsMic = !test
+    }
+
+
+    func logClick(button: String, down: Bool, time: Double, point: CGPoint) {
+        queue.async {
+            guard self.started, !self.closed, time >= self.clockOrigin else { return }
+            self.clicks.append(["button": button, "down": down, "t": time - self.clockOrigin,
+                                "x": point.x, "y": point.y])
+        }
+    }
+
+    func setup(width: Int, height: Int) throws {
+        writer = try AVAssetWriter(outputURL: videoURL, fileType: .mov)
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+        ]
+        input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        input.expectsMediaDataInRealTime = true
+        guard writer.canAdd(input) else { throw RecorderError("Cannot add video track") }
+        writer.add(input)
+
+        if test { return }
+
+        // nil outputSettings = passthrough: the mic's native format (whatever
+        // SCStreamOutputTypeMicrophone actually delivers -- not necessarily a
+        // fixed sample rate/channel count we'd have to guess up front) is
+        // written as-is rather than requiring us to pre-declare AAC settings
+        // that might not match.
+        audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil)
+        audioInput.expectsMediaDataInRealTime = true
+        guard writer.canAdd(audioInput) else { throw RecorderError("Cannot add microphone track") }
+        writer.add(audioInput)
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard !closed else { return }
+        guard sampleBuffer.isValid else { return }
+        switch type {
+        case .screen: handleVideoSample(sampleBuffer)
+        case .microphone: handleMicSample(sampleBuffer)
+        default: break
+        }
+    }
+
+    private func handleVideoSample(_ sampleBuffer: CMSampleBuffer) {
+        guard
+            let attachmentsArray = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+            let attachments = attachmentsArray.first,
+            let statusRaw = attachments[.status] as? Int,
+            let status = SCFrameStatus(rawValue: statusRaw)
+        else { return }
+        if status == .blank || status == .suspended {
+            health.sourceInterruptions += 1
+        }
+        guard status == .complete else { return }
+        latestFrame = sampleBuffer
+        if !started && health.writerError == nil {
+            guard writer.startWriting() else {
+                health.writerError = writer.error?.localizedDescription ?? "Cannot start writer"
+                return
+            }
+            started = true
+            writer.startSession(atSourceTime: .zero)
+            clockOrigin = CACurrentMediaTime()
+            firstFrameRawPTS = sampleBuffer.presentationTimeStamp
+            tick(slot: 0)
+            startTicker()
+        }
+    }
+
+    private func handleMicSample(_ sampleBuffer: CMSampleBuffer) {
+        guard started, let firstFrameRawPTS else { return }
+
+        // Retime relative to the *raw* pts of the first video frame, not our
+        // fabricated ticker-based video clock -- mic and screen samples share
+        // one underlying SCStream host clock, so this keeps audio in sync
+        // with real elapsed time without depending on the ticker's own
+        // (slightly jittery, fixed-cadence) timestamps.
+        let elapsed = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds - firstFrameRawPTS.seconds
+        guard elapsed >= 0 else { return }
+
+        // A single CMSampleTimingInfo entry applies its `duration` to EACH
+        // sample in the buffer uniformly, not to the buffer as a whole --
+        // audio buffers pack many samples per buffer, so this must be the
+        // per-sample duration or the track's total duration ends up
+        // inflated by roughly the sample count per buffer.
+        let numSamples = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard numSamples > 0 else { return }
+        let perSampleDuration = CMTimeMultiplyByRatio(CMSampleBufferGetDuration(sampleBuffer), multiplier: 1, divisor: Int32(numSamples))
+
+        var timing = CMSampleTimingInfo(
+            duration: perSampleDuration,
+            presentationTimeStamp: CMTime(seconds: elapsed, preferredTimescale: 48000),
+            decodeTimeStamp: .invalid
+        )
+        var retimed: CMSampleBuffer?
+        let status = CMSampleBufferCreateCopyWithNewTiming(
+            allocator: kCFAllocatorDefault,
+            sampleBuffer: sampleBuffer,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleBufferOut: &retimed
+        )
+        if status == noErr, let retimed, audioInput.isReadyForMoreMediaData, audioInput.append(retimed) {
+            health.micBuffers += 1
+        } else {
+            health.micFailures += 1
+        }
+    }
+
+    private func startTicker() {
+        let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        let period = 1.0 / Double(FrameHealth.fps)
+        let untilNext = max(0, period - (CACurrentMediaTime() - clockOrigin))
+        t.schedule(deadline: .now() + untilNext, repeating: period, leeway: .milliseconds(1))
+        t.setEventHandler { [weak self] in
+            guard let self, let timer = self.ticker else { return }
+            // Count actual timer expirations. Rounding the callback's arrival
+            // time can turn an 18 ms delay into a fictitious skipped frame.
+            let elapsedTicks = max(1, Int(timer.data))
+            self.tick(slot: self.health.expected + elapsedTicks - 1)
+        }
+        ticker = t
+        t.resume()
+    }
+
+    private func tick(slot: Int) {
+        guard !closed, let frame = latestFrame else { return }
+        let time = CMTime(value: Int64(slot), timescale: FrameHealth.fps)
+        let result = writeFrame(frame, at: time)
+        health.record(slot: slot, result: result)
+        if test { return }
+        let loc = CGEvent(source: nil)?.location ?? .zero
+        let cursorId = resolveCursorId(NSCursor.currentSystem)
+        cursorSamples.append((t: time.seconds, x: loc.x, y: loc.y, cursor: cursorId))
+    }
+
+    private func writeFrame(_ frame: CMSampleBuffer, at time: CMTime) -> FrameHealth.Result {
+        guard input.isReadyForMoreMediaData else { return .busy }
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: FrameHealth.fps),
+            presentationTimeStamp: time,
+            decodeTimeStamp: .invalid
+        )
+        var retimed: CMSampleBuffer?
+        let status = CMSampleBufferCreateCopyWithNewTiming(
+            allocator: kCFAllocatorDefault,
+            sampleBuffer: frame,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleBufferOut: &retimed
+        )
+        guard status == noErr, let retimed else { return .timingError }
+        return input.append(retimed) ? .accepted : .rejected
+    }
+
+    private func resolveCursorId(_ systemCursor: NSCursor?) -> String {
+        if systemCursor == nil && lastCursorObject != nil { return lastCursorId }
+        let cursor = systemCursor ?? .arrow
+        if cursor === lastCursorObject { return lastCursorId }
+
+        let image = cursor.image
+        guard
+            let bitmap = image.representations.first(where: {
+                $0.pixelsWide == Int(image.size.width) && $0.pixelsHigh == Int(image.size.height)
+            }) as? NSBitmapImageRep,
+            let png = bitmap.representation(using: .png, properties: [:])
+        else {
+            if lastCursorObject == nil && cursor !== NSCursor.arrow { return resolveCursorId(.arrow) }
+            return lastCursorId
+        }
+
+        lastCursorObject = cursor
+        if let existingId = knownCursorPNGs[png] {
+            lastCursorId = existingId
+            return existingId
+        }
+
+        let id = "c\(knownCursorPNGs.count)"
+        knownCursorPNGs[png] = id
+        do { try png.write(to: cursorsDir.appendingPathComponent("\(id).png")) }
+        catch { health.streamError = error.localizedDescription }
+        cursorMeta[id] = [
+            "width": image.size.width,
+            "height": image.size.height,
+            "hotspotX": cursor.hotSpot.x,
+            "hotspotY": cursor.hotSpot.y,
+        ]
+        lastCursorId = id
+        return id
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        queue.async { if !self.closed { self.health.streamError = error.localizedDescription } }
+    }
+
+    func finish(stopTime: Double, stopError: String?) async throws -> FrameHealth {
+        queue.sync {
+            closed = true
+            ticker?.cancel()
+            ticker = nil
+            if let stopError { health.streamError = stopError }
+            if started {
+                health.end(at: stopTime - clockOrigin)
+                input.markAsFinished()
+                audioInput?.markAsFinished()
+            }
+        }
+        if writer.status == .writing { await writer.finishWriting() }
+        if writer.status == .completed {
+            do { try await health.verify(videoURL) }
+            catch { health.verificationError = error.localizedDescription }
+        } else {
+            health.writerError = writer.error?.localizedDescription ?? health.writerError ?? "No complete video"
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(health).write(to: dir.appendingPathComponent("frames.json"), options: .atomic)
+        if test { return health }
+        let positions = cursorSamples.map { ["t": $0.t, "x": $0.x, "y": $0.y, "cursor": $0.cursor] as [String: Any] }
+        for (name, data) in [("cursor.json", positions as Any), ("cursors/manifest.json", cursorMeta), ("clicks.json", clicks)] {
+            try JSONSerialization.data(withJSONObject: data).write(to: dir.appendingPathComponent(name), options: .atomic)
+        }
+        return health
+    }
+}
+
+// One take = one full Recorder + SCStream lifecycle, from an Option+P "start"
+// press to the next Option+P (or Ctrl+C) "stop". No mid-file pause/resume --
+// AVAssetWriter/SCStream don't support that cleanly, and separate files per
+// take is the more useful shape anyway (natural editing/insert boundaries).
+struct ActiveTake {
+    let recorder: Recorder
+    let stream: SCStream
+    let index: Int
+    let dirName: String
+    let startedAtWall: Date
+    let startedAtSessionSec: Double
+}
+
+extension Recorder {
+    func start(filter: SCContentFilter, width: Int, height: Int) async throws -> SCStream {
+        try setup(width: width, height: height)
+        let config = SCStreamConfiguration()
+        config.width = width
+        config.height = height
+        config.showsCursor = false
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        // Sample changes up to twice per output interval so independent display
+        // and timer phases are less likely to miss a short-lived change.
+        config.minimumFrameInterval = CMTime(value: 1, timescale: FrameHealth.fps * 2)
+        config.queueDepth = 5
+        config.captureMicrophone = !test
+        if test {
+            config.ignoreShadowsSingleWindow = true
+            config.scalesToFit = true
+            config.destinationRect = CGRect(x: 0, y: 0, width: width, height: height)
+        }
+
+        let stream = SCStream(filter: filter, configuration: config, delegate: self)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        if !test { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
+        try await stream.startCapture()
+        return stream
+    }
+
+    func stop(_ stream: SCStream) async throws -> FrameHealth {
+        let stopTime = CACurrentMediaTime()
+        var stopError: String?
+        do { try await stream.stopCapture() } catch { stopError = error.localizedDescription }
+        return try await finish(stopTime: stopTime, stopError: stopError)
+    }
+}
+
+#if !TESTING
+@main
+#endif
+@MainActor
+struct RecordCLI {
+    static var sigintSource: DispatchSourceSignal?
+    static var hotKey: EventHotKeyRef?
+    static var clickMonitor: Any?
+    static var projectDir: URL!
+    static var display: SCDisplay!
+    static var processStartedAt: CFTimeInterval = 0
+    static var currentTake: ActiveTake?
+    static var isToggling = false
+    static var quitting = false
+    static var failed = false
+    static var takes: [[String: Any]] = []
+
+    static func main() {
+        setbuf(stdout, nil)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task { @MainActor in
+            do {
+                if CommandLine.arguments.dropFirst().first == "--test" {
+                    try await LiveTest.run()
+                    exit(0)
+                }
+                try await run()
+            } catch {
+                report(error.localizedDescription)
+                exit(1)
+            }
+        }
+        app.run()
+    }
+
+    static func report(_ message: String) {
+        failed = true
+        FileHandle.standardError.write(Data("FAIL  \(message)\n".utf8))
+    }
+
+    static func run() async throws {
+        guard CommandLine.arguments.count == 2 else { throw RecorderError("Expected a project directory") }
+        projectDir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: projectDir, withIntermediateDirectories: true)
+        guard try fm.contentsOfDirectory(atPath: projectDir.path).isEmpty else {
+            throw RecorderError("Choose an empty project directory to avoid overwriting a take.")
+        }
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let main = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
+            throw RecorderError("Cannot find the main display")
+        }
+        display = main
+        processStartedAt = CACurrentMediaTime()
+
+        // Register only Option+P, without observing other keyboard activity.
+        var hotKeyEvent = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let target = GetApplicationEventTarget()
+        let handler = InstallEventHandler(target, { _, _, _ in
+            Task { @MainActor in await RecordCLI.toggleRecording() }
+            return noErr
+        }, 1, &hotKeyEvent, nil, nil)
+        let id = EventHotKeyID(signature: 0x534C4F50, id: 1)
+        guard handler == noErr,
+              RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(optionKey), id, target, 0, &hotKey) == noErr
+        else { throw RecorderError("Failed to register Option+P") }
+
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
+            .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp
+        ]) { event in
+            guard let take = currentTake, let point = event.cgEvent?.location else { return }
+            let button = event.buttonNumber == 0 ? "left" : event.buttonNumber == 1 ? "right" : "other"
+            let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+            take.recorder.logClick(button: button, down: down, time: event.timestamp, point: point)
+        }
+
+        signal(SIGINT, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        sigintSource = source
+        source.setEventHandler {
+            Task { @MainActor in
+                quitting = true
+                if !isToggling { await quit() }
+            }
+        }
+        source.resume()
+        print("Project: \(projectDir.path)")
+        print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
+        print("Option+P starts or stops a take. Ctrl+C finishes the session.")
+    }
+
+    static func quit() async {
+        isToggling = true
+        if let take = currentTake { await stop(take) }
+        print("Finished \(takes.count) take(s).")
+        exit(failed ? 1 : 0)
+    }
+
+    static func toggleRecording() async {
+        guard !isToggling && !quitting else { return }
+        isToggling = true
+        if let take = currentTake { await stop(take) }
+        else {
+            do { try await start() }
+            catch { report(error.localizedDescription) }
+        }
+        isToggling = false
+        if quitting { await quit() }
+    }
+
+    static func start() async throws {
+        let index = takes.count + 1
+        let name = String(format: "take-%03d", index)
+        let dir = projectDir.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("cursors"), withIntermediateDirectories: false)
+        let recorder = Recorder(dir: dir)
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let stream = try await recorder.start(filter: filter, width: display.width, height: display.height)
+        currentTake = ActiveTake(recorder: recorder, stream: stream, index: index, dirName: name,
+                                 startedAtWall: Date(), startedAtSessionSec: CACurrentMediaTime() - processStartedAt)
+        print("Recording \(name). Option+P to stop.")
+    }
+
+    static func stop(_ take: ActiveTake) async {
+        currentTake = nil
+        let stopped = CACurrentMediaTime() - processStartedAt
+        var ok = false
+        do {
+            let health = try await take.recorder.stop(take.stream)
+            ok = health.ok
+            if ok { print("PASS  \(take.dirName)  \(health.summary)") }
+            else { report("\(take.dirName)  \(health.summary)") }
+        } catch { report(error.localizedDescription) }
+
+        takes.append([
+            "index": take.index, "dir": take.dirName, "ok": ok,
+            "startedAt": ISO8601DateFormatter().string(from: take.startedAtWall),
+            "startedAtSessionSec": take.startedAtSessionSec, "stoppedAtSessionSec": stopped,
+            "durationSec": stopped - take.startedAtSessionSec
+        ])
+        let payload: [String: Any] = ["project": projectDir.lastPathComponent, "takes": takes]
+        do {
+            try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
+                .write(to: projectDir.appendingPathComponent("session.json"), options: .atomic)
+        } catch { report(error.localizedDescription) }
+    }
+}
