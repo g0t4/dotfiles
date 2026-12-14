@@ -14,12 +14,9 @@ private final class PreviewFeed: @unchecked Sendable {
         guard session.canAddInput(input) else { throw RecorderError("Cannot open Cam Link preview") }
         session.beginConfiguration()
         session.addInput(input)
-        do { try source.configure() }
-        catch { session.commitConfiguration(); throw error }
         session.commitConfiguration()
         try Task.checkCancellation()
-        session.startRunning()
-        do { try source.verify() }
+        do { try source.start(session) }
         catch { session.stopRunning(); throw error }
         guard session.isRunning else { throw RecorderError("Cam Link preview did not start") }
     }

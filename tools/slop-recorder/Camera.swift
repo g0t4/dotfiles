@@ -142,13 +142,14 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             }
         }
 
-        func configure() throws {
-            // OBS can hold the configuration lock while the device supports
-            // shared capture. Leave a correctly configured device alone.
-            if device.activeFormat != format || device.activeVideoMinFrameDuration != rate.minFrameDuration ||
-                device.activeVideoMaxFrameDuration != rate.minFrameDuration {
-                do { try device.lockForConfiguration() }
-                catch {
+        func start(_ session: AVCaptureSession) throws {
+            // On macOS the session preset can reset the Cam Link to 420v at
+            // 25 fps during startRunning. Keep the lock until startup finishes.
+            do {
+                try device.lockForConfiguration()
+            } catch {
+                // Another client can already be holding exactly the requested mode.
+                guard (try? verify()) != nil else {
                     let reason = "Cannot set Cam Link to 1080p30 \(CameraPixels.selected.rawValue)."
                     if let pid = (error as NSError).userInfo[AVErrorPIDKey] as? NSNumber,
                        let app = NSRunningApplication(processIdentifier: pid.int32Value)?.localizedName {
@@ -156,11 +157,18 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
                     }
                     throw RecorderError("\(reason) Close other camera apps and retry. " + error.localizedDescription)
                 }
-                defer { device.unlockForConfiguration() }
-                device.activeFormat = format
-                device.activeVideoMinFrameDuration = rate.minFrameDuration
-                device.activeVideoMaxFrameDuration = rate.minFrameDuration
+                session.startRunning()
+                try verify()
+                return
             }
+            defer { device.unlockForConfiguration() }
+            session.beginConfiguration()
+            device.activeFormat = format
+            device.activeVideoMinFrameDuration = rate.minFrameDuration
+            device.activeVideoMaxFrameDuration = rate.minFrameDuration
+            session.commitConfiguration()
+            session.startRunning()
+            try verify()
         }
     }
 
@@ -226,7 +234,6 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             hdmiInput = track
             health.expectsHDMI = true
         }
-        try settings.configure()
         guard output.availableVideoPixelFormatTypes.contains(CameraPixels.selected.type) else {
             throw RecorderError("AVFoundation cannot deliver \(CameraPixels.selected.rawValue) camera buffers")
         }
@@ -239,9 +246,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             guard await AVCaptureDevice.requestAccess(for: .audio) else { throw RecorderError("HDMI audio permission denied") }
         }
         let camera = try Camera(dir: dir, includeHDMI: includeHDMI)
-        camera.session.startRunning()
         do {
-            try camera.settings.verify()
+            try camera.settings.start(camera.session)
             for _ in 0..<100 {
                 if camera.queue.sync(execute: { camera.warmup.count >= 3 }) {
                     guard camera.writer.startWriting() else {
