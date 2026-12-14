@@ -90,7 +90,8 @@ Press **F** or click **Full take** to pause the edit and open the full take
 at the corresponding source time. The green waveform region shows
 the portion used by this cut. Click to seek, use Space for playback, Left or
 Right for individual frames, **M** for zoom, and **Esc** to return to the
-paused review. **Y** copies the source position and includes the edit time
+paused review. **⌘+ / ⌘−** change the popup speed in 0.5× steps and **⌘0**
+resets it to 1×. The edit keeps its own speed. **Y** copies the source position and includes the edit time
 when inside that cut.
 
 For `M1-01-takes.mp4`, Slop Reel looks in the sibling `M1-01/take-028/`

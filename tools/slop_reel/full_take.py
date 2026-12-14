@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from media import waveform
-from player import Player
+from player import Player, handle_speed_key
 from timecode import format_timecode
 from timeline import Waveform
 
@@ -74,6 +74,9 @@ class FullTake(QDialog):
         layout.addWidget(self.player, 1)
         row = QHBoxLayout()
         row.addWidget(self.status, 1)
+        self.rate = QLabel("1×")
+        self.rate.setToolTip("Playback speed · ⌘− / ⌘+ · ⌘0 to reset")
+        row.addWidget(self.rate)
         layout.addLayout(row)
         layout.addWidget(self.wave)
         self.key_actions = {
@@ -107,7 +110,17 @@ class FullTake(QDialog):
                 self.wave_ready,
             )
 
+    def set_speed(self, direction):
+        speed = (
+            self.player.change_speed(direction)
+            if direction
+            else self.player.reset_speed()
+        )
+        self.rate.setText(f"{speed:g}×")
+
     def keyPressEvent(self, event):
+        if handle_speed_key(event, self.set_speed):
+            return
         action = self.key_actions.get(event.key())
         if action and not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
             action()

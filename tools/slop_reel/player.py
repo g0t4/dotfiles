@@ -27,6 +27,20 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 
+def handle_speed_key(event, set_speed):
+    if not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+        return False
+    key = event.key()
+    if key == Qt.Key.Key_0:
+        set_speed(0)
+    elif key in (Qt.Key.Key_Equal, Qt.Key.Key_Plus, Qt.Key.Key_Minus):
+        if not event.isAutoRepeat():
+            set_speed(-1 if key == Qt.Key.Key_Minus else 1)
+    else:
+        return False
+    return True
+
+
 class Player(QOpenGLWidget):
     redraw = Signal()
     failed = Signal(str)

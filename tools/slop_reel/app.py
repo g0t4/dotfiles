@@ -37,7 +37,7 @@ from diagnostics import scan as scan_diagnostics
 from full_take import FullTake, take_directory
 from inspection import FrameStrip
 from media import Media, waveform
-from player import Player
+from player import Player, handle_speed_key
 from shortcut_help import ShortcutHelp
 from take_review import cached_review
 from take_review import review as review_take
@@ -360,19 +360,9 @@ class Window(QMainWindow):
                     else:
                         self._g_prefix = time.monotonic()
                 return True
+            if handle_speed_key(event, self.set_speed):
+                return True
             if modifiers & Qt.KeyboardModifier.ControlModifier and key in (
-                Qt.Key.Key_Equal,
-                Qt.Key.Key_Plus,
-                Qt.Key.Key_Minus,
-            ):
-                if not event.isAutoRepeat():
-                    self.set_speed(-1 if key == Qt.Key.Key_Minus else 1)
-            elif (
-                modifiers & Qt.KeyboardModifier.ControlModifier
-                and key == Qt.Key.Key_0
-            ):
-                self.set_speed(0)
-            elif modifiers & Qt.KeyboardModifier.ControlModifier and key in (
                 Qt.Key.Key_Left,
                 Qt.Key.Key_Right,
             ):

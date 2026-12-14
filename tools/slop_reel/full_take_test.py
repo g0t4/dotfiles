@@ -34,12 +34,15 @@ class Player(QWidget):
     def __init__(self, path, parent):
         super().__init__(parent)
         self.path = path
-        self.engine = SimpleNamespace(track_list=[], duration=30, pause=True)
+        self.engine = SimpleNamespace(track_list=[], duration=30, pause=True, speed=1)
         self.closed = False
     def seek(self, seconds):
         self.position = seconds
     def step(self, direction):
         self.position += direction / 30
+    speed = full_take.Player.speed
+    change_speed = full_take.Player.change_speed
+    reset_speed = full_take.Player.reset_speed
     def close_player(self):
         self.closed = True
 
@@ -69,6 +72,16 @@ popup.player.loaded.emit()
 assert popup.player.position == 5 and popup.wave.used_range == (2, 12)
 QTest.keyClick(popup.wave, Qt.Key.Key_Space)
 assert not popup.player.engine.pause
+ctrl = Qt.KeyboardModifier.ControlModifier
+QTest.keyClick(popup.wave, Qt.Key.Key_Equal, ctrl)
+assert popup.rate.text() == '1.5×'
+QTest.keyClick(popup.player, Qt.Key.Key_Plus, ctrl | Qt.KeyboardModifier.ShiftModifier)
+assert popup.player.speed == 2
+QTest.keyClick(popup.wave, Qt.Key.Key_Minus, ctrl)
+assert popup.player.speed == 1.5
+QTest.keyClick(popup.player, Qt.Key.Key_0, ctrl)
+assert popup.player.speed == 1 and popup.rate.text() == '1×'
+assert not popup.player.engine.pause and parent.player.engine.pause
 QTest.keyClick(popup.wave, Qt.Key.Key_Y)
 assert app.clipboard().text() == 'Take 028 @ 00:05.000 · Edit 00:14.000'
 popup.wave.seek.emit(15)
