@@ -443,7 +443,8 @@ struct RecordCLI {
     static var clickMonitor: Any?
     static var mode = RecordingMode.screen
     static var arguments = Array(CommandLine.arguments.dropFirst())
-    static var projectDir: URL!
+    static var session: RecordingSession!
+    static var projectDir: URL { session.directory }
     static var display: SCDisplay!
     static var preview: CameraPreview?
     static var processStartedAt: CFTimeInterval = 0
@@ -451,7 +452,6 @@ struct RecordCLI {
     static var isToggling = false
     static var quitting = false
     static var failed = false
-    static var takes: [[String: Any]] = []
 
     static func main() {
         setbuf(stdout, nil)
@@ -499,18 +499,13 @@ struct RecordCLI {
 
     static func run() async throws {
         guard arguments.count == 1 else { throw RecorderError("Expected a project directory") }
-        projectDir = URL(fileURLWithPath: arguments[0], isDirectory: true)
-        let fm = FileManager.default
-        try fm.createDirectory(at: projectDir, withIntermediateDirectories: true)
-        guard try fm.contentsOfDirectory(atPath: projectDir.path).isEmpty else {
-            throw RecorderError("Choose an empty project directory to avoid overwriting a take.")
-        }
+        session = try RecordingSession(URL(fileURLWithPath: arguments[0], isDirectory: true))
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let main = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
             throw RecorderError("Cannot find the main display")
         }
         display = main
-        processStartedAt = CACurrentMediaTime()
+        processStartedAt = CACurrentMediaTime() - session.elapsed
 
         var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
@@ -564,6 +559,7 @@ struct RecordCLI {
             preview?.show()
         }
         print("Project: \(projectDir.path)")
+        print("Next: \(session.nextName)")
         let screen = ScreenGeometry(display: main)
         print("Main display \(screen.width)×\(screen.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30 \(CameraPixels.selected.description). HDMI audio: \(mode == .clap ? "on" : "off").") }
@@ -577,7 +573,7 @@ struct RecordCLI {
         await preview?.hide()
         for key in hotKeys { UnregisterEventHotKey(key) }
         await checks?.drain()
-        print("Finished \(takes.count) take(s).")
+        print("Finished \(session.takes.count) take(s).")
         exit(failed ? 1 : 0)
     }
 
@@ -602,11 +598,8 @@ struct RecordCLI {
     }
 
     static func start() async throws {
-        var index = takes.count + 1
-        while FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(String(format: "take-%03d", index)).path) { index += 1 }
-        let name = String(format: "take-%03d", index)
-        let dir = projectDir.appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        let (index, dir) = try session.reserve()
+        let name = dir.lastPathComponent
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("cursors"), withIntermediateDirectories: false)
         let recorder = Recorder(dir: dir, geometry: ScreenGeometry(display: display), mode: mode)
         let filter = SCContentFilter(display: display, excludingWindows: [])
@@ -655,12 +648,9 @@ struct RecordCLI {
             entry["label"] = label
             print("Marked \(name)  \(label)" + (action.skipsDeclick ? "  ·  kept files, skipped Declick" : ""))
         }
-        takes.append(entry)
         if !action.skipsDeclick { checks?.enqueue(projectDir.appendingPathComponent(name)) }
-        let payload: [String: Any] = ["project": projectDir.lastPathComponent, "takes": takes]
         do {
-            try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
-                .write(to: projectDir.appendingPathComponent("session.json"), options: .atomic)
+            try session.append(entry)
         } catch { report(error.localizedDescription) }
     }
 }

@@ -19,21 +19,22 @@ struct FrameHealthTest {
         try testScreenGeometry()
         try await testPreflight(microphone: URL(fileURLWithPath: args[5]))
         if let checks = RecordCLI.checks {
-            let tmp = URL(fileURLWithPath: args[5]).deletingLastPathComponent()
-            RecordCLI.projectDir = tmp
+            let root = URL(fileURLWithPath: args[5]).deletingLastPathComponent()
+            try testRecordingSession(in: root)
+            let tmp = root.appendingPathComponent("button-tests")
+            RecordCLI.session = try RecordingSession(tmp)
             precondition(TakeAction.production.shortcut == "⌃⌥⇧⌘N")
             for action in [TakeAction.love, .maybe, .trash, .production] {
                 await RecordCLI.handle(action, down: true)
                 await RecordCLI.handle(action, down: false)
-                precondition(RecordCLI.currentTake == nil && RecordCLI.takes.isEmpty)
+                precondition(RecordCLI.currentTake == nil && RecordCLI.session.takes.isEmpty)
             }
             let actions: [TakeAction] = [.toggle, .love, .trash, .production, .maybe]
             for (index, action) in actions.enumerated() {
-                let name = String(format: "take-%03d", index + 1)
-                let take = tmp.appendingPathComponent(name)
-                try FileManager.default.createDirectory(at: take, withIntermediateDirectories: false)
+                let (_, take) = try RecordCLI.session.reserve()
+                let name = take.lastPathComponent
                 try FileManager.default.copyItem(atPath: args[5], toPath: take.appendingPathComponent("nocursor.mov").path)
-                RecordCLI.saveTake(name, action: action, metadata: ["ok": true])
+                RecordCLI.saveTake(name, action: action, metadata: ["ok": true, "index": index + 1, "stoppedAtSessionSec": Double(index + 1)])
             }
             await checks.drain()
             let session = try Data(contentsOf: tmp.appendingPathComponent("session.json"))

@@ -75,9 +75,13 @@ Add HDMI reference audio to camera.mov for a sync check
 Build without starting a session
   ./slop-recorder --build
 
-Start a session in a fresh directory
+Start or resume a clip in the same folder
+  ./slop-recorder --camera --preview-main "$HOME/Movies/incident-mgmt-m1/M1-02"
+  Run the same command after Ctrl+C. The next take follows the highest
+  number in session.json or take-* names, including production notes.
+
+Create an automatically named recording folder
   ./slop-recorder
-  ./slop-recorder "$HOME/Movies/clap-trap"
 
 Stream Deck buttons (System > Hotkey, icons in stream-deck/)
   Option+P                 Start a take or pause without a label
@@ -116,7 +120,7 @@ if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory.
 if [[ ${SLOP_DETAIL:-} == 1 && $test_mode == 0 ]]; then echo "Use --detail with --test or --test-all." >&2; exit 2; fi
 if (( save_setup && test_mode != 2 )); then echo "Use --save-setup with --test-all." >&2; exit 2; fi
 bin="$here/.build/slop-recorder"
-sources=("$here"/{record,ScreenGeometry,FrameHealth,LiveTest,Camera,CameraPreview,Preflight}.swift)
+sources=("$here"/{record,RecordingSession,ScreenGeometry,FrameHealth,LiveTest,Camera,CameraPreview,Preflight}.swift)
 for source in "${sources[@]}"; do
     if [[ ! -x "$bin" || "$source" -nt "$bin" ]]; then
         mkdir -p "$here/.build"

@@ -4,6 +4,29 @@ Capture the main Mac display at up to 4K and 30 fps, with default microphone aud
 
 Use macOS 15 or later and the Swift command line tools. The launcher builds locally on first use and when the Swift files change. The background click check uses uv, FFmpeg and ffprobe. The offline helpers use Python 3 and FFmpeg.
 
+## Start or resume one video
+
+Use one directory per video. Run the same command again after **Ctrl+C**.
+
+```sh
+./slop-recorder --camera --preview-main "$HOME/Movies/incident-mgmt-m1/M1-02"
+```
+
+The terminal shows the next take before recording. After `take-010`, the next
+take is `take-011`. The highest number in either `session.json` or the
+`take-*` names wins, including production notes, renamed takes and unfinished
+folders. Existing files stay in place. Opening and closing the recorder
+without starting a take leaves the manifest untouched.
+
+Use the folder containing `session.json` for an existing recording. For older
+clips grouped into several sessions, choose the specific session to extend.
+Only one recorder can hold the folder at once. Invalid manifests stop startup.
+If the manifest is missing, numbered folders still reserve their numbers,
+but their missing metadata cannot be reconstructed.
+
+Session time continues from the last saved stop and excludes the time the
+recorder was closed. Each take also keeps its wall-clock start in `startedAt`.
+
 ## Capture Retina detail
 
 ```sh
@@ -84,7 +107,7 @@ Create **System → Hotkey** buttons. Drag the PNGs from
 [stream-deck](stream-deck/) onto their icons. Launch a session once.
 
 ```sh
-./slop-recorder --camera "$HOME/Movies/incident-mgmt-m1/A/session-01"
+./slop-recorder --camera "$HOME/Movies/incident-mgmt-m1/M1-02"
 ```
 
 | Icon | Hotkey | Action |
@@ -183,7 +206,7 @@ failed start. It closes on **Ctrl+C**. To keep the camera off between takes
 
 ## Record the screen alone
 
-Use an empty or new directory. To start only after a successful test, run
+To start or resume only after a successful test, run
 
 ```sh
 ./slop-recorder --test && ./slop-recorder "$HOME/Movies/clap-trap"
