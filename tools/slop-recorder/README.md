@@ -80,7 +80,7 @@ This catches missing output frames and freezes that skip markers. A single repea
 
 ## Record with Stream Deck
 
-Create four **System → Hotkey** buttons. Drag the PNGs from
+Create **System → Hotkey** buttons. Drag the PNGs from
 [stream-deck](stream-deck/) onto their icons. Launch a session once.
 
 ```sh
@@ -93,17 +93,30 @@ Create four **System → Hotkey** buttons. Drag the PNGs from
 | ![Love](stream-deck/love.png) | **⌃⌥⇧⌘L** | Stop and mark `love` |
 | ![Maybe](stream-deck/maybe.png) | **⌃⌥⇧⌘M** | Stop and mark `maybe` |
 | ![Trash](stream-deck/trash.png) | **⌃⌥⇧⌘T** | Stop and mark `trash`, keep the files and skip Declick |
+| Production note | **⌃⌥⇧⌘N** | Stop and keep a video note for the editor. Skip Declick. |
 
-The three label shortcuts use Control, Option, Shift and Command together.
+The four label shortcuts use Control, Option, Shift and Command together.
 They do nothing while idle. After stopping, wait for the capture result,
 then press **⌥P** again. Declick can run while you record the next take.
 
 A pause closes the file. Each restart creates a separate numbered take.
 Only an explicit label adds a `label` field to that take in `session.json`.
-When editing, treat preceding unlabeled pieces as part of the next labeled
-take. The recorder leaves earlier entries untouched. Capture health (`ok`)
+When editing, group preceding unlabeled pieces with the next labeled
+course take. Skip production notes when grouping. The recorder leaves earlier entries untouched. Capture health (`ok`)
 is independent of your label. **Ctrl+C** ends the session and leaves any
 active take unlabeled.
+
+### Leave a video note for the editor
+
+Press **⌥P**, describe the edit or show what comes next, then press
+**⌃⌥⇧⌘N**. Use **N** for note. The next **⌥P** starts an ordinary take.
+The files sort together in recording order, for example `take-001`,
+`take-002-production`, `take-003`. Play `nocursor.mov` for screen and mic.
+Camera mode also saves `camera.mov` with the usual separate camera feed.
+
+Production notes keep their capture checks. In `session.json` they have
+`"label": "production"` and `"excludeFromEdit": true`. Skip those entries when
+assembling the course. A `take-*` glob alone will include them.
 
 ## Record a clapper test
 
@@ -155,7 +168,7 @@ corner of the main display, start there with
 ```
 
 Press **⌃⌥⇧⌘P** between takes to switch displays. You can bind this to a
-fifth Stream Deck **System → Hotkey** button. Your choice lasts for the
+separate Stream Deck **System → Hotkey** button. Your choice lasts for the
 session. The shortcut does nothing during a take. With one display, use
 `--preview-main` or press the shortcut to show the preview.
 
@@ -197,7 +210,7 @@ The session root contains `session.json` with per-take timing and pass/fail stat
 
 ## Check for recurring clicks
 
-The launcher queues a [Declick](../declick/README.md) scan after each real take except those marked `trash`.
+The launcher queues a [Declick](../declick/README.md) scan after each real take except those marked `trash` or `production`.
 As soon as the recorder prints the capture result you can start another take.
 Scans run one at a time in the background. **Ctrl+C** finishes queued scans
 before exiting. Preflight tests skip them.

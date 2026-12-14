@@ -399,7 +399,7 @@ struct ClickChecks: Sendable {
 }
 
 enum TakeAction: String, CaseIterable {
-    case toggle, love, maybe, trash, preview
+    case toggle, love, maybe, trash, production, preview
 
     var key: UInt32 {
         switch self {
@@ -407,6 +407,7 @@ enum TakeAction: String, CaseIterable {
         case .love: UInt32(kVK_ANSI_L)
         case .maybe: UInt32(kVK_ANSI_M)
         case .trash: UInt32(kVK_ANSI_T)
+        case .production: UInt32(kVK_ANSI_N)
         }
     }
 
@@ -417,8 +418,10 @@ enum TakeAction: String, CaseIterable {
     // Record and preview both use P with different modifiers.
     var hotKeyID: UInt32 { (modifiers << 8) | key }
     var label: String? { self == .toggle || self == .preview ? nil : rawValue }
+    var skipsDeclick: Bool { self == .trash || self == .production }
     var shortcut: String {
-        self == .toggle ? "⌥P" : "⌃⌥⇧⌘" + rawValue.prefix(1).uppercased()
+        if self == .toggle { return "⌥P" }
+        return "⌃⌥⇧⌘" + (self == .production ? "N" : rawValue.prefix(1).uppercased())
     }
 }
 
@@ -565,7 +568,7 @@ struct RecordCLI {
         print("Main display \(screen.width)×\(screen.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30 \(CameraPixels.selected.description). HDMI audio: \(mode == .clap ? "on" : "off").") }
         print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
-        print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash (skip Declick)")
+        print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash   ⌃⌥⇧⌘N production note")
     }
 
     static func quit() async {
@@ -632,15 +635,28 @@ struct RecordCLI {
         ])
     }
 
-    static func saveTake(_ name: String, action: TakeAction, metadata: [String: Any]) {
+    static func saveTake(_ original: String, action: TakeAction, metadata: [String: Any]) {
         var entry = metadata
+        var name = original
+        if action == .production {
+            // Keep notes in Finder order. The manifest remains authoritative if the rename fails.
+            entry["excludeFromEdit"] = true
+            let note = original + "-production"
+            do {
+                try FileManager.default.moveItem(at: projectDir.appendingPathComponent(original),
+                                                 to: projectDir.appendingPathComponent(note))
+                name = note
+            } catch {
+                report("Production note remains in \(original). Exclude it from the edit. \(error.localizedDescription)")
+            }
+        }
         entry["dir"] = name
         if let label = action.label {
             entry["label"] = label
-            print("Marked \(name)  \(label)" + (action == .trash ? "  ·  kept files, skipped Declick" : ""))
+            print("Marked \(name)  \(label)" + (action.skipsDeclick ? "  ·  kept files, skipped Declick" : ""))
         }
         takes.append(entry)
-        if action != .trash { checks?.enqueue(projectDir.appendingPathComponent(name)) }
+        if !action.skipsDeclick { checks?.enqueue(projectDir.appendingPathComponent(name)) }
         let payload: [String: Any] = ["project": projectDir.lastPathComponent, "takes": takes]
         do {
             try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])

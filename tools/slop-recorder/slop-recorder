@@ -85,11 +85,17 @@ Stream Deck buttons (System > Hotkey, icons in stream-deck/)
   Ctrl+Option+Shift+Cmd+L  Stop and mark love
   Ctrl+Option+Shift+Cmd+M  Stop and mark maybe
   Ctrl+Option+Shift+Cmd+T  Stop and mark trash, keep media and skip Declick
+  Ctrl+Option+Shift+Cmd+N  Stop and keep a production note outside the edit
+
+Record a video note for the editor
+  ./slop-recorder --camera --preview-main "$HOME/Movies/module/A/session-02"
+  Press Option+P, describe the edit, then Ctrl+Option+Shift+Cmd+N.
+  Find take-###-production/nocursor.mov for screen and mic, camera.mov for video.
 
 Ctrl+C finishes the session and waits for pending click checks.
 With no path, sessions go in recordings/ beside the launcher.
 
-Check mic clicks on non-trash takes, or skip background analysis
+Check mic clicks on takes except trash and production notes, or skip background analysis
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
   ./slop-recorder --no-declick --camera "$HOME/Movies/module/A/session-02"
 

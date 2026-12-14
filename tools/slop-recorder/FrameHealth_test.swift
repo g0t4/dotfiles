@@ -21,14 +21,15 @@ struct FrameHealthTest {
         if let checks = RecordCLI.checks {
             let tmp = URL(fileURLWithPath: args[5]).deletingLastPathComponent()
             RecordCLI.projectDir = tmp
-            for action in [TakeAction.love, .maybe, .trash] {
+            precondition(TakeAction.production.shortcut == "⌃⌥⇧⌘N")
+            for action in [TakeAction.love, .maybe, .trash, .production] {
                 await RecordCLI.handle(action, down: true)
                 await RecordCLI.handle(action, down: false)
                 precondition(RecordCLI.currentTake == nil && RecordCLI.takes.isEmpty)
             }
-            let actions: [TakeAction] = [.toggle, .love, .trash, .maybe]
+            let actions: [TakeAction] = [.toggle, .love, .trash, .production, .maybe]
             for (index, action) in actions.enumerated() {
-                let name = "take \(index)"
+                let name = String(format: "take-%03d", index + 1)
                 let take = tmp.appendingPathComponent(name)
                 try FileManager.default.createDirectory(at: take, withIntermediateDirectories: false)
                 try FileManager.default.copyItem(atPath: args[5], toPath: take.appendingPathComponent("nocursor.mov").path)
@@ -38,14 +39,17 @@ struct FrameHealthTest {
             let session = try Data(contentsOf: tmp.appendingPathComponent("session.json"))
             let manifest = try JSONSerialization.jsonObject(with: session) as! [String: Any]
             let entries = manifest["takes"] as! [[String: Any]]
-            precondition(entries.count == 4 && entries[0]["label"] == nil)
-            precondition(entries.compactMap { $0["label"] as? String } == ["love", "trash", "maybe"])
+            precondition(entries.count == 5 && entries[0]["label"] == nil)
+            precondition(entries.compactMap { $0["label"] as? String } == ["love", "trash", "production", "maybe"])
             for (index, entry) in entries.enumerated() {
-                let take = tmp.appendingPathComponent("take \(index)")
+                let name = index == 3 ? "take-004-production" : String(format: "take-%03d", index + 1)
+                let take = tmp.appendingPathComponent(name)
+                precondition(entry["ok"] as? Bool == true)
+                precondition((entry["excludeFromEdit"] as? Bool ?? false) == (index == 3))
                 precondition(entry["dir"] as? String == take.lastPathComponent)
                 precondition(FileManager.default.fileExists(atPath: take.appendingPathComponent("nocursor.mov").path))
                 let url = take.appendingPathComponent("nocursor.declick.json")
-                if index == 2 {
+                if index == 2 || index == 3 {
                     precondition(!FileManager.default.fileExists(atPath: url.path))
                     continue
                 }
@@ -53,7 +57,8 @@ struct FrameHealthTest {
                 precondition(json?["threshold"] as? Double == 0.14)
                 precondition(json?["warning"] is NSNull)
             }
-            print("PASS  Idle labels ignored, pause unlabeled, love/maybe scanned, trash preserved without Declick")
+            precondition(!FileManager.default.fileExists(atPath: tmp.appendingPathComponent("take-004").path))
+            print("PASS  Idle labels ignored, pause unlabeled, love/maybe scanned, trash and separate production notes preserved without Declick")
         }
         var still = FrameHealth()
         still.expectsMic = false
