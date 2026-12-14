@@ -114,6 +114,31 @@ bottom = wave.height() - 2
 assert quarter.pixelColor(wave.x_at(0.25), bottom).name() == '#ffcc66'
 assert three_quarters.pixelColor(wave.x_at(0.75), bottom).name() == '#ffcc66'
 assert quarter != three_quarters
+
+# The first frame of a 30 fps cut can precede its rounded MP4 timestamp.
+assert wave.take_height == 0
+wave.set_chapters([
+    {"time": 0, "title": "Take 002 @ 00:01.500 · Start"},
+    {"time": 0.467, "title": "Take 010 @ 00:00.433 · Another"},
+], 1)
+wave.set_position(14 / 30)
+app.processEvents()
+assert wave.take_height > 0
+assert wave.take_at(13 / 30).number == 2
+assert wave.take_at(14 / 30).number == 10
+assert wave.take_at(1) is None
+QTest.mouseMove(wave, QPoint(wave.x_at(0.75), 5))
+assert 'Take 010 @ 00:00.716 · Edit 00:00.750' in wave.toolTip()
+assert 'Another' in wave.toolTip()
+seeks.clear()
+wave.jump_cut(1)
+wave.jump_cut(-1)
+wave.set_position(0)
+wave.jump_cut(1)
+assert seeks == [0, 0.467]
+wave.set_chapters([], 1)
+wave.jump_cut(1)
+assert seeks == [0, 0.467] and wave.take_height == 0
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

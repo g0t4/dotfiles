@@ -8,6 +8,8 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from media import WAVEFORM_PEAKS_PER_SECOND
+from take_chapters import read_spans
+from timecode import format_timecode
 
 # Logical pixels per second. Fit scales with clip length and window width.
 SCALES = (None, 80, 400)
@@ -34,6 +36,8 @@ class Waveform(QWidget):
         self.breaths_visible = False
         self.breaths = ()
         self.diagnostics = ()
+        self.takes = ()
+        self.take_starts = ()
         self.background = None
         self.setFixedHeight(192)
         self.setMouseTracking(True)
@@ -58,6 +62,36 @@ class Waveform(QWidget):
         self.set_start(self.start)
         self.background = None
         self.update()
+
+    def set_chapters(self, chapters, duration):
+        self.takes = read_spans(chapters, duration)
+        self.take_starts = tuple(round(t.start, 3) for t in self.takes)
+        if self.takes:
+            self.duration = duration
+        self.background = None
+        self.update()
+
+    def take_at(self, position):
+        # MP4 chapter timestamps round to milliseconds. The first video frame
+        # of a cut can be a fraction of a millisecond earlier than its marker.
+        stamp = round(position, 3)
+        index = bisect_right(self.take_starts, stamp) - 1
+        if index >= 0 and stamp < round(self.takes[index].end, 3):
+            return self.takes[index]
+        return None
+
+    def jump_cut(self, direction):
+        stamp = round(self.position, 3)
+        if direction < 0:
+            index = bisect_left(self.take_starts, stamp) - 1
+        else:
+            index = bisect_right(self.take_starts, stamp)
+        if 0 <= index < len(self.takes):
+            self.seek.emit(self.takes[index].start)
+
+    @property
+    def take_height(self):
+        return self.fontMetrics().height() + 9 if self.takes else 0
 
     def set_words_visible(self, visible):
         self.words_visible = visible
@@ -134,7 +168,9 @@ class Waveform(QWidget):
         pixmap.fill(QColor("#171b23"))
         p = QPainter(pixmap)
         bottom = self.height() - 24
-        top = p.fontMetrics().height() + 17 if self.words_visible else 0
+        top = self.take_height
+        if self.words_visible:
+            top += p.fontMetrics().height() + 17
         mid = (top + bottom) // 2
         self.draw_diagnostics(p, top, bottom)
         if self.breaths_visible:
@@ -181,6 +217,36 @@ class Waveform(QWidget):
             p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
         p.end()
         return pixmap
+
+    def draw_takes(self, p, current):
+        height = self.take_height
+        first = max(0, bisect_right(self.take_starts, self.start) - 1)
+        for i in range(first, len(self.takes)):
+            take = self.takes[i]
+            if take.start >= self.start + self.span:
+                break
+            left = max(0, self.x_at(take.start))
+            right = min(self.width(), self.x_at(take.end))
+            width = right - left
+            if width < 1:
+                continue
+            active = take is current
+            color = "#20544f" if active else ("#263340" if i % 2 else "#202d39")
+            p.fillRect(left, 0, width, height, QColor(color))
+            p.fillRect(left, 0, 2, height, QColor("#67d7bd" if active else "#60839a"))
+            if width < 16:
+                continue
+            label = take.label
+            if p.fontMetrics().horizontalAdvance(label) + 14 > width:
+                label = f"{take.number:03d}"
+            if p.fontMetrics().horizontalAdvance(label) + 10 > width:
+                continue
+            if take.title:
+                full = f"{label}  ·  {take.title}"
+                if p.fontMetrics().horizontalAdvance(full) + 14 <= width:
+                    label = full
+            p.setPen(QColor("#b0f8e4" if active else "#d4e3ef"))
+            p.drawText(QRect(left + 7, 0, width - 8, height), Qt.AlignmentFlag.AlignVCenter, label)
 
     def draw_diagnostics(self, p, top, bottom):
         for diagnostic in self.diagnostics:
@@ -246,11 +312,19 @@ class Waveform(QWidget):
             self.background = self.draw_background()
         p = QPainter(self)
         p.drawPixmap(0, 0, self.background)
+        current = self.take_at(self.position)
+        if self.takes:
+            self.draw_takes(p, current)
         if self.words_visible and self.words:
+            p.save()
+            p.translate(0, self.take_height)
             self.draw_words(p)
+            p.restore()
         p.setPen(QPen(QColor("#ffcc66"), 2))
         x = min(self.width() - 1, max(0, self.x_at(self.position)))
         label = f"{self.position:.3f}s"
+        if current:
+            label += f"   ·   {current.label} @ {format_timecode(current.source_at(self.position))}"
         label_width = p.fontMetrics().horizontalAdvance(label) + 10
         label_height = p.fontMetrics().height() + 6
         label_left = min(
@@ -260,7 +334,7 @@ class Waveform(QWidget):
         label_rect = QRect(
             label_left, self.height() - label_height, label_width, label_height
         )
-        p.drawLine(x, 0, x, label_rect.top())
+        p.drawLine(x, self.take_height, x, label_rect.top())
         p.fillRect(label_rect, QColor("#171b23"))
         p.drawRect(label_rect.adjusted(0, 0, -1, -1))
         p.setPen(QColor("#fff1c2"))
@@ -274,6 +348,10 @@ class Waveform(QWidget):
         index = bisect_left(self.word_starts, position) - 1
         word = self.words[index] if self.words_visible and index >= 0 else None
         labels = []
+        if take := self.take_at(position):
+            labels.append(take.reference(position))
+            if take.title:
+                labels.append(take.title)
         if word and position <= word.end:
             label = f"{word.text}   {word.start:.3f}–{word.end:.3f}s"
             if word.score is not None:

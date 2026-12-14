@@ -31,6 +31,7 @@ class Player(QOpenGLWidget):
     redraw = Signal()
     failed = Signal(str)
     navigation = Signal()
+    loaded = Signal()
 
     def __init__(self, path, parent=None):
         super().__init__(parent)
@@ -48,6 +49,7 @@ class Player(QOpenGLWidget):
             config=False,
             terminal=False,
         )
+        self.engine.event_callback("file-loaded")(lambda event: self.loaded.emit())
         self.renderer = None
         self.error = None
         self.redraw.connect(self.update, Qt.ConnectionType.QueuedConnection)

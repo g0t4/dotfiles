@@ -78,6 +78,37 @@ The tool verifies the container, decoded starts, and every packet before
 writing the final filename. Use a separate output directory for the copies.
 Existing files are preserved.
 
+## Trace review edits to camera takes
+
+Open a chaptered MP4 in Slop Reel. The row above the waveform highlights the
+active take. Hover anywhere on the waveform to see both clocks and the shot
+title. Outside chat, press `[` or `]` to jump to the previous or next take
+start. Press **Y** to copy the playhead reference, for example
+`Take 028 @ 00:00.733 · Edit 01:55.033`.
+
+To add these chapters to a review, save the cut list as `cuts.json`. Each
+`start` is a time in the edit and `source` is the corresponding time in that
+take's camera file. Both use seconds. List cuts in playback order, including
+another entry each time a take resumes at a different offset.
+
+```json
+[
+  {"start": 0, "take": 2, "source": 1.167, "title": "A hair in the asparagus"},
+  {"start": 11.3, "take": 4, "source": 1.033, "title": "Back to the kitchen"}
+]
+```
+
+```sh
+tools/slop_reel/.venv/bin/python tools/slop_reel/take_chapters.py review.mp4 cuts.json review-takes.mp4
+```
+
+FFmpeg copies audio and video into a new file, replacing the chapter table
+in that copy. Each chapter title stores the take and camera in-point, e.g.
+`Take 002 @ 00:01.167 · A hair in the asparagus`. Slop Reel needs only the MP4
+for playback. Source times assume straight cuts at normal speed and use
+millisecond precision. Keep this metadata in review copies if take numbers
+and shot descriptions are private.
+
 ## Restart after code changes
 
 Press **⇧⌘R**, choose **File → Restart App**, or **Restart App** in Hammerspoon’s action picker

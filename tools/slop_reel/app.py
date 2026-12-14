@@ -126,6 +126,7 @@ class Window(QMainWindow):
         self.breaths_loaded = False
         self.video_duration = None
         self.wave.seek.connect(self.player.seek)
+        self.player.loaded.connect(self.load_chapters)
         left = QWidget()
         layout = QVBoxLayout(left)
         self.take_banner = QLabel("AI take review · transcribing…")
@@ -377,6 +378,10 @@ class Window(QMainWindow):
                 self.wave.scroll_playhead(-1 if key == Qt.Key.Key_Left else 1)
             elif modifiers == Qt.KeyboardModifier.ShiftModifier and key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
                 self.jump_one_second(-1 if key == Qt.Key.Key_Left else 1)
+            elif not modifiers and key in (Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight):
+                self.wave.jump_cut(-1 if key == Qt.Key.Key_BracketLeft else 1)
+            elif key == Qt.Key.Key_Y and not modifiers:
+                self.copy_take_reference()
             elif key == Qt.Key.Key_T and not modifiers:
                 if not event.isAutoRepeat():
                     self.words_button.click()
@@ -631,6 +636,20 @@ class Window(QMainWindow):
     def toggle(self):
         self.clear_change_target()
         self.player.engine.pause = not self.player.engine.pause
+
+    def load_chapters(self):
+        if self.closed:
+            return
+        engine = self.player.engine
+        self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
+
+    def copy_take_reference(self):
+        position = self.player.position
+        span = self.wave.take_at(position)
+        if span:
+            text = span.reference(position)
+            QApplication.clipboard().setText(text)
+            self.status.setText(f"Copied {text}")
 
     def tick(self):
         position = self.player.position

@@ -21,6 +21,8 @@ class ShortcutHelp(ShortcutReference):
             (command + "0", "Reset playback speed to 1×"),
             (command + "← / →", "Previous / next video in the playlist"),
             ("M", "Cycle waveform timeline zoom"),
+            ("[ / ]", "Previous / next take boundary"),
+            ("Y", "Copy take, camera time and edit time"),
             (
                 "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
                 "Seek by a quarter of the visible timeline",
@@ -63,6 +65,8 @@ class ShortcutHelp(ShortcutReference):
             [{ctrl, k.Key_0}],
             [{ctrl, k.Key_Left}, {ctrl, k.Key_Right}],
             [{k.Key_M}],
+            [{k.Key_BracketLeft}, {k.Key_BracketRight}],
+            [{k.Key_Y}],
             [{alt, k.Key_Left}, {alt, k.Key_Right}],
             [{k.Key_T}],
             [{k.Key_B}],
