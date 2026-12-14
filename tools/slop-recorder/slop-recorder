@@ -52,10 +52,16 @@ Start a session in a fresh directory
   ./slop-recorder
   ./slop-recorder "$HOME/Movies/clap-trap"
 
-Option+P starts or stops a take. Ctrl+C finishes the session.
+Stream Deck buttons (System > Hotkey, icons in stream-deck/)
+  Option+P                 Start a take or pause without a label
+  Ctrl+Option+Shift+Cmd+L  Stop and mark love
+  Ctrl+Option+Shift+Cmd+M  Stop and mark maybe
+  Ctrl+Option+Shift+Cmd+T  Stop and mark trash, keep media and skip Declick
+
+Ctrl+C finishes the session and waits for pending click checks.
 With no path, sessions go in recordings/ beside the launcher.
 
-Check mic clicks automatically after each take, or skip background analysis
+Check mic clicks on non-trash takes, or skip background analysis
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
   ./slop-recorder --no-declick --camera "$HOME/Movies/module/A/session-02"
 

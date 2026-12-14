@@ -3,3 +3,4 @@ __pycache__/
 recordings/
 take-*/
 session.json
+!stream-deck/*.png

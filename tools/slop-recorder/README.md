@@ -44,6 +44,33 @@ A small floating window shows 60 markers over four seconds. ScreenCaptureKit cap
 
 This catches missing output frames and freezes that skip markers. A single repeated image can escape detection within a marker. With no camera option the test excludes the microphone, pointer, camera and desktop contents. A short pass does not guarantee a longer take or reproduce the load of two 4K encodes.
 
+## Record with Stream Deck
+
+Create four **System → Hotkey** buttons. Drag the PNGs from
+[stream-deck](stream-deck/) onto their icons. Launch a session once.
+
+```sh
+./slop-recorder --camera "$HOME/Movies/incident-mgmt-m1/A/session-01"
+```
+
+| Icon | Hotkey | Action |
+| --- | --- | --- |
+| ![Record or pause](stream-deck/record-pause.png) | **⌥P** | Start a new take or stop without a label |
+| ![Love](stream-deck/love.png) | **⌃⌥⇧⌘L** | Stop and mark `love` |
+| ![Maybe](stream-deck/maybe.png) | **⌃⌥⇧⌘M** | Stop and mark `maybe` |
+| ![Trash](stream-deck/trash.png) | **⌃⌥⇧⌘T** | Stop and mark `trash`, keep the files and skip Declick |
+
+The three label shortcuts use Control, Option, Shift and Command together.
+They do nothing while idle. After stopping, wait for the capture result,
+then press **⌥P** again. Declick can run while you record the next take.
+
+A pause closes the file. Each restart creates a separate numbered take.
+Only an explicit label adds a `label` field to that take in `session.json`.
+When editing, treat preceding unlabeled pieces as part of the next labeled
+take. The recorder leaves earlier entries untouched. Capture health (`ok`)
+is independent of your label. **Ctrl+C** ends the session and leaves any
+active take unlabeled.
+
 ## Record a clapper test
 
 ```sh
@@ -78,7 +105,7 @@ For an automatically named session under the ignored `recordings/` directory, ru
 ./slop-recorder
 ```
 
-Allow Screen Recording and Microphone access for the launching terminal if macOS asks. Check the default input before starting. **Option+P** starts a take. Press it again to stop and verify, then again for another take. **Ctrl+C** finishes the session and closes any active take. The launcher registers the shortcut while armed. It does not log typed characters or inspect other apps' UI.
+Allow Screen Recording and Microphone access for the launching terminal if macOS asks. Check the default input before starting. **Option+P** starts a take. Press it again to stop and verify, then again for another take. **Ctrl+C** finishes the session and closes any active take. The launcher registers the four shortcuts while armed. It does not log typed characters or inspect other apps' UI.
 
 Each `take-001/`, `take-002/` and so on contains
 
@@ -93,7 +120,7 @@ The session root contains `session.json` with per-take timing and pass/fail stat
 
 ## Check for recurring clicks
 
-The launcher queues a [Declick](../declick/README.md) scan after each real take.
+The launcher queues a [Declick](../declick/README.md) scan after each real take except those marked `trash`.
 As soon as the recorder prints the capture result you can start another take.
 Scans run one at a time in the background. **Ctrl+C** finishes queued scans
 before exiting. Preflight tests skip them.

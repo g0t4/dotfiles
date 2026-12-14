@@ -17,20 +17,40 @@ struct FrameHealthTest {
         try await testPreflight(microphone: URL(fileURLWithPath: args[5]))
         if let checks = RecordCLI.checks {
             let tmp = URL(fileURLWithPath: args[5]).deletingLastPathComponent()
-            for name in ["take 1", "take 2"] {
+            RecordCLI.projectDir = tmp
+            for action in [TakeAction.love, .maybe, .trash] {
+                await RecordCLI.handle(action, down: true)
+                await RecordCLI.handle(action, down: false)
+                precondition(RecordCLI.currentTake == nil && RecordCLI.takes.isEmpty)
+            }
+            let actions: [TakeAction] = [.toggle, .love, .trash, .maybe]
+            for (index, action) in actions.enumerated() {
+                let name = "take \(index)"
                 let take = tmp.appendingPathComponent(name)
                 try FileManager.default.createDirectory(at: take, withIntermediateDirectories: false)
                 try FileManager.default.copyItem(atPath: args[5], toPath: take.appendingPathComponent("nocursor.mov").path)
-                checks.enqueue(take)
+                RecordCLI.saveTake(name, action: action, metadata: ["ok": true])
             }
             await checks.drain()
-            for name in ["take 1", "take 2"] {
-                let report = try Data(contentsOf: tmp.appendingPathComponent(name + "/nocursor.declick.json"))
-                let json = try JSONSerialization.jsonObject(with: report) as? [String: Any]
+            let session = try Data(contentsOf: tmp.appendingPathComponent("session.json"))
+            let manifest = try JSONSerialization.jsonObject(with: session) as! [String: Any]
+            let entries = manifest["takes"] as! [[String: Any]]
+            precondition(entries.count == 4 && entries[0]["label"] == nil)
+            precondition(entries.compactMap { $0["label"] as? String } == ["love", "trash", "maybe"])
+            for (index, entry) in entries.enumerated() {
+                let take = tmp.appendingPathComponent("take \(index)")
+                precondition(entry["dir"] as? String == take.lastPathComponent)
+                precondition(FileManager.default.fileExists(atPath: take.appendingPathComponent("nocursor.mov").path))
+                let url = take.appendingPathComponent("nocursor.declick.json")
+                if index == 2 {
+                    precondition(!FileManager.default.fileExists(atPath: url.path))
+                    continue
+                }
+                let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
                 precondition(json?["threshold"] as? Double == 0.14)
                 precondition(json?["warning"] is NSNull)
             }
-            print("PASS  Background Declick checks completed for both takes")
+            print("PASS  Idle labels ignored, pause unlabeled, love/maybe scanned, trash preserved without Declick")
         }
         var still = FrameHealth()
         still.expectsMic = false

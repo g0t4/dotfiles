@@ -393,6 +393,28 @@ struct ClickChecks: Sendable {
     }
 }
 
+enum TakeAction: String, CaseIterable {
+    case toggle, love, maybe, trash
+
+    var key: UInt32 {
+        switch self {
+        case .toggle: UInt32(kVK_ANSI_P)
+        case .love: UInt32(kVK_ANSI_L)
+        case .maybe: UInt32(kVK_ANSI_M)
+        case .trash: UInt32(kVK_ANSI_T)
+        }
+    }
+
+    var modifiers: UInt32 {
+        self == .toggle ? UInt32(optionKey) : UInt32(controlKey | optionKey | shiftKey | cmdKey)
+    }
+
+    var label: String? { self == .toggle ? nil : rawValue }
+    var shortcut: String {
+        self == .toggle ? "⌥P" : "⌃⌥⇧⌘" + rawValue.prefix(1).uppercased()
+    }
+}
+
 enum RecordingMode: String {
     case screen = "--screen"
     case camera = "--camera"
@@ -406,7 +428,8 @@ enum RecordingMode: String {
 struct RecordCLI {
     static let checks = ProcessInfo.processInfo.environment["SLOP_DECLICK"].map { ClickChecks(script: $0) }
     static var sigintSource: DispatchSourceSignal?
-    static var hotKey: EventHotKeyRef?
+    static var hotKeys: [EventHotKeyRef] = []
+    static var held = Set<TakeAction>()
     static var clickMonitor: Any?
     static var mode = RecordingMode.screen
     static var arguments = Array(CommandLine.arguments.dropFirst())
@@ -478,17 +501,30 @@ struct RecordCLI {
         display = main
         processStartedAt = CACurrentMediaTime()
 
-        // Register only Option+P, without observing other keyboard activity.
-        var hotKeyEvent = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
         let target = GetApplicationEventTarget()
-        let handler = InstallEventHandler(target, { _, _, _ in
-            Task { @MainActor in await RecordCLI.toggleRecording() }
+        let handler = InstallEventHandler(target, { _, event, _ in
+            var id = EventHotKeyID()
+            guard let event,
+                  GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                    nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                  id.signature == 0x534C4F50,
+                  let action = TakeAction.allCases.first(where: { $0.key == id.id })
+            else { return OSStatus(eventNotHandledErr) }
+            let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+            Task { @MainActor in await RecordCLI.handle(action, down: down) }
             return noErr
-        }, 1, &hotKeyEvent, nil, nil)
-        let id = EventHotKeyID(signature: 0x534C4F50, id: 1)
-        guard handler == noErr,
-              RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(optionKey), id, target, 0, &hotKey) == noErr
-        else { throw RecorderError("Failed to register Option+P") }
+        }, events.count, &events, nil, nil)
+        guard handler == noErr else { throw RecorderError("Cannot install recorder shortcuts") }
+        for action in TakeAction.allCases {
+            var ref: EventHotKeyRef?
+            let id = EventHotKeyID(signature: 0x534C4F50, id: action.key)
+            guard RegisterEventHotKey(action.key, action.modifiers, id, target, 0, &ref) == noErr, let ref
+            else { throw RecorderError("Failed to register \(action.shortcut) for \(action.rawValue)") }
+            hotKeys.append(ref)
+        }
 
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
             .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp
@@ -512,21 +548,25 @@ struct RecordCLI {
         print("Project: \(projectDir.path)")
         print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30. HDMI audio: \(mode == .clap ? "on" : "off").") }
-        print("Option+P starts or stops a take. Ctrl+C finishes the session.")
+        print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
+        print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash (skip Declick)")
     }
 
     static func quit() async {
         isToggling = true
         if let take = currentTake { await stop(take) }
+        for key in hotKeys { UnregisterEventHotKey(key) }
         await checks?.drain()
         print("Finished \(takes.count) take(s).")
         exit(failed ? 1 : 0)
     }
 
-    static func toggleRecording() async {
-        guard !isToggling && !quitting else { return }
+    static func handle(_ action: TakeAction, down: Bool) async {
+        if !down { held.remove(action); return }
+        guard held.insert(action).inserted, !isToggling, !quitting else { return }
+        guard currentTake != nil || action == .toggle else { return }
         isToggling = true
-        if let take = currentTake { await stop(take) }
+        if let take = currentTake { await stop(take, action: action) }
         else {
             do { try await start() }
             catch { report(error.localizedDescription) }
@@ -547,10 +587,10 @@ struct RecordCLI {
         let stream = try await recorder.start(filter: filter, width: display.width, height: display.height)
         currentTake = ActiveTake(recorder: recorder, stream: stream, index: index, dirName: name,
                                  startedAtWall: Date(), startedAtSessionSec: CACurrentMediaTime() - processStartedAt)
-        print("Recording \(name). Option+P to stop.")
+        print("Recording \(name). ⌥P to pause or use a label to stop.")
     }
 
-    static func stop(_ take: ActiveTake) async {
+    static func stop(_ take: ActiveTake, action: TakeAction = .toggle) async {
         currentTake = nil
         let stopped = CACurrentMediaTime() - processStartedAt
         var ok = false
@@ -561,13 +601,23 @@ struct RecordCLI {
             else { report("\(take.dirName)  \(health.summary)") }
         } catch { report(error.localizedDescription) }
 
-        checks?.enqueue(projectDir.appendingPathComponent(take.dirName))
-        takes.append([
-            "index": take.index, "dir": take.dirName, "ok": ok,
+        saveTake(take.dirName, action: action, metadata: [
+            "index": take.index, "ok": ok,
             "startedAt": ISO8601DateFormatter().string(from: take.startedAtWall),
             "startedAtSessionSec": take.startedAtSessionSec, "stoppedAtSessionSec": stopped,
             "durationSec": stopped - take.startedAtSessionSec
         ])
+    }
+
+    static func saveTake(_ name: String, action: TakeAction, metadata: [String: Any]) {
+        var entry = metadata
+        entry["dir"] = name
+        if let label = action.label {
+            entry["label"] = label
+            print("Marked \(name)  \(label)" + (action == .trash ? "  ·  kept files, skipped Declick" : ""))
+        }
+        takes.append(entry)
+        if action != .trash { checks?.enqueue(projectDir.appendingPathComponent(name)) }
         let payload: [String: Any] = ["project": projectDir.lastPathComponent, "takes": takes]
         do {
             try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted])
