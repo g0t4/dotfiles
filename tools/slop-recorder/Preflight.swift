@@ -197,7 +197,11 @@ final class DiagnosticPanel {
         panel.ignoresMouseEvents = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
-        panel.setFrameTopLeftPoint(NSPoint(x: parent.frame.minX, y: parent.frame.minY))
+        if let screen = parent.screen, parent.frame.height >= screen.visibleFrame.height {
+            panel.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 14, y: screen.visibleFrame.maxY - 16))
+        } else {
+            panel.setFrameTopLeftPoint(NSPoint(x: parent.frame.minX, y: parent.frame.minY))
+        }
         for (field, y, height) in [(title, 125, 24), (details, 45, 78), (incident, 9, 32)] {
             field.frame = NSRect(x: 19, y: y, width: 350, height: height)
             field.font = .monospacedSystemFont(ofSize: 13, weight: .medium)

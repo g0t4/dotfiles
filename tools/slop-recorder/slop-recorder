@@ -13,6 +13,8 @@ while (( $# )); do
             if [[ $mode != --screen ]]; then echo "Choose one camera mode." >&2; exit 2; fi
             mode=$1 ;;
         --test) test_mode=1 ;;
+        --detail) export SLOP_DETAIL=1 ;;
+        --logical) export SLOP_LOGICAL=1 ;;
         --nv12) export SLOP_NV12=1 ;;
         --no-preview) export SLOP_NO_PREVIEW=1 ;;
         --no-declick) check_clicks=0 ;;
@@ -28,6 +30,14 @@ case "${1:-}" in
     -h|--help)
         cat <<'HELP'
 Slop Recorder — main display, default microphone and a separate cursor track
+
+Record the screen at backing resolution up to 4K, or use the old logical size
+  ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
+  ./slop-recorder --logical --camera "$HOME/Movies/module/A/session-02"
+
+Verify one-pixel detail in the saved 4K movie and stress the encoder with scrolling text
+  ./slop-recorder --test --detail
+  ./slop-recorder --test-all 60 --detail
 
 Test the full setup with live counters (Cam Link, HDMI audio and MixPre)
   ./slop-recorder --test-all
@@ -92,9 +102,10 @@ HELP
 esac
 if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory. Try --help." >&2; exit 2; fi
 
+if [[ ${SLOP_DETAIL:-} == 1 && $test_mode == 0 ]]; then echo "Use --detail with --test or --test-all." >&2; exit 2; fi
 if (( save_setup && test_mode != 2 )); then echo "Use --save-setup with --test-all." >&2; exit 2; fi
 bin="$here/.build/slop-recorder"
-sources=("$here"/{record,FrameHealth,LiveTest,Camera,CameraPreview,Preflight}.swift)
+sources=("$here"/{record,ScreenGeometry,FrameHealth,LiveTest,Camera,CameraPreview,Preflight}.swift)
 for source in "${sources[@]}"; do
     if [[ ! -x "$bin" || "$source" -nt "$bin" ]]; then
         mkdir -p "$here/.build"

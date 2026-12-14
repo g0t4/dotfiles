@@ -16,6 +16,8 @@ struct FrameHealth: Codable {
     var micFailures = 0
     var micBuffers = 0
     var expectsMic = true
+    var screen: ScreenGeometry?
+    var screenVideoMbps: Double?
     var camera: CameraHealth?
     var micCheck: MicCheck?
     var streamError: String?
@@ -64,6 +66,14 @@ struct FrameHealth: Codable {
         guard let video = try await asset.loadTracks(withMediaType: .video).first else {
             throw RecorderError("No saved video track")
         }
+        if let screen {
+            let size = try await video.load(.naturalSize)
+            guard size.width == CGFloat(screen.width), size.height == CGFloat(screen.height) else {
+                throw RecorderError("Saved screen dimensions differ from requested \(screen.width)×\(screen.height)")
+            }
+            let rate = try await video.load(.estimatedDataRate)
+            if rate.isFinite { screenVideoMbps = Double(rate) / 1_000_000 }
+        }
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
         output.alwaysCopiesSampleData = false
@@ -107,7 +117,9 @@ struct FrameHealth: Codable {
         let errors = [streamError, writerError, verificationError, expectsMic && micBuffers == 0 ? "no microphone audio" : nil]
             .compactMap { $0 }.joined(separator: ", ")
         let first = firstDropSeconds.map { String(format: " First gap at %.3f s.", $0) } ?? ""
-        return "\(count)/\(expected) saved, \(missing) missing. " +
+        let resolution = screen.map { "\($0.width)×\($0.height) " } ?? ""
+        let rate = screenVideoMbps.map { String(format: "screen %.2f Mbps, ", $0) } ?? ""
+        return "\(resolution)\(rate)\(count)/\(expected) saved, \(missing) missing. " +
             "Missed ticks \(missedTicks), writer busy \(writerBusy), timing errors \(timingErrors), " +
             "rejected \(appendFailures), source interruptions \(sourceInterruptions), mic failures \(micFailures)." + first + (errors.isEmpty ? "" : " " + errors) +
             (micCheck.map { "\n" + $0.summary } ?? "") +

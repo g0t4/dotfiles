@@ -1,8 +1,26 @@
 # Slop Recorder
 
-Capture the main Mac display at its logical size and 30 fps, with default microphone audio and an editable pointer. This is a standalone extraction of the Swift recorder from `poc-cursor-hide` (recording source at `3556056`). Add a Cam Link 4K as a separate camera movie with the same time origin.
+Capture the main Mac display at up to 4K and 30 fps, with default microphone audio and an editable pointer. This is a standalone extraction of the Swift recorder from `poc-cursor-hide` (recording source at `3556056`). Add a Cam Link 4K as a separate camera movie with the same time origin.
 
 Use macOS 15 or later and the Swift command line tools. The launcher builds locally on first use and when the Swift files change. The background click check uses uv, FFmpeg and ffprobe. The offline helpers use Python 3 and FFmpeg.
+
+## Capture Retina detail
+
+```sh
+./slop-recorder --camera "$HOME/Movies/module/A/session-01"
+```
+
+The screen movie uses backing pixels up to 3840×2160 (or 2160×3840 in portrait),
+preserving the display aspect ratio. A 1920×1080 desktop at 2× produces
+3840×2160 H.264, enough for a 2× crop into a 1080p edit. A 1× display stays
+at its own resolution. The separate camera movie stays at 1080p30.
+Use `--logical` to return to one pixel per point on the XDR.
+
+Cursor images, hotspots, pointer samples and clicks are in screen movie
+pixels relative to the upper left, including on 2× screens. The existing
+compositor reads both old and new takes without another scale factor.
+`frames.json` includes display bounds in points and movie dimensions in
+pixels under `screen`, plus the measured video rate in `screenVideoMbps`.
 
 ## Check the whole setup before a session
 
@@ -20,6 +38,22 @@ For a cable check, choose 4–600 seconds. Move one thing at a time and watch fo
 ```
 
 The panel refreshes about ten times a second. It keeps the time and source of the last warning. The terminal lists each change. Camera issues include gaps, dropped callbacks and rejected frames, so one incident can count more than once. The MixPre counter includes rejected buffers and runs of at least 100 ms of exact zeros on all channels. A gate or mute can trip it too. The HDMI counter tracks rejected buffers. Let the test finish for the saved-file checks.
+
+### Test 4K detail and throughput
+
+```sh
+./slop-recorder --test --detail
+./slop-recorder --test-all 60 --detail
+```
+
+On a 3840×2160 backing surface, `--detail` puts a full-size synthetic
+window behind your apps. It scrolls text at 30 updates per second and draws
+one-pixel horizontal and vertical stripes. Only that window is included in
+the display capture. The first command tests the screen alone. The second
+adds the Cam Link, HDMI and MixPre. Both decode the saved screen movie,
+check alternating pixel brightness in frame 30 and verify the barcode.
+The reported MB/s is combined movie file size divided by recorded time.
+It varies with content and does not measure the disk's maximum speed.
 
 ### Remember a known good setup
 

@@ -21,6 +21,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private var input: AVAssetWriterInput!
     private var audioInput: AVAssetWriterInput!
     private var started = false
+    private let geometry: ScreenGeometry
     private var clockOrigin: CFTimeInterval = 0
     // Raw (untouched) pts of the very first video sample -- used to rebase
     // microphone sample timestamps onto the same elapsed-from-zero timeline
@@ -46,8 +47,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private var lastMicTime: Double?
     private var lastTickTime: Double?
     private let mode: RecordingMode
-    init(dir: URL, test: Bool = false, mode: RecordingMode = .screen, full: Bool = false) {
+    init(dir: URL, geometry: ScreenGeometry, test: Bool = false, mode: RecordingMode = .screen, full: Bool = false) {
         self.dir = dir
+        self.geometry = geometry
+        health.screen = geometry
         self.test = test
         self.mode = mode
         captureMic = !test || full
@@ -76,6 +79,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     func logClick(button: String, down: Bool, time: Double, point: CGPoint) {
         queue.async {
             guard self.started, !self.closed, time >= self.clockOrigin else { return }
+            let point = self.geometry.position(point)
             self.clicks.append(["button": button, "down": down, "t": time - self.clockOrigin,
                                 "x": point.x, "y": point.y])
         }
@@ -210,7 +214,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         health.record(slot: slot, result: result)
         if test { lastTickTime = CACurrentMediaTime() }
         if test { return }
-        let loc = CGEvent(source: nil)?.location ?? .zero
+        let loc = geometry.position(CGEvent(source: nil)?.location ?? .zero)
         let cursorId = resolveCursorId(NSCursor.currentSystem)
         cursorSamples.append((t: time.seconds, x: loc.x, y: loc.y, cursor: cursorId))
     }
@@ -241,9 +245,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
 
         let image = cursor.image
         guard
-            let bitmap = image.representations.first(where: {
-                $0.pixelsWide == Int(image.size.width) && $0.pixelsHigh == Int(image.size.height)
-            }) as? NSBitmapImageRep,
+            let bitmap = geometry.cursor(image),
             let png = bitmap.representation(using: .png, properties: [:])
         else {
             if lastCursorObject == nil && cursor !== NSCursor.arrow { return resolveCursorId(.arrow) }
@@ -260,11 +262,12 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         knownCursorPNGs[png] = id
         do { try png.write(to: cursorsDir.appendingPathComponent("\(id).png")) }
         catch { health.streamError = error.localizedDescription }
+        let hotspot = geometry.hotspot(cursor.hotSpot)
         cursorMeta[id] = [
-            "width": image.size.width,
-            "height": image.size.height,
-            "hotspotX": cursor.hotSpot.x,
-            "hotspotY": cursor.hotSpot.y,
+            "width": bitmap.pixelsWide,
+            "height": bitmap.pixelsHigh,
+            "hotspotX": hotspot.x,
+            "hotspotY": hotspot.y,
         ]
         lastCursorId = id
         return id
@@ -323,9 +326,11 @@ struct ActiveTake {
 }
 
 extension Recorder {
-    func start(filter: SCContentFilter, width: Int, height: Int) async throws -> SCStream {
+    func start(filter: SCContentFilter) async throws -> SCStream {
+        let width = geometry.width, height = geometry.height
         try setup(width: width, height: height)
         let config = SCStreamConfiguration()
+        config.captureResolution = .best
         config.width = width
         config.height = height
         config.showsCursor = false
@@ -551,7 +556,8 @@ struct RecordCLI {
             preview?.show()
         }
         print("Project: \(projectDir.path)")
-        print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
+        let screen = ScreenGeometry(display: main)
+        print("Main display \(screen.width)×\(screen.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30 \(CameraPixels.selected.description). HDMI audio: \(mode == .clap ? "on" : "off").") }
         print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
         print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash (skip Declick)")
@@ -590,9 +596,9 @@ struct RecordCLI {
         let dir = projectDir.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("cursors"), withIntermediateDirectories: false)
-        let recorder = Recorder(dir: dir, mode: mode)
+        let recorder = Recorder(dir: dir, geometry: ScreenGeometry(display: display), mode: mode)
         let filter = SCContentFilter(display: display, excludingWindows: [])
-        let stream = try await recorder.start(filter: filter, width: display.width, height: display.height)
+        let stream = try await recorder.start(filter: filter)
         currentTake = ActiveTake(recorder: recorder, stream: stream, index: index, dirName: name,
                                  startedAtWall: Date(), startedAtSessionSec: CACurrentMediaTime() - processStartedAt)
         print("Recording \(name). ⌥P to pause or use a label to stop.")
