@@ -111,7 +111,9 @@ class Player(QOpenGLWidget):
     def close_player(self):
         if self.renderer:
             self.makeCurrent()
-            self.renderer.update_cb = None
+            # Keep the ctypes callback alive until libmpv stops the render thread.
+            # Assigning update_cb replaces its Python wrapper before the native
+            # setter synchronizes with an in-flight draw_frame callback.
             self.renderer.free()
             self.renderer = None
             self.doneCurrent()
