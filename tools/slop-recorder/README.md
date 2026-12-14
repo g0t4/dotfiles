@@ -146,10 +146,18 @@ already lost upstream. The recorder leaves the source transfer tags alone.
 
 ### Check framing between takes
 
-Both `--camera` and `--clap-trap` open a floating 16:9 preview near the top
-of the second display. It uses the Cam Link video input only and saves
-nothing. It stays off the recorded display and the primary display. If
-there is no separate display the preview stays off. Tests skip it too.
+Both `--camera` and `--clap-trap` show a live Cam Link preview on the second
+display by default. It saves nothing. For a camera beside the upper-left
+corner of the main display, start there with
+
+```sh
+./slop-recorder --camera --preview-main "$HOME/Movies/module/A/session-01"
+```
+
+Press **⌃⌥⇧⌘P** between takes to switch displays. You can bind this to a
+fifth Stream Deck **System → Hotkey** button. Your choice lasts for the
+session. The shortcut does nothing during a take. With one display, use
+`--preview-main` or press the shortcut to show the preview.
 
 Press **⌥P** to hide the preview and release the camera to the recorder.
 Wait for **Recording** in the terminal before speaking. The preview returns
@@ -174,7 +182,7 @@ For an automatically named session under the ignored `recordings/` directory, ru
 ./slop-recorder
 ```
 
-Allow Screen Recording and Microphone access for the launching terminal if macOS asks. Check the default input before starting. **Option+P** starts a take. Press it again to stop and verify, then again for another take. **Ctrl+C** finishes the session and closes any active take. The launcher registers the four shortcuts while armed. It does not log typed characters or inspect other apps' UI.
+Allow Screen Recording and Microphone access for the launching terminal if macOS asks. Check the default input before starting. **Option+P** starts a take. Press it again to stop and verify, then again for another take. **Ctrl+C** finishes the session and closes any active take. The launcher registers the shortcuts while armed. It does not log typed characters or inspect other apps' UI.
 
 Each `take-001/`, `take-002/` and so on contains
 

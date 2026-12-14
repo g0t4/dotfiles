@@ -16,6 +16,7 @@ while (( $# )); do
         --detail) export SLOP_DETAIL=1 ;;
         --logical) export SLOP_LOGICAL=1 ;;
         --nv12) export SLOP_NV12=1 ;;
+        --preview-main) export SLOP_PREVIEW_MAIN=1 ;;
         --no-preview) export SLOP_NO_PREVIEW=1 ;;
         --no-declick) check_clicks=0 ;;
         --test-all)
@@ -61,6 +62,9 @@ Compare default 4:2:2 capture with the previous 4:2:0 input
 Check framing on a second display between takes (default with either camera mode)
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
 
+Start at the upper left of the main display, next to the camera
+  ./slop-recorder --camera --preview-main "$HOME/Movies/module/A/session-01"
+
 Keep the camera off between takes
   ./slop-recorder --camera --no-preview "$HOME/Movies/module/A/session-02"
 
@@ -77,6 +81,7 @@ Start a session in a fresh directory
 
 Stream Deck buttons (System > Hotkey, icons in stream-deck/)
   Option+P                 Start a take or pause without a label
+  Ctrl+Option+Shift+Cmd+P  Switch the idle preview between displays
   Ctrl+Option+Shift+Cmd+L  Stop and mark love
   Ctrl+Option+Shift+Cmd+M  Stop and mark maybe
   Ctrl+Option+Shift+Cmd+T  Stop and mark trash, keep media and skip Declick

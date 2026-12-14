@@ -34,8 +34,10 @@ final class CameraPreview: NSObject {
     private var feed: PreviewFeed?
     private var transition: Task<Void, Never>?
     private var idle = false
+    private var onMain: Bool
 
-    init(captured: CGDirectDisplayID) {
+    init(captured: CGDirectDisplayID, onMain: Bool) {
+        self.onMain = onMain
         self.captured = captured
         super.init()
         panel.title = "Slop Recorder Camera"
@@ -48,25 +50,42 @@ final class CameraPreview: NSObject {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
-    static func target(_ displays: [CGDirectDisplayID], main: CGDirectDisplayID, captured: CGDirectDisplayID) -> CGDirectDisplayID? {
-        displays.first { $0 != main && $0 != captured }
+    static func target(_ displays: [CGDirectDisplayID], main: CGDirectDisplayID, captured: CGDirectDisplayID,
+                       onMain: Bool = false) -> CGDirectDisplayID? {
+        if onMain { return displays.first { $0 == main } }
+        return displays.first { $0 != main && $0 != captured }
     }
 
-    static func frame(in visible: NSRect) -> NSRect {
-        let width = min(864, visible.width * 0.8, visible.height * 0.8 * 16 / 9)
+    static func frame(in visible: NSRect, onMain: Bool = false) -> NSRect {
+        let width = min(onMain ? 640 : 864, visible.width * 0.8, visible.height * 0.8 * 16 / 9)
         let height = width * 9 / 16
+        if onMain {
+            return NSRect(x: visible.minX, y: visible.maxY - height, width: width, height: height)
+        }
         return NSRect(x: visible.midX - width / 2, y: visible.maxY - height - min(32, visible.height * 0.05),
                       width: width, height: height)
     }
 
-    private var secondary: NSScreen? {
+    private var destination: NSScreen? {
         let candidates = NSScreen.screens.compactMap { screen -> (CGDirectDisplayID, NSScreen)? in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
                   CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else { return nil }
             return (id, screen)
         }
-        let target = Self.target(candidates.map { $0.0 }, main: CGMainDisplayID(), captured: captured)
+        let target = Self.target(candidates.map { $0.0 }, main: CGMainDisplayID(), captured: captured, onMain: onMain)
         return candidates.first { $0.0 == target }?.1
+    }
+
+    func switchDisplay() {
+        guard idle else { return }
+        onMain.toggle()
+        guard let screen = destination else {
+            onMain.toggle()
+            print("No other preview display available.")
+            return
+        }
+        refresh()
+        if panel.isVisible { print("Camera preview on \(screen.localizedName).") }
     }
 
     func show() {
@@ -81,9 +100,9 @@ final class CameraPreview: NSObject {
     }
 
     @objc private func refresh() {
-        guard idle, let screen = secondary else {
+        guard idle, let screen = destination else {
             panel.orderOut(nil)
-            if idle { print("Preview off. No separate display.") }
+            if idle { print("Preview off. Press ⌃⌥⇧⌘P to try the other display.") }
             guard let feed else { return }
             self.feed = nil
             let pending = transition
@@ -95,7 +114,7 @@ final class CameraPreview: NSObject {
             }
             return
         }
-        panel.setFrame(Self.frame(in: screen.visibleFrame), display: true)
+        panel.setFrame(Self.frame(in: screen.visibleFrame, onMain: onMain), display: true)
         guard feed == nil else { return }
         let next = PreviewFeed()
         feed = next
@@ -109,8 +128,8 @@ final class CameraPreview: NSObject {
             panel.contentView?.wantsLayer = true
             do {
                 try await next.start()
-                guard !Task.isCancelled, let screen = secondary else { return }
-                panel.setFrame(Self.frame(in: screen.visibleFrame), display: true)
+                guard !Task.isCancelled, let screen = destination else { return }
+                panel.setFrame(Self.frame(in: screen.visibleFrame, onMain: onMain), display: true)
                 panel.orderFrontRegardless()
                 print("Camera preview on \(screen.localizedName).")
             } catch {

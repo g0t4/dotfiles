@@ -399,11 +399,11 @@ struct ClickChecks: Sendable {
 }
 
 enum TakeAction: String, CaseIterable {
-    case toggle, love, maybe, trash
+    case toggle, love, maybe, trash, preview
 
     var key: UInt32 {
         switch self {
-        case .toggle: UInt32(kVK_ANSI_P)
+        case .toggle, .preview: UInt32(kVK_ANSI_P)
         case .love: UInt32(kVK_ANSI_L)
         case .maybe: UInt32(kVK_ANSI_M)
         case .trash: UInt32(kVK_ANSI_T)
@@ -414,7 +414,9 @@ enum TakeAction: String, CaseIterable {
         self == .toggle ? UInt32(optionKey) : UInt32(controlKey | optionKey | shiftKey | cmdKey)
     }
 
-    var label: String? { self == .toggle ? nil : rawValue }
+    // Record and preview both use P with different modifiers.
+    var hotKeyID: UInt32 { (modifiers << 8) | key }
+    var label: String? { self == .toggle || self == .preview ? nil : rawValue }
     var shortcut: String {
         self == .toggle ? "⌥P" : "⌃⌥⇧⌘" + rawValue.prefix(1).uppercased()
     }
@@ -517,16 +519,17 @@ struct RecordCLI {
                   GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                     nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
                   id.signature == 0x534C4F50,
-                  let action = TakeAction.allCases.first(where: { $0.key == id.id })
+                  let action = TakeAction.allCases.first(where: { $0.hotKeyID == id.id })
             else { return OSStatus(eventNotHandledErr) }
             let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
             Task { @MainActor in await RecordCLI.handle(action, down: down) }
             return noErr
         }, events.count, &events, nil, nil)
         guard handler == noErr else { throw RecorderError("Cannot install recorder shortcuts") }
-        for action in TakeAction.allCases {
+        let usePreview = mode != .screen && ProcessInfo.processInfo.environment["SLOP_NO_PREVIEW"] != "1"
+        for action in TakeAction.allCases where usePreview || action != .preview {
             var ref: EventHotKeyRef?
-            let id = EventHotKeyID(signature: 0x534C4F50, id: action.key)
+            let id = EventHotKeyID(signature: 0x534C4F50, id: action.hotKeyID)
             guard RegisterEventHotKey(action.key, action.modifiers, id, target, 0, &ref) == noErr, let ref
             else { throw RecorderError("Failed to register \(action.shortcut) for \(action.rawValue)") }
             hotKeys.append(ref)
@@ -551,8 +554,10 @@ struct RecordCLI {
             }
         }
         source.resume()
-        if mode != .screen && ProcessInfo.processInfo.environment["SLOP_NO_PREVIEW"] != "1" {
-            preview = CameraPreview(captured: main.displayID)
+        if usePreview {
+            let onMain = ProcessInfo.processInfo.environment["SLOP_PREVIEW_MAIN"] == "1"
+            preview = CameraPreview(captured: main.displayID, onMain: onMain)
+            print("⌃⌥⇧⌘P switches preview displays between takes.")
             preview?.show()
         }
         print("Project: \(projectDir.path)")
@@ -576,6 +581,10 @@ struct RecordCLI {
     static func handle(_ action: TakeAction, down: Bool) async {
         if !down { held.remove(action); return }
         guard held.insert(action).inserted, !isToggling, !quitting else { return }
+        if action == .preview {
+            if currentTake == nil { preview?.switchDisplay() }
+            return
+        }
         guard currentTake != nil || action == .toggle else { return }
         isToggling = true
         if let take = currentTake { await stop(take, action: action) }
