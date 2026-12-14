@@ -91,6 +91,22 @@ Compare the two audio peaks against the first camera frame with the board shut. 
 
 This mode skips HDMI audio. Both camera modes select a single Cam Link 4K by name and request 1920×1080 NV12 at 30 fps. Camera video goes to `camera.mov` using ProRes 422 LT. Allow extra disk space. Camera checks in `frames.json` cover source and saved timestamp gaps, dropped callbacks, rejected writes and track coverage. Frames arrive independently of the screen timer. Different frame counts are normal. These checks cannot tell whether the camera is showing a live picture or a static HDMI image.
 
+### Check framing between takes
+
+Both `--camera` and `--clap-trap` open a floating 16:9 preview near the top
+of the second display. It uses the Cam Link video input only and saves
+nothing. It stays off the recorded display and the primary display. If
+there is no separate display the preview stays off. Tests skip it too.
+
+Press **⌥P** to hide the preview and release the camera to the recorder.
+Wait for **Recording** in the terminal before speaking. The preview returns
+after the capture check, including after a pause or trash, and after a
+failed start. It closes on **Ctrl+C**. To keep the camera off between takes
+
+```sh
+./slop-recorder --camera --no-preview "$HOME/Movies/module/A/session-02"
+```
+
 ## Record the screen alone
 
 Use an empty or new directory. To start only after a successful test, run

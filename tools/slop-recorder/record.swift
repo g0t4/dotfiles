@@ -435,6 +435,7 @@ struct RecordCLI {
     static var arguments = Array(CommandLine.arguments.dropFirst())
     static var projectDir: URL!
     static var display: SCDisplay!
+    static var preview: CameraPreview?
     static var processStartedAt: CFTimeInterval = 0
     static var currentTake: ActiveTake?
     static var isToggling = false
@@ -545,6 +546,10 @@ struct RecordCLI {
             }
         }
         source.resume()
+        if mode != .screen && ProcessInfo.processInfo.environment["SLOP_NO_PREVIEW"] != "1" {
+            preview = CameraPreview(captured: main.displayID)
+            preview?.show()
+        }
         print("Project: \(projectDir.path)")
         print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30. HDMI audio: \(mode == .clap ? "on" : "off").") }
@@ -555,6 +560,7 @@ struct RecordCLI {
     static func quit() async {
         isToggling = true
         if let take = currentTake { await stop(take) }
+        await preview?.hide()
         for key in hotKeys { UnregisterEventHotKey(key) }
         await checks?.drain()
         print("Finished \(takes.count) take(s).")
@@ -568,11 +574,13 @@ struct RecordCLI {
         isToggling = true
         if let take = currentTake { await stop(take, action: action) }
         else {
+            await preview?.hide()
             do { try await start() }
             catch { report(error.localizedDescription) }
         }
         isToggling = false
         if quitting { await quit() }
+        else if currentTake == nil { preview?.show() }
     }
 
     static func start() async throws {

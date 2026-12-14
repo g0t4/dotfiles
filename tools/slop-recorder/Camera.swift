@@ -105,7 +105,27 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         }
     }
 
-    init(dir: URL, includeHDMI: Bool) throws {
+    struct Source {
+        let device: AVCaptureDevice
+        let format: AVCaptureDevice.Format
+        let rate: AVFrameRateRange
+
+        func configure() throws {
+            // OBS can hold the configuration lock while the device supports
+            // shared capture. Leave a correctly configured device alone.
+            if device.activeFormat != format || device.activeVideoMinFrameDuration != rate.minFrameDuration ||
+                device.activeVideoMaxFrameDuration != rate.minFrameDuration {
+                do { try device.lockForConfiguration() }
+                catch { throw RecorderError("Cannot set Cam Link to 1080p30. Close other camera apps and retry. " + error.localizedDescription) }
+                defer { device.unlockForConfiguration() }
+                device.activeFormat = format
+                device.activeVideoMinFrameDuration = rate.minFrameDuration
+                device.activeVideoMaxFrameDuration = rate.minFrameDuration
+            }
+        }
+    }
+
+    static func source() throws -> Source {
         let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
             .devices.filter { $0.localizedName == "Cam Link 4K" }
         guard devices.count == 1, let device = devices.first else {
@@ -119,7 +139,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         }), let rate = format.videoSupportedFrameRateRanges.first(where: { abs($0.maxFrameRate - 30) < 0.01 }) else {
             throw RecorderError("Cam Link does not offer 1080p30 NV12")
         }
-        health = CameraHealth(name: device.localizedName, fps: rate.maxFrameRate)
+        return Source(device: device, format: format, rate: rate)
+    }
+
+    init(dir: URL, includeHDMI: Bool) throws {
+        let settings = try Self.source()
+        let device = settings.device
+        health = CameraHealth(name: device.localizedName, fps: settings.rate.maxFrameRate)
         url = dir.appendingPathComponent("camera.mov")
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -163,17 +189,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             hdmiInput = track
             health.expectsHDMI = true
         }
-        // OBS can hold the configuration lock while the device supports
-        // shared capture. Leave a correctly configured device alone.
-        if device.activeFormat != format || device.activeVideoMinFrameDuration != rate.minFrameDuration ||
-            device.activeVideoMaxFrameDuration != rate.minFrameDuration {
-            do { try device.lockForConfiguration() }
-            catch { throw RecorderError("Cannot set Cam Link to 1080p30. Close other camera apps and retry. " + error.localizedDescription) }
-            defer { device.unlockForConfiguration() }
-            device.activeFormat = format
-            device.activeVideoMinFrameDuration = rate.minFrameDuration
-            device.activeVideoMaxFrameDuration = rate.minFrameDuration
-        }
+        try settings.configure()
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
     }
 

@@ -13,6 +13,7 @@ while (( $# )); do
             if [[ $mode != --screen ]]; then echo "Choose one camera mode." >&2; exit 2; fi
             mode=$1 ;;
         --test) test_mode=1 ;;
+        --no-preview) export SLOP_NO_PREVIEW=1 ;;
         --no-declick) check_clicks=0 ;;
         --test-all)
             test_mode=2
@@ -40,6 +41,12 @@ Check device paths and screen video without recording the mic or camera
 Include the Cam Link in a temporary test or a new session
   ./slop-recorder --camera --test
   ./slop-recorder --camera "$HOME/Movies/demo-camera"
+
+Check framing on a second display between takes (default with either camera mode)
+  ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
+
+Keep the camera off between takes
+  ./slop-recorder --camera --no-preview "$HOME/Movies/module/A/session-02"
 
 Add HDMI reference audio to camera.mov for a sync check
   ./slop-recorder --clap-trap --test
@@ -81,7 +88,7 @@ if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory.
 
 if (( save_setup && test_mode != 2 )); then echo "Use --save-setup with --test-all." >&2; exit 2; fi
 bin="$here/.build/slop-recorder"
-sources=("$here"/{record,FrameHealth,LiveTest,Camera,Preflight}.swift)
+sources=("$here"/{record,FrameHealth,LiveTest,Camera,CameraPreview,Preflight}.swift)
 for source in "${sources[@]}"; do
     if [[ ! -x "$bin" || "$source" -nt "$bin" ]]; then
         mkdir -p "$here/.build"
