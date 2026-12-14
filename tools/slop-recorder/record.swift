@@ -361,6 +361,38 @@ extension Recorder {
     }
 }
 
+// Run at most one analysis at a time, independent of the capture queues.
+// Keep stdout attached to the recorder so a warning survives an AFK break.
+struct ClickChecks: Sendable {
+    let script: String
+    private let queue = DispatchQueue(label: "slop-recorder.declick", qos: .background)
+
+    func enqueue(_ dir: URL) {
+        queue.async {
+            let job = Process()
+            job.executableURL = URL(fileURLWithPath: self.script)
+            job.arguments = ["--check", dir.appendingPathComponent("nocursor.mov").path]
+            job.standardInput = FileHandle.nullDevice
+            job.qualityOfService = .background
+            job.environment = ProcessInfo.processInfo.environment.merging([
+                "OPENBLAS_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1", "OMP_NUM_THREADS": "1"
+            ]) { _, value in value }
+            do {
+                try job.run()
+                job.waitUntilExit()
+                if job.terminationStatus == 0 { return }
+            } catch {
+                print("Declick  \(error.localizedDescription)")
+            }
+            print("WARN  \(dir.lastPathComponent)  Declick failed. Check the audio manually.")
+        }
+    }
+
+    func drain() async {
+        await withCheckedContinuation { done in queue.async { done.resume() } }
+    }
+}
+
 enum RecordingMode: String {
     case screen = "--screen"
     case camera = "--camera"
@@ -372,6 +404,7 @@ enum RecordingMode: String {
 #endif
 @MainActor
 struct RecordCLI {
+    static let checks = ProcessInfo.processInfo.environment["SLOP_DECLICK"].map { ClickChecks(script: $0) }
     static var sigintSource: DispatchSourceSignal?
     static var hotKey: EventHotKeyRef?
     static var clickMonitor: Any?
@@ -485,6 +518,7 @@ struct RecordCLI {
     static func quit() async {
         isToggling = true
         if let take = currentTake { await stop(take) }
+        await checks?.drain()
         print("Finished \(takes.count) take(s).")
         exit(failed ? 1 : 0)
     }
@@ -527,6 +561,7 @@ struct RecordCLI {
             else { report("\(take.dirName)  \(health.summary)") }
         } catch { report(error.localizedDescription) }
 
+        checks?.enqueue(projectDir.appendingPathComponent(take.dirName))
         takes.append([
             "index": take.index, "dir": take.dirName, "ok": ok,
             "startedAt": ISO8601DateFormatter().string(from: take.startedAtWall),

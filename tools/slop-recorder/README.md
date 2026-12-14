@@ -2,7 +2,7 @@
 
 Capture the main Mac display at its logical size and 30 fps, with default microphone audio and an editable pointer. This is a standalone extraction of the Swift recorder from `poc-cursor-hide` (recording source at `3556056`). Add a Cam Link 4K as a separate camera movie with the same time origin.
 
-Use macOS 15 or later and the Swift command line tools. The launcher builds locally on first use and when the Swift files change. Only the offline helpers need Python 3 and FFmpeg.
+Use macOS 15 or later and the Swift command line tools. The launcher builds locally on first use and when the Swift files change. The background click check uses uv, FFmpeg and ffprobe. The offline helpers use Python 3 and FFmpeg.
 
 ## Check the whole setup before a session
 
@@ -90,6 +90,34 @@ Each `take-001/`, `take-002/` and so on contains
 After a real take the recorder scans the saved microphone track. Any span of at least 100 ms of exact zeros across all channels fails the check and is listed in `frames.json` under `micCheck.gaps`. This flags possible USB dropouts even when timestamps are continuous. Intentional mutes or gates can also trigger it. The audio is unchanged. Use `--test-all` to include the mic in a temporary test.
 
 The session root contains `session.json` with per-take timing and pass/fail status. Failures return a nonzero exit code at session end. Checks run when you stop a take. The writer repeats the last screen image during idle periods. Real takes have no known pattern, so their timing checks cannot distinguish an unchanged desktop from a frozen source with continuous timestamps.
+
+## Check for recurring clicks
+
+The launcher queues a [Declick](../declick/README.md) scan after each real take.
+As soon as the recorder prints the capture result you can start another take.
+Scans run one at a time in the background. **Ctrl+C** finishes queued scans
+before exiting. Preflight tests skip them.
+
+Look for `WARN` and timestamps in the terminal if three strong click groups
+may survive the trial repair, or ten strong groups occur, within a minute
+of one take. Check the environment if you hear a pattern. Single candidates
+stay in `take-001/nocursor.declick.json`. The report uses the take clock.
+The trial repair never edits your media. The detector targets voiced speech
+and can miss clicks elsewhere. Scan errors print a separate warning and
+leave the capture result intact.
+
+To recheck a take or audition the same candidates from the session directory
+
+```sh
+declick --check take-001/nocursor.mov
+declick --threshold .14 take-001/nocursor.mov
+```
+
+To skip the scan when recording
+
+```sh
+./slop-recorder --no-declick --camera "$HOME/Movies/module/A/session-02"
+```
 
 ## Preview a take
 

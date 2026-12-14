@@ -15,6 +15,23 @@ struct FrameHealthTest {
 
         let args = CommandLine.arguments
         try await testPreflight(microphone: URL(fileURLWithPath: args[5]))
+        if let checks = RecordCLI.checks {
+            let tmp = URL(fileURLWithPath: args[5]).deletingLastPathComponent()
+            for name in ["take 1", "take 2"] {
+                let take = tmp.appendingPathComponent(name)
+                try FileManager.default.createDirectory(at: take, withIntermediateDirectories: false)
+                try FileManager.default.copyItem(atPath: args[5], toPath: take.appendingPathComponent("nocursor.mov").path)
+                checks.enqueue(take)
+            }
+            await checks.drain()
+            for name in ["take 1", "take 2"] {
+                let report = try Data(contentsOf: tmp.appendingPathComponent(name + "/nocursor.declick.json"))
+                let json = try JSONSerialization.jsonObject(with: report) as? [String: Any]
+                precondition(json?["threshold"] as? Double == 0.14)
+                precondition(json?["warning"] is NSNull)
+            }
+            print("PASS  Background Declick checks completed for both takes")
+        }
         var still = FrameHealth()
         still.expectsMic = false
         for slot in 0..<30 { still.record(slot: slot, result: .accepted) }
