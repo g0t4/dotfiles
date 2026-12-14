@@ -109,6 +109,7 @@ def read(path):
         )
     )["streams"]
     track = next(s for s in streams if s["codec_type"] == "audio")
+    stereo = track.get("channels") == 2
     raw = sp.check_output(
         [
             "ffmpeg",
@@ -119,7 +120,7 @@ def read(path):
             "-map",
             "0:a:0",
             "-ac",
-            "1",
+            "2" if stereo else "1",
             "-ar",
             "48000",
             "-f",
@@ -127,7 +128,87 @@ def read(path):
             "-",
         ]
     )
-    return np.frombuffer(raw, "f"), streams, float(track.get("start_time", 0))
+    audio = np.frombuffer(raw, "f")
+    if stereo:
+        # The MixPre can provide one mic and one empty channel. Averaging
+        # those halves the click amplitude relative to mono calibration.
+        left, right = audio.reshape(-1, 2).T
+        if not right.any():
+            audio = left.copy()
+        elif not left.any():
+            audio = right.copy()
+        else:
+            audio = (left + right) * 0.5
+    return audio, streams, float(track.get("start_time", 0))
+
+
+CHECK_THRESHOLD = 0.14
+
+
+def try_repair(x, group, offset):
+    # Only repair a local copy. A detector can stop firing even when a sound
+    # remains audible, so also measure the weakest reduction at a burst core.
+    lo = max(0, group[0][0] - RATE // 10)
+    before = x[lo : group[-1][0] + RATE // 10]
+    local = [(i - lo, s, fix) for i, s, fix in group]
+    after = apply(before, [local])
+    filtered = sosfiltfilt(BAND, np.stack([before, after]))
+    drops = []
+    for i, _, _ in local:
+        rms = np.sqrt(np.mean(filtered[:, i - 48 : i + 48] ** 2, axis=1))
+        drops.append(20 * np.log10((rms[0] + 1e-9) / (rms[1] + 1e-9)))
+    # Rescan at the detector floor within 12 ms of the repaired bursts.
+    residual = any(
+        abs(pos - i) <= RATE * 0.012 for pos, _, _ in bursts(after) for i, _, _ in local
+    )
+    return {
+        "times": [round(offset + i / RATE, 6) for i, _, _ in group],
+        "score": round(sum(s for _, s, _ in group), 5),
+        "weakestDropDb": round(float(min(drops)), 2),
+        "residual": residual,
+        "needsReview": residual or float(min(drops)) < 6,
+    }
+
+
+def warning(groups):
+    def cluster(items, count, message):
+        times = sorted(g["times"][0] for g in items)
+        for i in range(len(times) - count + 1):
+            if times[i + count - 1] - times[i] <= 60:
+                examples = ", ".join(f"{t:.3f}s" for t in times[i : i + min(count, 5)])
+                return f"{message}  {examples}"
+        return None
+
+    return cluster(
+        [g for g in groups if g["needsReview"]],
+        3,
+        "Multiple clicks may survive repair. Listen before continuing.",
+    ) or cluster(groups, 10, "Frequent click candidates. Check the recording environment.")
+
+
+def check(path, x, groups, offset, threshold):
+    if not len(x):
+        raise ValueError("Empty mic track")
+    results = [try_repair(x, group, offset) for group in groups]
+    alert = warning(results)
+    report = {
+        "source": path.name,
+        "durationSec": len(x) / RATE,
+        "audioStartSec": offset,
+        "threshold": threshold,
+        "warning": alert,
+        "groups": results,
+    }
+    dest = path.with_suffix(".declick.json")
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / dest.name
+        staged.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        staged.replace(dest)
+    label = f"{path.parent.name}/{path.name}"
+    if alert:
+        print(f"WARN  {label}  {alert}")
+    else:
+        print(f"Declick  {label}  {len(results)} strong group(s), no pattern flagged.")
 
 
 def export(path, streams, audio):
@@ -420,14 +501,20 @@ def main():
         epilog="Review and export accepted repairs (OBS 48 kHz mono MKV)\n  declick take.mkv\n"
         "  Click Voice for original, Shift+click Voice for repaired, or click Removed for diff.\n"
         "Review already synchronized footage\n  declick --video-offset-ms 0 take.mkv\nScan without writing files\n  declick --scan *.mkv\n"
+        "Check strong groups and write a trial repair report beside the take\n  declick --check take-001/nocursor.mov\n"
         "Include weaker bursts during speech\n  declick --scan --threshold .05 take.mov",
     )
-    parser.add_argument("--scan", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scan", action="store_true")
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="write .declick.json without changing audio",
+    )
     parser.add_argument(
         "--threshold",
         type=float,
-        default=0.08,
-        help="minimum group score (default .08)",
+        help="minimum group score (.14 for --check, .08 otherwise)",
     )
     parser.add_argument(
         "--video-offset-ms",
@@ -436,14 +523,20 @@ def main():
     )
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
-    if not args.scan and len(args.files) > 1:
-        parser.error("Use --scan for multiple recordings")
+    if args.threshold is None:
+        args.threshold = CHECK_THRESHOLD if args.check else 0.08
+    if not (args.scan or args.check) and len(args.files) > 1:
+        parser.error("Use --scan or --check for multiple recordings")
     failed = False
     for path in args.files:
-        print(f"Scanning {path.name}", flush=True)
+        if not args.check:
+            print(f"Scanning {path.name}", flush=True)
         try:
             x, streams, offset = read(path)
             groups = scan(x, args.threshold)
+            if args.check:
+                check(path, x, groups, offset, args.threshold)
+                continue
         except (StopIteration, OSError, sp.CalledProcessError, ValueError) as exc:
             print(f"{path}: {exc or 'check audio track'}", file=sys.stderr)
             failed = True
