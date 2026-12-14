@@ -16,6 +16,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     private let dir: URL
     private var videoURL: URL { dir.appendingPathComponent("nocursor.mov") }
     private var cursorsDir: URL { dir.appendingPathComponent("cursors") }
+    private var retakes: [Double] = []
+    var retakeSeconds: [Double] { queue.sync { retakes } }
     private var clicks: [[String: Any]] = []
     private var writer: AVAssetWriter!
     private var input: AVAssetWriterInput!
@@ -73,6 +75,15 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
                 if let camera = self.camera { camera.addStats(to: &stats) }
                 continuation.resume(returning: stats)
             }
+        }
+    }
+
+    func flagRetake(at time: CFTimeInterval) {
+        queue.async {
+            guard self.started, !self.closed, time >= self.clockOrigin else { return }
+            let offset = time - self.clockOrigin
+            self.retakes.append(offset)
+            print(String(format: "🚩 %@  retake at %.3f s", self.dir.lastPathComponent, offset))
         }
     }
 
@@ -399,7 +410,7 @@ struct ClickChecks: Sendable {
 }
 
 enum TakeAction: String, CaseIterable {
-    case toggle, love, maybe, trash, production, preview
+    case toggle, love, maybe, trash, production, preview, retake
 
     var key: UInt32 {
         switch self {
@@ -407,6 +418,7 @@ enum TakeAction: String, CaseIterable {
         case .love: UInt32(kVK_ANSI_L)
         case .maybe: UInt32(kVK_ANSI_M)
         case .trash: UInt32(kVK_ANSI_T)
+        case .retake: UInt32(kVK_ANSI_R)
         case .production: UInt32(kVK_ANSI_N)
         }
     }
@@ -417,7 +429,7 @@ enum TakeAction: String, CaseIterable {
 
     // Record and preview both use P with different modifiers.
     var hotKeyID: UInt32 { (modifiers << 8) | key }
-    var label: String? { self == .toggle || self == .preview ? nil : rawValue }
+    var label: String? { self == .toggle || self == .preview || self == .retake ? nil : rawValue }
     var skipsDeclick: Bool { self == .trash || self == .production }
     var shortcut: String {
         if self == .toggle { return "⌥P" }
@@ -520,7 +532,8 @@ struct RecordCLI {
                   let action = TakeAction.allCases.first(where: { $0.hotKeyID == id.id })
             else { return OSStatus(eventNotHandledErr) }
             let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
-            Task { @MainActor in await RecordCLI.handle(action, down: down) }
+            let time = GetEventTime(event)
+            Task { @MainActor in await RecordCLI.handle(action, down: down, time: time) }
             return noErr
         }, events.count, &events, nil, nil)
         guard handler == noErr else { throw RecorderError("Cannot install recorder shortcuts") }
@@ -564,6 +577,7 @@ struct RecordCLI {
         print("Main display \(screen.width)×\(screen.height) at 30 fps, default microphone.")
         if mode != .screen { print("Camera: Cam Link 4K 1080p30 \(CameraPixels.selected.description). HDMI audio: \(mode == .clap ? "on" : "off").") }
         print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
+        print("⌃⌥⇧⌘R flags a retake and keeps recording.")
         print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash   ⌃⌥⇧⌘N production note")
     }
 
@@ -577,9 +591,13 @@ struct RecordCLI {
         exit(failed ? 1 : 0)
     }
 
-    static func handle(_ action: TakeAction, down: Bool) async {
+    static func handle(_ action: TakeAction, down: Bool, time: CFTimeInterval = CACurrentMediaTime()) async {
         if !down { held.remove(action); return }
         guard held.insert(action).inserted, !isToggling, !quitting else { return }
+        if action == .retake {
+            currentTake?.recorder.flagRetake(at: time)
+            return
+        }
         if action == .preview {
             if currentTake == nil { preview?.switchDisplay() }
             return
@@ -620,7 +638,7 @@ struct RecordCLI {
             else { report("\(take.dirName)  \(health.summary)") }
         } catch { report(error.localizedDescription) }
 
-        saveTake(take.dirName, action: action, metadata: [
+        saveTake(take.dirName, action: action, retakes: take.recorder.retakeSeconds, metadata: [
             "index": take.index, "ok": ok,
             "startedAt": ISO8601DateFormatter().string(from: take.startedAtWall),
             "startedAtSessionSec": take.startedAtSessionSec, "stoppedAtSessionSec": stopped,
@@ -628,8 +646,9 @@ struct RecordCLI {
         ])
     }
 
-    static func saveTake(_ original: String, action: TakeAction, metadata: [String: Any]) {
+    static func saveTake(_ original: String, action: TakeAction, retakes: [Double] = [], metadata: [String: Any]) {
         var entry = metadata
+        if !retakes.isEmpty { entry["retakeSeconds"] = retakes }
         var name = original
         if action == .production {
             // Keep notes in Finder order. The manifest remains authoritative if the rename fails.

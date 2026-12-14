@@ -86,10 +86,16 @@ Create an automatically named recording folder
 Stream Deck buttons (System > Hotkey, icons in stream-deck/)
   Option+P                 Start a take or pause without a label
   Ctrl+Option+Shift+Cmd+P  Switch the idle preview between displays
+  Ctrl+Option+Shift+Cmd+R  Flag a retake without stopping or labeling
   Ctrl+Option+Shift+Cmd+L  Stop and mark love
   Ctrl+Option+Shift+Cmd+M  Stop and mark maybe
   Ctrl+Option+Shift+Cmd+T  Stop and mark trash, keep media and skip Declick
   Ctrl+Option+Shift+Cmd+N  Stop and keep a production note outside the edit
+
+Flag quick corrections during a take
+  ./slop-recorder --camera "$HOME/Movies/module/demo"
+  Press Option+P, then Ctrl+Option+Shift+Cmd+R for each retry. Keep talking.
+  Stop as usual. Find retakeSeconds in session.json.
 
 Record a video note for the editor
   ./slop-recorder --camera --preview-main "$HOME/Movies/module/A/session-02"

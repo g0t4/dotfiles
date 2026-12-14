@@ -113,10 +113,17 @@ Create **System → Hotkey** buttons. Drag the PNGs from
 | Icon | Hotkey | Action |
 | --- | --- | --- |
 | ![Record or pause](stream-deck/record-pause.png) | **⌥P** | Start a new take or stop without a label |
+| ![Retake](stream-deck/retake.png) | **⌃⌥⇧⌘R** | Flag a correction and keep recording |
 | ![Love](stream-deck/love.png) | **⌃⌥⇧⌘L** | Stop and mark `love` |
 | ![Maybe](stream-deck/maybe.png) | **⌃⌥⇧⌘M** | Stop and mark `maybe` |
 | ![Trash](stream-deck/trash.png) | **⌃⌥⇧⌘T** | Stop and mark `trash`, keep the files and skip Declick |
 | ![Production note](stream-deck/production.png) | **⌃⌥⇧⌘N** | Stop and keep a video note for the editor. Skip Declick. |
+
+Press **⌃⌥⇧⌘R** when you stumble, then repeat the line. Each press adds a
+review point. Holding the key adds just one. Idle presses do nothing.
+Stopping the take saves its offsets from movie start in `session.json`,
+for example `"retakeSeconds": [4.52, 18.31]`. Flags leave the label, media
+and Declick policy alone. Check the surrounding speech before choosing a cut.
 
 The four label shortcuts use Control, Option, Shift and Command together.
 They do nothing while idle. After stopping, wait for the capture result,

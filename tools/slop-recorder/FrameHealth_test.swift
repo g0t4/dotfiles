@@ -24,7 +24,8 @@ struct FrameHealthTest {
             let tmp = root.appendingPathComponent("button-tests")
             RecordCLI.session = try RecordingSession(tmp)
             precondition(TakeAction.production.shortcut == "⌃⌥⇧⌘N")
-            for action in [TakeAction.love, .maybe, .trash, .production] {
+            precondition(TakeAction.retake.shortcut == "⌃⌥⇧⌘R" && TakeAction.retake.label == nil)
+            for action in [TakeAction.retake, .love, .maybe, .trash, .production] {
                 await RecordCLI.handle(action, down: true)
                 await RecordCLI.handle(action, down: false)
                 precondition(RecordCLI.currentTake == nil && RecordCLI.session.takes.isEmpty)
@@ -34,12 +35,15 @@ struct FrameHealthTest {
                 let (_, take) = try RecordCLI.session.reserve()
                 let name = take.lastPathComponent
                 try FileManager.default.copyItem(atPath: args[5], toPath: take.appendingPathComponent("nocursor.mov").path)
-                RecordCLI.saveTake(name, action: action, metadata: ["ok": true, "index": index + 1, "stoppedAtSessionSec": Double(index + 1)])
+                RecordCLI.saveTake(name, action: action, retakes: index == 1 ? [0.25, 0.75] : [],
+                                   metadata: ["ok": true, "index": index + 1, "stoppedAtSessionSec": Double(index + 1)])
             }
             await checks.drain()
             let session = try Data(contentsOf: tmp.appendingPathComponent("session.json"))
             let manifest = try JSONSerialization.jsonObject(with: session) as! [String: Any]
             let entries = manifest["takes"] as! [[String: Any]]
+            precondition(entries[1]["retakeSeconds"] as? [Double] == [0.25, 0.75])
+            precondition(entries.filter { $0["retakeSeconds"] != nil }.count == 1)
             precondition(entries.count == 5 && entries[0]["label"] == nil)
             precondition(entries.compactMap { $0["label"] as? String } == ["love", "trash", "production", "maybe"])
             for (index, entry) in entries.enumerated() {
