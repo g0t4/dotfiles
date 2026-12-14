@@ -93,7 +93,7 @@ Create **System → Hotkey** buttons. Drag the PNGs from
 | ![Love](stream-deck/love.png) | **⌃⌥⇧⌘L** | Stop and mark `love` |
 | ![Maybe](stream-deck/maybe.png) | **⌃⌥⇧⌘M** | Stop and mark `maybe` |
 | ![Trash](stream-deck/trash.png) | **⌃⌥⇧⌘T** | Stop and mark `trash`, keep the files and skip Declick |
-| Production note | **⌃⌥⇧⌘N** | Stop and keep a video note for the editor. Skip Declick. |
+| ![Production note](stream-deck/production.png) | **⌃⌥⇧⌘N** | Stop and keep a video note for the editor. Skip Declick. |
 
 The four label shortcuts use Control, Option, Shift and Command together.
 They do nothing while idle. After stopping, wait for the capture result,
