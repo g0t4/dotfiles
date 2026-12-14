@@ -33,6 +33,8 @@ class Review(Window):
         self.playlist_moves = []
         self.word_toggles = 0
         self.wave = SimpleNamespace(cycle_zoom=lambda: self.zooms.append('cycle'), scroll_playhead=self.scrolls.append)
+        self.opened = []
+        self.open_full_take = lambda: self.opened.append(True)
         self.cuts = []
         self.wave.jump_cut = self.cuts.append
         self.wave.take_at = lambda pos: TakeSpan(10, 1, 5, 2, "Opening")
@@ -95,9 +97,9 @@ QTest.keyClick(window.input, Qt.Key.Key_Home)
 QTest.keyClick(window.input, Qt.Key.Key_End)
 assert window.input.toPlainText() == '?tlbggG'
 assert window.edges == []
-QTest.keyClicks(window.input, '[]y')
-assert window.input.toPlainText().endswith('[]y')
-assert not window.cuts and not window.status.text()
+QTest.keyClicks(window.input, '[]yf')
+assert window.input.toPlainText().endswith('[]yf')
+assert not window.cuts and not window.status.text() and not window.opened
 QTest.keyClick(window.input, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
 assert window.seconds == []
 assert window.word_toggles == 0
@@ -135,8 +137,8 @@ QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
 QTest.keyClick(window.button, Qt.Key.Key_T)
 assert window.speeds == [1, 1, -1, 0]
 assert window.playlist_moves == [1, -1]
-QTest.keyClicks(window.button, '[]y')
-assert window.cuts == [-1, 1]
+QTest.keyClicks(window.button, '[]yf')
+assert window.cuts == [-1, 1] and window.opened == [True]
 assert app.clipboard().text() == 'Take 010 @ 00:02.500 · Edit 00:01.500'
 assert window.zooms == ['cycle']
 assert window.scrolls == [1, -1]

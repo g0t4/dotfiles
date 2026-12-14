@@ -34,6 +34,7 @@ from chat import Chat, request_content
 from chat_theme import append_markdown, apply_chat_theme, trace_link
 from commands import Commands, apply_bundle_tool_path
 from diagnostics import scan as scan_diagnostics
+from full_take import FullTake, take_directory
 from inspection import FrameStrip
 from media import Media, waveform
 from player import Player
@@ -180,6 +181,11 @@ class Window(QMainWindow):
             self.next_video_button,
         ):
             playlist_controls.addWidget(widget)
+        self.full_take_button = QPushButton("Full take · F")
+        self.full_take_button.setToolTip("Open the camera take at the playhead (F)")
+        self.full_take_button.clicked.connect(self.open_full_take)
+        self.full_take_button.hide()
+        playlist_controls.addWidget(self.full_take_button)
         layout.addLayout(playlist_controls)
         self.update_playlist_controls()
         review = QHBoxLayout()
@@ -302,7 +308,7 @@ class Window(QMainWindow):
 
         if (
             isinstance(watched, QWidget)
-            and watched.window().objectName() == "shortcutHelp"
+            and watched.window().objectName() in ("shortcutHelp", "fullTake")
         ):
             return super().eventFilter(watched, event)
         if (
@@ -380,6 +386,9 @@ class Window(QMainWindow):
                 self.jump_one_second(-1 if key == Qt.Key.Key_Left else 1)
             elif not modifiers and key in (Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight):
                 self.wave.jump_cut(-1 if key == Qt.Key.Key_BracketLeft else 1)
+            elif key == Qt.Key.Key_F and not modifiers:
+                if not event.isAutoRepeat():
+                    self.open_full_take()
             elif key == Qt.Key.Key_Y and not modifiers:
                 self.copy_take_reference()
             elif key == Qt.Key.Key_T and not modifiers:
@@ -642,6 +651,20 @@ class Window(QMainWindow):
             return
         engine = self.player.engine
         self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
+        self.full_take_button.setVisible(bool(self.wave.takes))
+
+    def open_full_take(self):
+        position = self.player.position
+        span = self.wave.take_at(position)
+        if not span:
+            self.status.setText("No take chapter at the playhead.")
+            return
+        directory = take_directory(self.path, span.number)
+        if not (directory / "camera.mov").is_file():
+            self.status.setText(f"Missing camera movie in {directory}")
+            return
+        self.player.engine.pause = True
+        FullTake(self, directory, span, position).open()
 
     def copy_take_reference(self):
         position = self.player.position
@@ -890,6 +913,9 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         self.closed = True
         QApplication.instance().removeEventFilter(self)
+        for popup in self.findChildren(FullTake):
+            if not popup.closed:
+                popup.reject()
         self.dictation.close()
         self.chat.video.commands.stop()
         self.commands.stop()

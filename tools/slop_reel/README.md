@@ -86,6 +86,20 @@ title. Outside chat, press `[` or `]` to jump to the previous or next take
 start. Press **Y** to copy the playhead reference, for example
 `Take 028 @ 00:00.733 · Edit 01:55.033`.
 
+Press **F** or click **Full take** to pause the edit and open the full camera
+recording at the corresponding source time. The green waveform region shows
+the portion used by this cut. Click to seek, use Space for playback, Left or
+Right for individual frames, **M** for zoom, and **Esc** to return to the
+paused review. **Y** copies the source position and includes the edit time
+when inside that cut.
+
+For `M1-01-takes.mp4`, Slop Reel looks in the sibling `M1-01/take-028/`
+for take 28. A review inside the project can also sit beside the take folders.
+The popup plays `camera.mov` directly and pairs it with the left mic channel
+of `nocursor.mov` when present. Playback and the waveform use the M1 setup's
+fixed +90 ms mic delay. The chapter timestamps always refer to the camera.
+No additional movies are created.
+
 To add these chapters to a review, save the cut list as `cuts.json`. Each
 `start` is a time in the edit and `source` is the corresponding time in that
 take's camera file. Both use seconds. List cuts in playback order, including

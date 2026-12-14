@@ -122,7 +122,7 @@ class Media:
 WAVEFORM_PEAKS_PER_SECOND = 500
 
 
-def waveform(path, commands=None):
+def waveform(path, commands=None, *, mic_delay_ms=None):
     """Reduce native-rate PCM into fixed 2 ms peak buckets on the media timeline."""
     commands = commands or Commands()
 
@@ -145,6 +145,9 @@ def waveform(path, commands=None):
     if not info["streams"]:
         return duration, []
     sample_rate = int(info["streams"][0]["sample_rate"])
+    filters = "aresample=first_pts=0"
+    if mic_delay_ms is not None:
+        filters = f"pan=mono|c0=c0,{filters},adelay={mic_delay_ms}"
     boundaries = [
         tick * sample_rate // WAVEFORM_PEAKS_PER_SECOND
         for tick in range(WAVEFORM_PEAKS_PER_SECOND + 1)
@@ -161,7 +164,7 @@ def waveform(path, commands=None):
             "-ac",
             "1",
             "-af",
-            "aresample=first_pts=0",
+            filters,
             "-f",
             "f32le",
             "pipe:1",

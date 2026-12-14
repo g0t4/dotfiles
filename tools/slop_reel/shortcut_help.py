@@ -22,6 +22,7 @@ class ShortcutHelp(ShortcutReference):
             (command + "← / →", "Previous / next video in the playlist"),
             ("M", "Cycle waveform timeline zoom"),
             ("[ / ]", "Previous / next take boundary"),
+            ("F", "Open full take at playhead · Esc to return"),
             ("Y", "Copy take, camera time and edit time"),
             (
                 "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
@@ -66,6 +67,7 @@ class ShortcutHelp(ShortcutReference):
             [{ctrl, k.Key_Left}, {ctrl, k.Key_Right}],
             [{k.Key_M}],
             [{k.Key_BracketLeft}, {k.Key_BracketRight}],
+            [{k.Key_F}],
             [{k.Key_Y}],
             [{alt, k.Key_Left}, {alt, k.Key_Right}],
             [{k.Key_T}],

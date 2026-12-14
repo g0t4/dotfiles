@@ -36,6 +36,7 @@ class Waveform(QWidget):
         self.breaths_visible = False
         self.breaths = ()
         self.diagnostics = ()
+        self.used_range = None
         self.takes = ()
         self.take_starts = ()
         self.background = None
@@ -172,6 +173,11 @@ class Waveform(QWidget):
         if self.words_visible:
             top += p.fontMetrics().height() + 17
         mid = (top + bottom) // 2
+        if self.used_range:
+            left, right = map(self.x_at, self.used_range)
+            p.fillRect(left, top, right - left, bottom - top, QColor("#193934"))
+            for edge in (left, right):
+                p.fillRect(edge, top, 2, bottom - top, QColor("#67d7bd"))
         self.draw_diagnostics(p, top, bottom)
         if self.breaths_visible:
             self.draw_breaths(p, top, bottom)
