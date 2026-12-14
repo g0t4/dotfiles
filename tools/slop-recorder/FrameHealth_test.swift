@@ -14,6 +14,7 @@ struct FrameHealthTest {
         precondition(counts.outputDrops == 7 && counts.firstDropSeconds == 1.0 / 30)
 
         let args = CommandLine.arguments
+        try await testCameraChroma(in: URL(fileURLWithPath: args[5]).deletingLastPathComponent())
         testCameraPreview()
         try await testPreflight(microphone: URL(fileURLWithPath: args[5]))
         if let checks = RecordCLI.checks {

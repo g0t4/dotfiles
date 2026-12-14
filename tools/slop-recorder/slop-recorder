@@ -13,6 +13,7 @@ while (( $# )); do
             if [[ $mode != --screen ]]; then echo "Choose one camera mode." >&2; exit 2; fi
             mode=$1 ;;
         --test) test_mode=1 ;;
+        --nv12) export SLOP_NV12=1 ;;
         --no-preview) export SLOP_NO_PREVIEW=1 ;;
         --no-declick) check_clicks=0 ;;
         --test-all)
@@ -41,6 +42,11 @@ Check device paths and screen video without recording the mic or camera
 Include the Cam Link in a temporary test or a new session
   ./slop-recorder --camera --test
   ./slop-recorder --camera "$HOME/Movies/demo-camera"
+
+Compare default 4:2:2 capture with the previous 4:2:0 input
+  ./slop-recorder --test-all
+  ./slop-recorder --nv12 --test-all
+  ./slop-recorder --camera --nv12 "$HOME/Movies/camera-420"
 
 Check framing on a second display between takes (default with either camera mode)
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"

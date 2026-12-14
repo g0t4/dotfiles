@@ -345,7 +345,7 @@ extension Recorder {
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         if captureMic { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
         if mode != .screen {
-            print("Opening Cam Link 4K at 1080p30, ProRes 422 LT…")
+            print("Opening Cam Link 4K at 1080p30 \(CameraPixels.selected.description), ProRes 422 LT…")
             camera = try await Camera.open(dir: dir, includeHDMI: mode == .clap)
         }
         do { try await stream.startCapture() }
@@ -552,7 +552,7 @@ struct RecordCLI {
         }
         print("Project: \(projectDir.path)")
         print("Main display \(main.width)x\(main.height) at 30 fps, default microphone.")
-        if mode != .screen { print("Camera: Cam Link 4K 1080p30. HDMI audio: \(mode == .clap ? "on" : "off").") }
+        if mode != .screen { print("Camera: Cam Link 4K 1080p30 \(CameraPixels.selected.description). HDMI audio: \(mode == .clap ? "on" : "off").") }
         print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
         print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash (skip Declick)")
     }

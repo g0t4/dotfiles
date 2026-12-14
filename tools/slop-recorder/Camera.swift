@@ -1,11 +1,26 @@
 import AVFoundation
-import Foundation
+import AppKit
+
+enum CameraPixels: String {
+    case yuvs, nv12 = "420v"
+
+    var type: OSType {
+        switch self {
+        case .yuvs: kCVPixelFormatType_422YpCbCr8_yuvs
+        case .nv12: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        }
+    }
+
+    var description: String { self == .yuvs ? "yuvs (4:2:2)" : "420v (4:2:0)" }
+    static let selected: CameraPixels = ProcessInfo.processInfo.environment["SLOP_NV12"] == "1" ? .nv12 : .yuvs
+}
 
 // The camera has its own clock. Check differences between adjacent timestamps
 // instead of forcing them onto the phase of the screen's 30 Hz timer.
 struct CameraHealth: Codable {
     let name: String
     let fps: Double
+    var capturePixelFormat: String?
     var firstSeconds: Double?
     var lastSeconds: Double?
     var largestIntervalSeconds = 0.0
@@ -74,7 +89,8 @@ struct CameraHealth: Codable {
 
     var summary: String {
         let start = savedFirstSeconds.map { String(format: "%.1f ms", $0 * 1000) } ?? "unknown"
-        return "Camera \(saved)/\(accepted) saved, first PTS \(start), source gaps \(gaps), " +
+        let pixels = capturePixelFormat.map { " \($0)" } ?? ""
+        return "Camera\(pixels) \(saved)/\(accepted) saved, first PTS \(start), source gaps \(gaps), " +
             "saved gaps \(savedGaps), dropped callbacks \(droppedCallbacks), rejected \(rejected)." +
             (expectsHDMI ? " HDMI audio buffers \(hdmiBuffers), rejected \(hdmiRejected)." : "") +
             (error.map { " " + $0 } ?? "")
@@ -82,6 +98,11 @@ struct CameraHealth: Codable {
 }
 
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+    static var videoSettings: [String: Any] {
+        [AVVideoCodecKey: AVVideoCodecType.proRes422LT, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080]
+    }
+
+    private let settings: Source
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "slop-recorder.camera", qos: .userInitiated)
     private let output = AVCaptureVideoDataOutput()
@@ -110,13 +131,31 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         let format: AVCaptureDevice.Format
         let rate: AVFrameRateRange
 
+        // A converted output buffer alone does not prove the device switched.
+        func verify() throws {
+            let active = device.activeFormat.formatDescription
+            guard active.mediaSubType.rawValue == CameraPixels.selected.type,
+                  active.dimensions.width == 1920, active.dimensions.height == 1080,
+                  device.activeVideoMinFrameDuration == rate.minFrameDuration,
+                  device.activeVideoMaxFrameDuration == rate.minFrameDuration else {
+                throw RecorderError("Cam Link did not stay at 1080p30 \(CameraPixels.selected.rawValue). Check other camera apps.")
+            }
+        }
+
         func configure() throws {
             // OBS can hold the configuration lock while the device supports
             // shared capture. Leave a correctly configured device alone.
             if device.activeFormat != format || device.activeVideoMinFrameDuration != rate.minFrameDuration ||
                 device.activeVideoMaxFrameDuration != rate.minFrameDuration {
                 do { try device.lockForConfiguration() }
-                catch { throw RecorderError("Cannot set Cam Link to 1080p30. Close other camera apps and retry. " + error.localizedDescription) }
+                catch {
+                    let reason = "Cannot set Cam Link to 1080p30 \(CameraPixels.selected.rawValue)."
+                    if let pid = (error as NSError).userInfo[AVErrorPIDKey] as? NSNumber,
+                       let app = NSRunningApplication(processIdentifier: pid.int32Value)?.localizedName {
+                        throw RecorderError("\(reason) \(app) holds the camera settings lock. Quit \(app) and retry.")
+                    }
+                    throw RecorderError("\(reason) Close other camera apps and retry. " + error.localizedDescription)
+                }
                 defer { device.unlockForConfiguration() }
                 device.activeFormat = format
                 device.activeVideoMinFrameDuration = rate.minFrameDuration
@@ -134,23 +173,21 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         guard let format = device.formats.first(where: {
             let desc = $0.formatDescription
             return desc.dimensions.width == 1920 && desc.dimensions.height == 1080 &&
-                desc.mediaSubType.rawValue == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange &&
+                desc.mediaSubType.rawValue == CameraPixels.selected.type &&
                 $0.videoSupportedFrameRateRanges.contains { abs($0.maxFrameRate - 30) < 0.01 }
         }), let rate = format.videoSupportedFrameRateRanges.first(where: { abs($0.maxFrameRate - 30) < 0.01 }) else {
-            throw RecorderError("Cam Link does not offer 1080p30 NV12")
+            throw RecorderError("Cam Link does not offer 1080p30 \(CameraPixels.selected.rawValue)")
         }
         return Source(device: device, format: format, rate: rate)
     }
 
     init(dir: URL, includeHDMI: Bool) throws {
-        let settings = try Self.source()
+        settings = try Self.source()
         let device = settings.device
         health = CameraHealth(name: device.localizedName, fps: settings.rate.maxFrameRate)
         url = dir.appendingPathComponent("camera.mov")
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.proRes422LT, AVVideoWidthKey: 1920, AVVideoHeightKey: 1080
-        ])
+        input = AVAssetWriterInput(mediaType: .video, outputSettings: Self.videoSettings)
         super.init()
         input.expectsMediaDataInRealTime = true
         input.mediaTimeScale = 60000
@@ -190,7 +227,10 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             health.expectsHDMI = true
         }
         try settings.configure()
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+        guard output.availableVideoPixelFormatTypes.contains(CameraPixels.selected.type) else {
+            throw RecorderError("AVFoundation cannot deliver \(CameraPixels.selected.rawValue) camera buffers")
+        }
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: CameraPixels.selected.type]
     }
 
     static func open(dir: URL, includeHDMI: Bool) async throws -> Camera {
@@ -201,6 +241,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
         let camera = try Camera(dir: dir, includeHDMI: includeHDMI)
         camera.session.startRunning()
         do {
+            try camera.settings.verify()
             for _ in 0..<100 {
                 if camera.queue.sync(execute: { camera.warmup.count >= 3 }) {
                     guard camera.writer.startWriting() else {
@@ -210,7 +251,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
                 }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            throw RecorderError("No usable Cam Link frames after 5 seconds. Check camera power and HDMI.")
+            let message = camera.queue.sync { camera.health.error }
+            throw RecorderError(message ?? "No usable Cam Link frames after 5 seconds. Check camera power and HDMI.")
         } catch {
             camera.cancel()
             throw error
@@ -255,6 +297,12 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCa
             health.error = "Unexpected camera format or clock"
             return
         }
+        guard let buffer = frame.imageBuffer,
+              CVPixelBufferGetPixelFormatType(buffer) == CameraPixels.selected.type else {
+            health.error = "Expected \(CameraPixels.selected.rawValue) camera buffers"
+            return
+        }
+        if health.capturePixelFormat == nil { health.capturePixelFormat = CameraPixels.selected.rawValue }
         lastCallback = CACurrentMediaTime()
         if origin == nil {
             if warmup.count == 6 { warmup.removeFirst() }

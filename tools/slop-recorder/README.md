@@ -89,7 +89,26 @@ Compare the two audio peaks against the first camera frame with the board shut. 
 ./slop-recorder --camera "$HOME/Movies/demo-camera"
 ```
 
-This mode skips HDMI audio. Both camera modes select a single Cam Link 4K by name and request 1920×1080 NV12 at 30 fps. Camera video goes to `camera.mov` using ProRes 422 LT. Allow extra disk space. Camera checks in `frames.json` cover source and saved timestamp gaps, dropped callbacks, rejected writes and track coverage. Frames arrive independently of the screen timer. Different frame counts are normal. These checks cannot tell whether the camera is showing a live picture or a static HDMI image.
+This mode skips HDMI audio. Both camera modes select a single Cam Link 4K by name and request 1920×1080 at 30 fps with 8-bit 4:2:2 input (`yuvs`). Camera video goes to `camera.mov` using ProRes 422 LT. Allow extra disk space. Camera checks in `frames.json` cover source and saved timestamp gaps, dropped callbacks, rejected writes and track coverage. Frames arrive independently of the screen timer. Different frame counts are normal. These checks cannot tell whether the camera is showing a live picture or a static HDMI image.
+
+### Compare Cam Link formats
+
+Preview and capture use the same format. At startup both check the active
+device format and frame rate. During recording the recorder also checks each
+incoming pixel buffer. See `camera.capturePixelFormat` in `frames.json` for
+the input format. The ProRes file alone cannot tell you which input was used.
+
+If another app holds the camera settings, close it before switching. To test
+both formats or explicitly use the previous 8-bit 4:2:0 input (`420v`, NV12)
+
+```sh
+./slop-recorder --test-all
+./slop-recorder --nv12 --test-all
+./slop-recorder --camera --nv12 "$HOME/Movies/camera-420"
+```
+
+Both paths write ProRes 422 LT. The encoder cannot recover color detail
+already lost upstream. The recorder leaves the source transfer tags alone.
 
 ### Check framing between takes
 

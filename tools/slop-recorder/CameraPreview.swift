@@ -19,6 +19,8 @@ private final class PreviewFeed: @unchecked Sendable {
         session.commitConfiguration()
         try Task.checkCancellation()
         session.startRunning()
+        do { try source.verify() }
+        catch { session.stopRunning(); throw error }
         guard session.isRunning else { throw RecorderError("Cam Link preview did not start") }
     }
 
