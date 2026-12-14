@@ -182,7 +182,7 @@ class Window(QMainWindow):
         ):
             playlist_controls.addWidget(widget)
         self.full_take_button = QPushButton("Full take · F")
-        self.full_take_button.setToolTip("Open the camera take at the playhead (F)")
+        self.full_take_button.setToolTip("Open screen and camera at the playhead (F)")
         self.full_take_button.clicked.connect(self.open_full_take)
         self.full_take_button.hide()
         playlist_controls.addWidget(self.full_take_button)

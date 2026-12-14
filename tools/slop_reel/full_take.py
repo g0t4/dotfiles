@@ -1,4 +1,4 @@
-"""Peek at the camera and microphone around a cut, on their capture clock."""
+"""Peek at the screen, camera and microphone around a cut, on their capture clock."""
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -18,6 +18,16 @@ from timeline import Waveform
 
 # Cam Link / MixPre calibration used in the M1 camera review.
 MIC_DELAY_MS = 90
+
+# mpv exposes the video from audio_files as vid2. Keep the camera as the
+# primary input so variable camera timestamps still drive frame stepping.
+# Fit the entire desktop even when recording a non-16:9 display.
+DUAL_PREVIEW = (
+    "[vid1]scale=960:540,format=yuv420p,setsar=1,pad=1920:540:960:0[camera];"
+    "[vid2]scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+    "format=yuv420p,setsar=1,pad=960:540:(ow-iw)/2:(oh-ih)/2[screen];"
+    "[camera][screen]overlay=eof_action=repeat[vo]"
+)
 
 
 def take_directory(review, number):
@@ -46,6 +56,12 @@ class FullTake(QDialog):
         engine.rebase_start_time = False
         if mic.is_file():
             engine.audio_files = [str(mic)]
+            engine.lavfi_complex = DUAL_PREVIEW
+            available = parent.screen().availableGeometry()
+            width = min(1680, int(available.width() * 0.9))
+            self.resize(
+                width, min(width * 9 // 32 + 275, int(available.height() * 0.9))
+            )
             engine.audio_delay = MIC_DELAY_MS / 1000
             engine.af = "lavfi=[pan=mono|c0=c0]"
         self.wave = Waveform()

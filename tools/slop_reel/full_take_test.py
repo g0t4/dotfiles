@@ -63,6 +63,8 @@ popup = parent.findChild(full_take.FullTake)
 assert parent.player.engine.pause and popup.player.path == folder / 'camera.mov'
 assert popup.player.engine.audio_files == [str(folder / 'nocursor.mov')]
 assert popup.player.engine.audio_delay == 0.09
+assert popup.player.engine.lavfi_complex == full_take.DUAL_PREVIEW
+assert not popup.player.engine.rebase_start_time
 popup.player.loaded.emit()
 assert popup.player.position == 5 and popup.wave.used_range == (2, 12)
 QTest.keyClick(popup.wave, Qt.Key.Key_Space)
@@ -75,6 +77,10 @@ assert app.clipboard().text() == 'Take 028 @ 00:15.000'
 QTest.keyClick(popup.wave, Qt.Key.Key_Escape)
 assert popup.player.closed and parent.player.position == 14
 app.processEvents()
+(folder / 'nocursor.mov').unlink()
+camera_only = full_take.FullTake(parent, folder, popup.span, 14)
+assert not hasattr(camera_only.player.engine, 'lavfi_complex')
+camera_only.reject()
 jobs[0]((30, []), None)  # A late waveform after Escape must be harmless.
 """
     subprocess.run(
