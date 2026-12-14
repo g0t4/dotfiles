@@ -67,6 +67,7 @@ class Application(QApplication):
     def __init__(self, argv, window_factory=None):
         self.pending = []
         self.windows = []
+        self.current_review = None
         self.ready = False
         self.welcome = None
         self.window_factory = window_factory
@@ -77,11 +78,16 @@ class Application(QApplication):
         self.setStyle("Fusion")
         apply_app_theme(self)
         from restart import RestartController
+        from review_view import ViewServer
+
         self.restart_controller = RestartController(self)
+        self.view_server = ViewServer(self, self.restart_controller.directory)
         self.aboutToQuit.connect(self.close_reviews)
         self.installEventFilter(self)
 
     def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.WindowActivate and watched in self.windows:
+            self.current_review = watched
         if (
             event.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
             and event.key() == Qt.Key.Key_F9
@@ -192,6 +198,7 @@ class Application(QApplication):
         self.present(window)
 
     def present(self, window):
+        self.current_review = window
         window.show()
         window.raise_()
         window.activateWindow()
@@ -227,3 +234,5 @@ class Application(QApplication):
     def release_review(self, window):
         if window in self.windows:
             self.windows.remove(window)
+            if self.current_review is window:
+                self.current_review = self.windows[-1] if self.windows else None

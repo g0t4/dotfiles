@@ -38,6 +38,7 @@ class FullTake(QDialog):
         self.span = span
         self.target = span.source_at(position)
         self.closed = False
+        self.mic_delay_ms = None
         mic = directory / "nocursor.mov"
         self.player = Player(directory / "camera.mov", self)
         engine = self.player.engine
@@ -108,6 +109,7 @@ class FullTake(QDialog):
             t["type"] == "audio" and t["selected"] and t["external"]
             for t in engine.track_list
         )
+        self.mic_delay_ms = MIC_DELAY_MS if has_mic else None
         audio = f"Mic +{MIC_DELAY_MS} ms" if has_mic else "No external mic"
         start, end = self.wave.used_range
         self.status.setText(
@@ -125,12 +127,15 @@ class FullTake(QDialog):
     def toggle(self):
         self.player.engine.pause = not self.player.engine.pause
 
-    def copy_reference(self):
-        position = self.player.position
+    def reference_at(self, position):
         start, end = self.wave.used_range
         text = f"{self.span.label} @ {format_timecode(position)}"
         if start <= position < end:
             text += f" · Edit {format_timecode(self.span.start + position - start)}"
+        return text
+
+    def copy_reference(self):
+        text = self.reference_at(self.player.position)
         QApplication.clipboard().setText(text)
         self.status.setText(f"Copied {text}")
 

@@ -123,6 +123,51 @@ for playback. Source times assume straight cuts at normal speed and use
 millisecond precision. Keep this metadata in review copies if take numbers
 and shot descriptions are private.
 
+## Inspect the current view on demand
+
+A local agent can read the last active Slop Reel review while you talk about
+an edit. Each request samples the current playhead once. Playback and focus
+stay where you left them. With several running processes, add `--pid PID`.
+
+```sh
+# Get the playhead, take, camera time and visible timeline as JSON
+slop-reel --state
+
+# Include the player and waveform, or the visible frame comparison
+slop-reel --snapshot /tmp/review.png
+
+# Include controls, diagnostics, visible chat and drafts
+slop-reel --full-ui /tmp/review-ui.png
+```
+
+Both image commands also print the JSON and create a private PNG at a new
+path. No screen recording permission is needed. The app draws its own widgets
+and never samples another window on the desktop. The full UI option includes
+the active take or frame popup over its parent review.
+
+From Python in `tools/slop_reel`, use the standard-library client to keep the
+image in memory.
+
+```python
+from view_client import request_view
+
+state, png = request_view(snapshot=True)  # or full_ui=True
+print(state.get("reference"), state["position"])
+```
+
+All positions are seconds. In the full-take popup, `position` follows the
+camera, `paused_review_time` stays at the original edit playhead, and
+`edit_time` is null outside this cut. A frame comparison includes the center
+frame, displayed frame indices and times, and the diff setting. State and
+pixels are sampled in quick succession. Pause to discuss a specific frame.
+
+Each instance listens on a user-only Unix socket at
+`~/.local/state/slop-reel/view-<pid>.sock`. Any program running as your user
+can request a view. Send one line containing `state`, `snapshot` or `full-ui`.
+Read one UTF-8 JSON line, then exactly `png_bytes` bytes. Errors have an
+`error` field. Slop Reel keeps no snapshot history and offers no streaming
+or playback commands on this socket.
+
 ## Restart after code changes
 
 Press **⇧⌘R**, choose **File → Restart App**, or **Restart App** in Hammerspoon’s action picker

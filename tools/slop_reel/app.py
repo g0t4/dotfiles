@@ -941,9 +941,12 @@ class Window(QMainWindow):
 
 
 def main():
+    import view_client
+
     apply_bundle_tool_path()
     parser = argparse.ArgumentParser(
-        description="Video inspection with local multimodal chat"
+        description="Video inspection with local multimodal chat",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "videos",
@@ -952,7 +955,14 @@ def main():
         help="Videos to open as one review playlist",
     )
     parser.add_argument("--restore-session", type=Path, help=argparse.SUPPRESS)
+    view_client.add_view_options(parser)
     args = parser.parse_args()
+    if args.state or args.snapshot or args.full_ui:
+        if args.videos or args.restore_session:
+            parser.error("Inspect an existing review without opening another video")
+        return view_client.run(args)
+    if args.pid is not None:
+        parser.error("--pid requires --state, --snapshot or --full-ui")
     for video in args.videos:
         if not video.expanduser().is_file():
             parser.error(f"Video does not exist: {video}")
