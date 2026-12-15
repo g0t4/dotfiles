@@ -42,7 +42,7 @@ class Review(Window):
         self.cuts = []
         self.wave.jump_cut = self.cuts.append
         self.wave.take_at = lambda pos: TakeSpan(10, 1, 5, 2, "Opening")
-        self.player = SimpleNamespace(position=1.5)
+        self.player = SimpleNamespace(position=1.5, speed=1, engine=SimpleNamespace(pause=True))
         self.status = QLabel()
         self.words_button = SimpleNamespace(click=self.toggle_words)
         self.log_scale_button = QPushButton('Log scale · L')
@@ -141,6 +141,7 @@ QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
 QTest.keyClick(window.button, Qt.Key.Key_T)
 assert window.speeds == [1, 1, -1, 0]
 assert window.playlist_moves == [1, -1]
+window.wave.takes = [window.wave.take_at(0)]
 QTest.keyClicks(window.button, '[]yf')
 assert window.cuts == [-1, 1] and window.opened == [True]
 assert app.clipboard().text() == 'Take 010 @ 00:02.500 · Edit 00:01.500'

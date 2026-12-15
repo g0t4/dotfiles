@@ -20,6 +20,7 @@ LOG_RANGE_DB = 60
 
 class Waveform(QWidget):
     seek = Signal(float)
+    zoom_changed = Signal(int)
 
     def __init__(self):
         super().__init__()
@@ -135,12 +136,14 @@ class Waveform(QWidget):
         level = min(len(SCALES) - 1, max(0, self.level + direction))
         if level != self.level:
             self.level = level
+            self.zoom_changed.emit(level)
             self.set_start(self.position - self.span / 2)
             self.background = None
             self.update()
 
     def cycle_zoom(self):
         self.level = (self.level + 1) % len(SCALES)
+        self.zoom_changed.emit(self.level)
         self.set_start(self.position - self.span / 2)
         self.background = None
         self.update()

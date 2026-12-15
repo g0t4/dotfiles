@@ -121,8 +121,21 @@ Each entry identifies the take, its position in the edit and the original
 source range. `in_ms` and `out_ms` are absolute camera times in milliseconds.
 Share the file for a batch review, or paste one cut with **Y**.
 
-The adjacent `<video>.review.jsonl` appends one timestamped event per trim,
-reset, approval, withdrawal or P/O preview request. The proposal is the original
+Opening a chaptered take review starts a session in the adjacent
+`<video>.review.jsonl`. Version 2 events include a session ID, UTC timestamp,
+elapsed milliseconds, view and playhead context. Timeline positions use edit
+time. Full Take positions use camera time. Navigation records the starting
+position and requested target or direction. Timeline activity can have a null
+`current` because the rendered movie plays independently of the draft.
+
+The log includes opening and closing views, chapter transitions, playback,
+frame steps, seeks, zoom, display toggles, inspection, copy actions, trim
+changes, resets, approvals and withdrawals. It excludes chat text, raw keys,
+clipboard contents and activity outside the review. Elapsed time includes
+idle time. A preview request and an observed player stop at the end are
+separate events. Neither establishes that the reviewer listened.
+
+The proposal is the original
 chapter range on the source clock. Compare it with the approved range to identify
 cuts accepted as proposed. Check earlier events to distinguish an untouched cut
 from one restored after experimentation. Preview requests record the requested

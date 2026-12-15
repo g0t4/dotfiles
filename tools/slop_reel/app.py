@@ -115,6 +115,8 @@ class Window(QMainWindow):
         )
         self.player = Player(path)
         self.player.navigation.connect(self.clear_change_target)
+        self.player.navigation.connect(lambda action, fields: self.log_review(action, **fields))
+        self.last_span = None
         self.player.failed.connect(lambda error: self.notice("Playback error", error))
         self.change_jobs = Jobs(self)
         self.diagnostic_jobs = Jobs(self)
@@ -129,6 +131,7 @@ class Window(QMainWindow):
         self.breaths_loaded = False
         self.video_duration = None
         self.wave.seek.connect(self.player.seek)
+        self.wave.zoom_changed.connect(lambda level: self.log_review("waveform_zoom", level=level))
         self.player.loaded.connect(self.load_chapters)
         left = QWidget()
         layout = QVBoxLayout(left)
@@ -163,6 +166,12 @@ class Window(QMainWindow):
         self.log_scale_button.setCheckable(True)
         self.log_scale_button.setToolTip("Toggle logarithmic waveform amplitude (L)")
         self.log_scale_button.toggled.connect(self.wave.set_log_scale)
+        for name, button in (
+            ("words", self.words_button),
+            ("breaths", self.breaths_button),
+            ("log_scale", self.log_scale_button),
+        ):
+            button.clicked.connect(lambda checked, name=name: self.log_review(name, enabled=checked))
         controls.addWidget(self.log_scale_button)
         help_button = QPushButton("?")
         help_button.setFixedWidth(32)
@@ -220,6 +229,10 @@ class Window(QMainWindow):
         self.timecode_actions = copy_timecode_actions(
             self, lambda: self.player.position, self.status.setText
         )
+        for action in self.timecode_actions:
+            action.triggered.connect(
+                lambda checked, action=action: self.log_review("copy_timecode", action=action.text())
+            )
         self.status.setOpenExternalLinks(False)
         self.status.linkActivated.connect(self.copy_trace_path)
         trace_link(self.status, self.chat.session.path)
@@ -434,6 +447,7 @@ class Window(QMainWindow):
     def set_speed(self, direction):
         speed = self.player.reset_speed() if direction == 0 else self.player.change_speed(direction)
         self.status.setText(f"Playback speed: {speed:g}×")
+        self.log_review("speed")
 
     def update_playlist_controls(self):
         count = len(self.playlist)
@@ -459,6 +473,7 @@ class Window(QMainWindow):
     def navigate_playlist(self, direction):
         target = self.playlist_index + direction
         if 0 <= target < len(self.playlist):
+            self.log_review("playlist", direction=direction)
             self.playlist_navigation.emit(self, target)
 
     def diagnostics_ready(self, diagnostics, error):
@@ -583,6 +598,7 @@ class Window(QMainWindow):
             if frame_index is None
             else frame_index
         )
+        self.log_review("inspect_changes", frame=index)
         if selection is None:
             center, selected = sequence(self.changes, index)
         else:
@@ -647,6 +663,19 @@ class Window(QMainWindow):
     def toggle(self):
         self.clear_change_target()
         self.player.engine.pause = not self.player.engine.pause
+        self.log_review("pause" if self.player.engine.pause else "play")
+
+    def log_review(self, event, **fields):
+        if not self.wave.takes:
+            return
+        position = self.player.position
+        span = self.wave.take_at(position)
+        warning = self.reviews.record(
+            span, event, None, view="timeline", position_ms=round(position * 1000),
+            speed=self.player.speed, paused=self.player.engine.pause, **fields,
+        )
+        if warning:
+            self.status.setText(warning)
 
     def load_chapters(self):
         if self.closed:
@@ -654,6 +683,7 @@ class Window(QMainWindow):
         engine = self.player.engine
         self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
         self.full_take_button.setVisible(bool(self.wave.takes))
+        self.log_review("open", cuts=len(self.wave.takes))
         self.refresh_feedback()
 
     def refresh_feedback(self):
@@ -681,6 +711,7 @@ class Window(QMainWindow):
             return
         position = round(self.player.position, 3)
         target = next((s for s in self.pending if s.start > position), self.pending[0])
+        self.log_review("next_pending", target_ms=round(target.start * 1000))
         self.player.seek(target.start)
 
     def open_full_take(self):
@@ -705,7 +736,10 @@ class Window(QMainWindow):
             return
         try:
             item = self.reviews.get(span).toggle()
-            warning = self.reviews.save(span, item)
+            warning = self.reviews.save(
+                span, item, position_ms=round(self.player.position * 1000),
+                speed=self.player.speed, paused=self.player.engine.pause,
+            )
             self.refresh_feedback()
             state = "Good Job ✓" if item.approved else "Approval removed"
             self.status.setText(f"{span.label} · {state}" + (f" · {warning}" if warning else ""))
@@ -724,9 +758,15 @@ class Window(QMainWindow):
             QApplication.clipboard().setText(text)
             self.status.setText(f"Copied {span.label} feedback" if text != span.reference(position) else f"Copied {text}")
 
+            self.log_review("copy_reference")
+
     def tick(self):
         position = self.player.position
         self.wave.set_position(position)
+        span = self.wave.take_at(position)
+        if span != self.last_span:
+            self.last_span = span
+            self.log_review("chapter_changed")
 
     def media_ready(self, media, error):
         if self.closed:
@@ -817,6 +857,7 @@ class Window(QMainWindow):
             return
         self.player.engine.pause = True
         position = self.player.position
+        self.log_review("inspect_frame")
 
         def ready(result, error):
             if self.closed:
@@ -966,6 +1007,7 @@ class Window(QMainWindow):
         for popup in self.findChildren(FullTake):
             if not popup.closed:
                 popup.reject()
+        self.log_review("close")
         self.dictation.close()
         self.chat.video.commands.stop()
         self.commands.stop()

@@ -44,7 +44,7 @@ def handle_speed_key(event, set_speed):
 class Player(QOpenGLWidget):
     redraw = Signal()
     failed = Signal(str)
-    navigation = Signal()
+    navigation = Signal(str, dict)
     loaded = Signal()
 
     def __init__(self, path, parent=None):
@@ -102,11 +102,11 @@ class Player(QOpenGLWidget):
         return self.engine.time_pos or 0.0
 
     def seek(self, seconds):
-        self.navigation.emit()
+        self.navigation.emit("seek", {"target_ms": round(max(0, seconds) * 1000)})
         self.engine.seek(max(0, seconds), "absolute+exact")
 
     def step(self, direction):
-        self.navigation.emit()
+        self.navigation.emit("frame_step", {"direction": direction})
         self.engine.pause = True
         self.engine.command("frame-step" if direction > 0 else "frame-back-step")
 

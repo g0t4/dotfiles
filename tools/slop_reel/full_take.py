@@ -72,6 +72,9 @@ class FullTake(QDialog):
         self.wave = Waveform()
         self.wave.used_range = span.source, span.source_at(span.end)
         self.wave.seek.connect(self.seek)
+        self.wave.zoom_changed.connect(
+            lambda level: self.log_review("waveform_zoom", level=level)
+        )
         self.player.loaded.connect(self.ready)
         self.status = QLabel("Opening camera…")
         self.player.failed.connect(self.status.setText)
@@ -128,7 +131,7 @@ class FullTake(QDialog):
         self.refresh()
         QShortcut(QKeySequence.StandardKey.Close, self).activated.connect(self.reject)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(lambda: self.wave.set_position(self.player.position))
+        self.timer.timeout.connect(self.tick)
         self.timer.start(40)
         self.finished.connect(self.shutdown)
         if mic.is_file():
@@ -139,6 +142,12 @@ class FullTake(QDialog):
                 self.wave_ready,
             )
 
+    def tick(self):
+        self.wave.set_position(self.player.position)
+        if self.previewing and self.player.engine.pause and self.player.engine.eof_reached:
+            self.log_review("preview_end_observed")
+            self.unbound()
+
     def set_speed(self, direction):
         speed = (
             self.player.change_speed(direction)
@@ -146,6 +155,7 @@ class FullTake(QDialog):
             else self.player.reset_speed()
         )
         self.rate.setText(f"{speed:g}×")
+        self.log_review("speed")
 
     def keyPressEvent(self, event):
         if handle_speed_key(event, self.set_speed):
@@ -177,6 +187,11 @@ class FullTake(QDialog):
         self.status.setText(audio)
         try:
             self.draft = self.reviews.get(self.span)
+            self.log_review(
+                "open",
+                target_ms=round(self.target * 1000),
+                mic_delay_ms=self.mic_delay_ms,
+            )
             self.refresh()
         except (OSError, ValueError) as error:
             self.duration = 0
@@ -196,12 +211,28 @@ class FullTake(QDialog):
             "✓ Good Job · V" if self.draft.approved else "Good Job · V"
         )
 
+    def context(self):
+        return {
+            "view": "full_take",
+            "position_ms": round(self.player.position * 1000),
+            "speed": self.player.speed,
+            "paused": self.player.engine.pause,
+        }
+
+    def log_review(self, event, **fields):
+        if self.duration and not self.closed:
+            warning = self.reviews.record(
+                self.span, event, self.draft, **self.context(), **fields
+            )
+            if warning:
+                self.status.setText(warning)
+
     def change(self, item, *, reset=False):
         self.approval.setChecked(self.draft.approved)
         if not self.duration or item == self.draft:
             return
         try:
-            warning = self.reviews.save(self.span, item, view="full_take", reset=reset)
+            warning = self.reviews.save(self.span, item, reset=reset, **self.context())
         except (OSError, ValueError) as error:
             self.status.setText(f"Could not save: {error}")
             return
@@ -225,7 +256,8 @@ class FullTake(QDialog):
         if self.duration:
             self.player.engine.pause = True
             self.change(self.draft.nudge(edge, delta, self.duration))
-            self.seek(self.draft.seconds[0 if edge == "in" else 1])
+            self.unbound()
+            self.player.seek(self.draft.seconds[0 if edge == "in" else 1])
 
     def unbound(self):
         if self.previewing:
@@ -233,10 +265,12 @@ class FullTake(QDialog):
             self.previewing = False
 
     def seek(self, seconds):
+        self.log_review("seek", target_ms=round(seconds * 1000))
         self.unbound()
         self.player.seek(seconds)
 
     def step(self, direction):
+        self.log_review("frame_step", direction=direction)
         self.unbound()
         self.player.step(direction)
 
@@ -251,17 +285,11 @@ class FullTake(QDialog):
         begin = max(start, end - 2) if tail else start
         self.player.seek(begin)
         engine.pause = False
-        warning = self.reviews.record(
-            self.span,
+        self.log_review(
             "preview_requested",
-            self.draft,
-            view="full_take",
             mode="tail" if tail else "full",
             start_ms=round(begin * 1000),
-            speed=self.player.speed,
         )
-        if warning:
-            self.status.setText(warning)
 
     def wave_ready(self, result, error):
         if self.closed:
@@ -274,6 +302,7 @@ class FullTake(QDialog):
     def toggle(self):
         self.unbound()
         self.player.engine.pause = not self.player.engine.pause
+        self.log_review("pause" if self.player.engine.pause else "play")
 
     def reference_at(self, position):
         start, end = self.span.source, self.span.source_at(self.span.end)
@@ -297,7 +326,10 @@ class FullTake(QDialog):
             else f"Copied {text}"
         )
 
+        self.log_review("copy_reference")
+
     def shutdown(self):
+        self.log_review("close")
         self.closed = True
         self.timer.stop()
         self.player.close_player()

@@ -1,6 +1,8 @@
 """Draft source trims and approvals for individual occurrences in a review."""
 
 import json
+import time
+import uuid
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 
@@ -53,6 +55,8 @@ class Feedback:
 
 class Reviews:
     def __init__(self, video):
+        self.session = uuid.uuid4().hex
+        self.started = time.monotonic_ns()
         self.video = video.name
         self.history = video.with_name(video.name + ".review.jsonl")
         self.path = video.with_name(video.name + ".review.json")
@@ -100,15 +104,17 @@ class Reviews:
 
     def record(self, span, event, item, **details):
         row = {
-            "version": 1,
+            "version": 2,
+            "session": self.session,
+            "elapsed_ms": (time.monotonic_ns() - self.started) // 1_000_000,
             "utc": datetime.now(UTC).isoformat(),
             "video": self.video,
             "event": event,
-            "take": span.number,
-            "edit_start_ms": round(span.start * 1000),
-            "edit_end_ms": round(span.end * 1000),
-            "proposal": asdict(Feedback(*original(span))),
-            "current": asdict(item),
+            "take": span.number if span else None,
+            "edit_start_ms": round(span.start * 1000) if span else None,
+            "edit_end_ms": round(span.end * 1000) if span else None,
+            "proposal": asdict(Feedback(*original(span))) if span else None,
+            "current": asdict(item) if item else None,
             **details,
         }
         try:
@@ -118,7 +124,7 @@ class Reviews:
             return f"History unavailable: {error}"
         return None
 
-    def save(self, span, item, *, view="timeline", reset=False):
+    def save(self, span, item, *, view="timeline", reset=False, **details):
         rows = self.read()
         key = self.key(span)
         previous = self.parse(rows[key]) if key in rows else Feedback(*original(span))
@@ -142,7 +148,9 @@ class Reviews:
             event = "trim"
         else:
             event = "approve" if item.approved else "unapprove"
-        return self.record(span, event, item, previous=asdict(previous), view=view)
+        return self.record(
+            span, event, item, previous=asdict(previous), view=view, **details
+        )
 
     def copy_text(self, span, reference):
         item = self.get(span)

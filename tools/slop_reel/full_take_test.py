@@ -50,11 +50,13 @@ full_take.Player = Player
 app = QApplication([])
 parent = QWidget()
 parent.refresh_feedback = lambda: None
+parent.log_review = lambda event: Window.log_review(parent, event)
 parent.path = Path(sys.argv[1]) / 'M1-01-takes.mp4'
 parent.reviews = Reviews(parent.path)
-parent.player = SimpleNamespace(position=14, engine=SimpleNamespace(pause=False))
+parent.player = SimpleNamespace(position=14, speed=1, engine=SimpleNamespace(pause=False))
 parent.status = full_take.QLabel()
 parent.wave = SimpleNamespace(take_at=lambda _: TakeSpan(28, 11, 21, 2, 'Demo'))
+parent.wave.takes = [parent.wave.take_at(14)]
 jobs = []
 parent.wave_jobs = SimpleNamespace(submit=lambda fn, done: jobs.append(done))
 Window.open_full_take(parent)
@@ -96,6 +98,11 @@ assert popup.wave.used_range == (1.99, 12.01)
 assert popup.player.position == 1.99 and popup.player.engine.end == 12.01
 assert not popup.player.engine.pause and popup.approval.isChecked()
 assert 'Good Job' in app.clipboard().text() and '(-10 ms)' in app.clipboard().text()
+popup.player.engine.pause = popup.player.engine.eof_reached = True
+popup.player.position = 12.01
+popup.tick()
+popup.tick()
+assert popup.player.engine.end == 'none'
 QTest.keyClicks(popup.player, 'dj')
 assert not popup.approval.isChecked() and popup.player.engine.end == 'none'
 QTest.keyClicks(popup.wave, 'jov')
@@ -115,6 +122,15 @@ assert not hasattr(camera_only.player.engine, 'lavfi_complex')
 camera_only.reject()
 import json
 events = [json.loads(line) for line in parent.reviews.history.read_text().splitlines()]
+assert [e['event'] for e in events[:4]] == ['open', 'play', 'speed', 'speed']
+assert events[2]['speed'] == 1.5
+assert [e['position_ms'] for e in events if e['event'] == 'preview_end_observed'] == [12010]
+assert len({e['session'] for e in events}) == 1
+assert all(e['elapsed_ms'] >= 0 for e in events)
+assert any(e['event'] == 'seek' and e['target_ms'] == 15000 for e in events)
+assert any(e['event'] == 'copy_reference' and e['view'] == 'timeline' for e in events)
+assert any(e['event'] == 'close' and e['position_ms'] == 9990 for e in events)
+events = [e for e in events if e['event'] in ('trim', 'preview_requested', 'approve', 'reset')]
 assert [e['event'] for e in events] == [
     'trim', 'trim', 'preview_requested', 'approve', 'trim', 'trim',
     'trim', 'preview_requested', 'approve', 'reset',
