@@ -76,6 +76,27 @@ assert list(g.extras)==[2,3,4] and 'Love' in g.extras[4][0].text()
 assert g.pieces==before and not g.undo and g.total==8000
 press('nht')
 assert not g.extras
+from PySide6.QtCore import Qt
+def arrow(widget, key, modifier=Qt.KeyboardModifier.NoModifier):
+    QTest.keyClick(widget,key,modifier | Qt.KeyboardModifier.KeypadModifier)
+left,right=Qt.Key.Key_Left,Qt.Key.Key_Right
+shift,alt=Qt.KeyboardModifier.ShiftModifier,Qt.KeyboardModifier.AltModifier
+arrow(g.wave,right)
+assert g.cursor==1033, g.cursor
+arrow(g.player,left)
+assert g.cursor==1000
+arrow(g.wave,right,shift)
+assert g.cursor==2000
+peaks=([0.0]*250+[0.2]*250)*8
+g.wave.set_data(8,peaks)
+arrow(g.wave,right,alt)
+assert 2400<=g.cursor<=2500
+arrow(g.wave,left,alt)
+assert 1400<=g.cursor<=1500
+g.select(0,3950)
+arrow(g.wave,right,shift)
+assert g.index==0 and g.cursor==4950 and g.pieces==before and not g.undo
+g.select(0,1000)
 press('s')
 assert len(g.rows)==3 and g.index==1
 g.select(1,2500)
@@ -94,6 +115,12 @@ assert g.pieces==g.base
 press('f')
 f=g.findChild(full_take.FullTake)
 f.player.loaded.emit()
+f.wave.set_data(8,peaks)
+f.player.seek(1)
+arrow(f.wave,right,shift)
+assert f.player.position==2
+arrow(f.wave,left,alt)
+assert 1.4<=f.player.position<=1.5
 f.player.seek(2.5)
 QTest.keyClicks(f.wave,'oc')
 assert g.piece.marks.out_ms==2500

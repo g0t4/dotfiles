@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from media import waveform
 from player import Player, handle_speed_key
 from take_feedback import Feedback, original
+from take_navigation import HINT, arrow, destination
 from timecode import format_timecode
 from timeline import Waveform
 
@@ -53,6 +54,7 @@ class FullTake(QDialog):
         self.reviews = (
             parent.reviews if scratch is None and not reference_only else None
         )
+        self.history = self.reviews or getattr(parent, "history", None)
         self.draft = scratch or Feedback(*original(span))
         if scratch is not None:
             self.setWindowTitle("Playground · Temporary · " + self.windowTitle())
@@ -93,6 +95,7 @@ class FullTake(QDialog):
         row.addWidget(self.status, 1)
         self.rate = QLabel("1×")
         self.rate.setToolTip("Playback speed · ⌘− / ⌘+ · ⌘0 to reset")
+        row.addWidget(QLabel(HINT))
         row.addWidget(self.rate)
         layout.addLayout(row)
         layout.addWidget(self.wave)
@@ -120,7 +123,10 @@ class FullTake(QDialog):
         self.timer.timeout.connect(self.tick)
         self.timer.start(40)
         self.finished.connect(self.shutdown)
-        if mic.is_file():
+        cached = getattr(parent, "sources", {}).get(span.number)
+        if cached:
+            self.wave_ready(cached, None)
+        elif mic.is_file():
             parent.wave_jobs.submit(
                 lambda: waveform(
                     mic, commands=parent.commands, mic_delay_ms=MIC_DELAY_MS
@@ -186,7 +192,37 @@ class FullTake(QDialog):
         self.rate.setText(f"{speed:g}×")
         self.log_review("speed")
 
+    def move_cursor(self, mode, direction):
+        if not self.duration:
+            return
+        current = round(self.player.position * 1000)
+        try:
+            target = destination(self.wave, current, mode, direction)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.unbound()
+        self.player.engine.pause = True
+        self.player.seek(min(target / 1000, max(0, self.duration - 0.001)))
+        self.status.setText(f"{mode.title()} · {format_timecode(target / 1000)}")
+        if self.history:
+            warning = self.history.record(
+                self.span,
+                "take_move",
+                None,
+                view="full_take",
+                position_ms=current,
+                target_ms=target,
+                mode=mode,
+                direction=direction,
+            )
+            if warning:
+                self.status.setText(warning)
+
     def keyPressEvent(self, event):
+        if (movement := arrow(event)) and movement[0] != "frame":
+            self.move_cursor(*movement)
+            return
         if handle_speed_key(event, self.set_speed):
             return
         if not (

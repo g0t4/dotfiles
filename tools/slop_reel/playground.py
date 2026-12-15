@@ -21,7 +21,17 @@ from media import waveform
 from player import Player, handle_speed_key
 from take_catalog import load_catalog
 from take_chapters import TakeSpan
+from take_navigation import HINT, arrow, destination
 from timeline import Waveform
+
+
+class TakeScrollArea(QScrollArea):
+    def keyPressEvent(self, event):
+        # Let arrow presses from the focused waveform reach the dialog.
+        if arrow(event):
+            event.ignore()
+            return
+        super().keyPressEvent(event)
 
 
 class Playground(QDialog):
@@ -31,6 +41,7 @@ class Playground(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.path = parent.path
         self.commands = parent.commands
+        self.history = getattr(parent, "reviews", None)
         self.wave_jobs = parent.wave_jobs
         self.spans = tuple(parent.wave.takes)
         self.base = tuple(Piece.from_span(s) for s in self.spans)
@@ -112,11 +123,14 @@ class Playground(QDialog):
                 self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = action
                 if key == "K":
                     self.precision_button = button
-        self.scroll = QScrollArea()
+        self.scroll = TakeScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout.addWidget(self.scroll, 5)
-        layout.addWidget(self.status)
+        footer = QHBoxLayout()
+        footer.addWidget(self.status, 1)
+        footer.addWidget(QLabel(HINT))
+        layout.addLayout(footer)
         self.draw_rows()
         neighbors = self.spans[max(0, self.index - 1) : self.index + 2]
         for number in dict.fromkeys(
@@ -128,6 +142,7 @@ class Playground(QDialog):
             self.target = self.join_point(
                 self.base[self.index].marks.in_ms == draft.in_ms
             )
+        self.target = max(0, min(self.total - 1, self.target))
         self.follow(self.target)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -373,7 +388,8 @@ class Playground(QDialog):
             return
         self.loaded = True
         self.player.engine.aid = 2 if self.raw else "auto"
-        self.seek(self.target)
+        # A paused cursor can be outside the selected range while media loads.
+        self.player.seek(self.target / 1000)
         self.reveal()
         if self.play_when_ready:
             self.play_when_ready = False
@@ -569,7 +585,34 @@ class Playground(QDialog):
             "Copied changes · original edit times and ordered source selections"
         )
 
+    def move_cursor(self, mode, direction):
+        start = self.cursor
+        try:
+            target = destination(self.wave, start, mode, direction)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.select(self.index, target)
+        self.status.setText(f"{mode.title()} · {stamp(target)}")
+        if self.history:
+            warning = self.history.record(
+                self.piece.origin,
+                "take_move",
+                None,
+                view="playground",
+                row=self.index + 1,
+                position_ms=start,
+                target_ms=target,
+                mode=mode,
+                direction=direction,
+            )
+            if warning:
+                self.status.setText(warning)
+
     def keyPressEvent(self, event):
+        if movement := arrow(event):
+            self.move_cursor(*movement)
+            return
         if handle_speed_key(
             event,
             lambda d: self.player.change_speed(d) if d else self.player.reset_speed(),
@@ -581,12 +624,6 @@ class Playground(QDialog):
                 return
             if key == Qt.Key.Key_M:
                 self.wave.cycle_zoom()
-                return
-            if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-                self.player.engine.pause = True
-                direction = 1 if key == Qt.Key.Key_Right else -1
-                frame = round(self.position() * 30 / 1000)
-                self.seek(round((frame + direction) * 1000 / 30))
                 return
             nudges = {
                 ord("A"): ("in", -1),
