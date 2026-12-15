@@ -15,14 +15,16 @@ Quick start::
     for b in obs.find(contains="OBS"):
         print(b.pos, b.name, b.title, b.path)
 
-    # add/replace a button (then restart Stream Deck!)
-    layout = obs.layouts[0]
-    layout.set_button("4,3", new_action(
-        "com.elgato.streamdeck.system.open",
-        title="OBS", settings={"path": "/Applications/OBS.app"}))
-    layout.save()
+    from wes.streamdeck import restarted_stream_deck
+    with restarted_stream_deck():
+        layout = profile("Default").current_page
+        layout.set_button("4,3", new_action(
+            "com.elgato.streamdeck.system.open",
+            title="OBS", settings={"path": "/Applications/OBS.app"}))
+        layout.save()
 """
 
+from .hotkeys import hotkey
 from .profiles import (
     APP_NAME,
     Button,
@@ -30,6 +32,8 @@ from .profiles import (
     Profile,
     ProfilesDirNotFound,
     clone_action,
+    create_profile,
+    device_names,
     list_profiles,
     new_action,
     profile,
@@ -45,6 +49,9 @@ __all__ = [
     "Profile",
     "ProfilesDirNotFound",
     "clone_action",
+    "create_profile",
+    "device_names",
+    "hotkey",
     "list_profiles",
     "new_action",
     "profile",

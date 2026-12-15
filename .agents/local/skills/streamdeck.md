@@ -21,15 +21,15 @@ symptom of edits racing Dropbox sync; prefer small, quick edit+restart cycles.
 ```
 <PROFILE_UUID>.sdProfile/
   manifest.json                  # {"Name": "OBS", ...}
-  Images/*.png                   # key images
   Profiles/
-    <DEVICE_UUID>/manifest.json  # one per physical device; BUTTONS live here
+    <PAGE_UUID>/manifest.json  # page or folder with key and dial actions
+    <PAGE_UUID>/Images/*.png   # key images
 ```
 
-Device manifest:
+Page manifest example
 
 ```json
-{"Controllers": [{"Actions": {"<col>,<row>": <action>, ...}}]}
+{"Controllers": [{"Type": "Keypad", "Actions": {"<col>,<row>": <action>, ...}}]}
 ```
 
 - Action keys are `"col,row"` 0-based strings; **missing key = empty slot**.
@@ -63,23 +63,38 @@ prof.buttons()                     # iterate every Button on every device layout
 b.pos, b.name, b.title, b.label, b.param, b.path, b.uuid, b.settings, b.data
 ```
 
-Modify (single-page decks use `prof.layouts[0]`; note a profile can have
-**several device layouts** — one per assigned device, some completely empty —
-so check `len(prof.layouts)` and which `device_uuid` you're editing):
+The physical device ID lives in the top manifest at `Device.UUID`. The old
+`layout.device_uuid` attribute is actually a page ID. Use `layout.page_uuid`.
+For repeated profile names specify the device. Always inspect the target page
+before writing. The first controller can be an encoder. An empty Actions field
+can be null. Keypad and Encoder positions overlap.
 
 ```python
-layout = prof.layouts[0]
-layout.set_button("4,3", action_dict)   # add or replace
-layout.remove_button("4,3")
-layout.save()
+from wes.streamdeck import device_names, profile, hotkey, create_profile
+
+plus = profile("Slop Reel", device="4+")
+page = plus.current_page
+print(plus.app, device_names()[plus.device_id])
+for action in page.buttons(controller="Encoder", recursive=True):
+    print(action.pos, action.child_path, action.title)
+
+# Inside restarted_stream_deck(), after backing up and checking slots
+dial = hotkey("P", left="A", right="D", title="In 10ms")
+page.set_button("0,0", dial, controller="Encoder")
+page.save()
+# page.remove_button("0,0", controller="Encoder") removes only the dial
+# create_profile("Other", like=plus, app="/Applications/Other.app")
 ```
 
-`new_action(plugin_uuid, title=..., settings=...)` builds a valid action from
-scratch; `clone_action(existing_button, **settings_overrides)` copies an
-existing button (best way to get a *working* plugin config, e.g. the KM Link +
-HS Lua pipeline) — prefer cloning.
+```sh
+python -m wes.streamdeck list
+python -m wes.streamdeck show 'Slop Reel' --device 4+ --controller Encoder
+python -m wes.streamdeck inventory --recursive
+python -m wes.streamdeck find Hotkey --device 3XL
+```
 
-CLI: `python -m wes.streamdeck list | show <profile> | find <text>`
+Slop Reel layouts live in `tools/slop_reel/deck.py`. On Stream Deck 8 close
+the editor window and bring the target app forward to test automatic switching.
 
 ## ⚠️ Modifying profiles requires a Stream Deck restart
 
@@ -97,10 +112,10 @@ The module provides this — **agents MUST orchestrate the restart themselves**
 from wes.streamdeck import profile, clone_action, restarted_stream_deck
 
 with restarted_stream_deck():          # quits app, yields, reopens app
-    layout = profile("Default").layouts[0]
+    layout = profile("Default").current_page
     action = clone_action(layout.find(title="Close")[0], param="<lua or payload>")
     action["States"][0]["Title"] = "Restart\nOBS"
-    layout.set_button("3,2", action)   # empty slot next to Close
+    layout.set_button(free_position, action)   # use a verified empty position
     layout.save()
 ```
 

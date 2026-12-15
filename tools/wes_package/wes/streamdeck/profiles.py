@@ -11,10 +11,9 @@ Bundle layout (Stream Deck 4.x, "ProfilesV3")::
 
     <PROFILE_UUID>.sdProfile/
       manifest.json                  # {"Name": "OBS", ...} profile name
-      Images/*.png                   # key images
       Profiles/
-        <DEVICE_UUID>/manifest.json  # one per physical device this profile
-                                     # is assigned to; buttons live here
+        <PAGE_UUID>/manifest.json  # one per page or folder on the device
+        <PAGE_UUID>/Images/*.png   # key images
 
 Device manifest layout::
 
@@ -34,16 +33,19 @@ Each action dict looks like::
 
 .. warning::
    Stream Deck caches profiles in memory and *rewrites* these files.
-   Always :func:`restart_stream_deck` (quit -> edit -> reopen) when modifying;
-   see :func:`restarted_stream_deck`. The app must be quit *before* editing,
+   Use :func:`restarted_stream_deck` (quit -> edit -> reopen) when modifying;
+   the app must be quit *before* editing,
    otherwise it can clobber your changes when it exits.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import plistlib
 import subprocess
+import tempfile
 import time
 import uuid as uuidlib
 from contextlib import contextmanager
@@ -85,6 +87,33 @@ class Button:
     layout: "DeviceLayout"
     pos: str
     data: dict
+    controller: str = "Keypad"
+    child_path: tuple[int, ...] = ()
+
+    def children(self) -> Iterator[Button]:
+        """Direct child actions, including those wrapped in multi-action groups."""
+
+        def walk(node, path):
+            for i, child in enumerate(node.get("Actions") or []):
+                indices = (*path, i)
+                if child.get("UUID"):
+                    yield Button(
+                        self.profile,
+                        self.layout,
+                        self.pos,
+                        child,
+                        self.controller,
+                        indices,
+                    )
+                else:
+                    yield from walk(child, indices)
+
+        yield from walk(self.data, self.child_path)
+
+    def walk(self) -> Iterator[Button]:
+        yield self
+        for child in self.children():
+            yield from child.walk()
 
     @property
     def title(self) -> str:
@@ -122,7 +151,7 @@ class Button:
 
 @dataclass
 class DeviceLayout:
-    """One ``Profiles/<DEVICE_UUID>/manifest.json`` = one device's button grid."""
+    """One page or folder. Legacy device_uuid is the page ID."""
 
     profile: "Profile"
     device_uuid: str
@@ -133,40 +162,95 @@ class DeviceLayout:
     def controllers(self) -> list[dict]:
         return self._data.get("Controllers") or []
 
-    def buttons(self) -> Iterator[Button]:
-        for controller in self.controllers:
+    @property
+    def page_uuid(self) -> str:
+        return self.device_uuid
+
+    def buttons(self, *, controller=None, recursive=False) -> Iterator[Button]:
+        for source in self.controllers:
+            kind = source.get("Type", "Keypad")
+            if controller is not None and kind != controller:
+                continue
             for pos, action in sorted(
-                (controller.get("Actions") or {}).items(),
+                (source.get("Actions") or {}).items(),
                 key=lambda kv: tuple(int(part) for part in kv[0].split(",")),
             ):
-                yield Button(profile=self.profile, layout=self, pos=pos, data=action)
+                button = Button(self.profile, self, pos, action, kind)
+                if recursive:
+                    yield from button.walk()
+                else:
+                    yield button
 
-    def find(self, *, title: str | None = None, name: str | None = None,
-             label: str | None = None, contains: str | None = None) -> list[Button]:
+    def find(
+        self,
+        *,
+        title: str | None = None,
+        name: str | None = None,
+        label: str | None = None,
+        contains: str | None = None,
+        controller=None,
+        recursive=False,
+    ) -> list[Button]:
         """Find buttons by title / action name / KM label, or a case-insensitive
         substring of the whole action JSON (``contains``)."""
         found = []
-        for btn in self.buttons():
+        for btn in self.buttons(controller=controller, recursive=recursive):
             if title is not None and title.lower() not in btn.title.lower():
                 continue
             if name is not None and name.lower() not in btn.name.lower():
                 continue
             if label is not None and label.lower() not in btn.label.lower():
                 continue
-            if contains is not None and contains.lower() not in json.dumps(btn.data).lower():
+            if (
+                contains is not None
+                and contains.lower() not in json.dumps(btn.data).lower()
+            ):
                 continue
             found.append(btn)
         return found
 
-    def set_button(self, pos: str, action: dict) -> None:
-        """Add/replace the action at ``pos`` (``"col,row"``)."""
-        self.controllers[0].setdefault("Actions", {})[pos] = action
+    def _controller(self, kind):
+        for source in self.controllers:
+            if source.get("Type", "Keypad") == kind:
+                return source
+        raise KeyError(f"Page has no {kind} controller")
 
-    def remove_button(self, pos: str) -> None:
-        self.controllers[0].get("Actions", {}).pop(pos, None)
+    def set_button(self, pos: str, action: dict, *, controller="Keypad") -> None:
+        source = self._controller(controller)
+        if source.get("Actions") is None:
+            source["Actions"] = {}
+        source["Actions"][pos] = action
+
+    def remove_button(self, pos: str, *, controller="Keypad") -> None:
+        (self._controller(controller).get("Actions") or {}).pop(pos, None)
 
     def save(self) -> None:
-        self.manifest_path.write_text(json.dumps(self._data, indent=2) + "\n")
+        _write(self.manifest_path, self._data)
+
+
+def _write(path, data):
+    payload = json.dumps(data, indent=2) + "\n"
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        f.write(payload)
+    Path(f.name).replace(path)
+
+
+def device_names():
+    """macOS device identifiers to user-assigned names."""
+    try:
+        prefs = plistlib.loads(
+            subprocess.check_output(
+                ["defaults", "export", "com.elgato.StreamDeck", "-"],
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return {}
+    return {
+        uid: info["DeviceName"]
+        for uid, info in prefs.get("Devices", {}).items()
+        if isinstance(info, dict) and info.get("DeviceName")
+    }
 
 
 @dataclass
@@ -192,17 +276,41 @@ class Profile:
             manifest = device_dir / "manifest.json"
             # skip Dropbox "conflicted copy" manifests
             if device_dir.is_dir() and manifest.is_file():
-                out.append(DeviceLayout(
-                    profile=self,
-                    device_uuid=device_dir.name,
-                    manifest_path=manifest,
-                    _data=json.loads(manifest.read_text()),
-                ))
+                out.append(
+                    DeviceLayout(
+                        profile=self,
+                        device_uuid=device_dir.name,
+                        manifest_path=manifest,
+                        _data=json.loads(manifest.read_text()),
+                    )
+                )
         return out
 
-    def buttons(self) -> Iterator[Button]:
+    @property
+    def device_id(self):
+        return self._top_manifest["Device"]["UUID"]
+
+    @property
+    def app(self):
+        return self._top_manifest.get("AppIdentifier", "")
+
+    def set_app(self, path):
+        if str(path) == "*":
+            raise ValueError("Use Stream Deck to change the default profile")
+        self._top_manifest["AppIdentifier"] = str(path)
+        _write(self.manifest_path, self._top_manifest)
+
+    @property
+    def current_page(self):
+        current = self._top_manifest["Pages"]["Current"]
+        for page in self.layouts:
+            if page.page_uuid.lower() == current.lower():
+                return page
+        raise KeyError(f"Missing current page {current}")
+
+    def buttons(self, **kwargs) -> Iterator[Button]:
         for layout in self.layouts:
-            yield from layout.buttons()
+            yield from layout.buttons(**kwargs)
 
     def find(self, **kwargs) -> list[Button]:
         """See :meth:`DeviceLayout.find` -- searches every device layout."""
@@ -221,22 +329,74 @@ def list_profiles() -> list[Profile]:
         if not manifest.is_file():
             continue
         top = json.loads(manifest.read_text())
-        out.append(Profile(
-            uuid=bundle.name[: -len(".sdProfile")],
-            dir=bundle,
-            name=top.get("Name") or bundle.name,
-            _top_manifest=top,
-        ))
+        out.append(
+            Profile(
+                uuid=bundle.name[: -len(".sdProfile")],
+                dir=bundle,
+                name=top.get("Name") or bundle.name,
+                _top_manifest=top,
+            )
+        )
     return sorted(out, key=lambda p: p.name.lower())
 
 
-def profile(name_or_uuid: str) -> Profile:
-    """Look up one profile by (case-insensitive) name or uuid prefix."""
+def profile(name_or_uuid: str, *, device=None) -> Profile:
+    """Lookup by name or UUID prefix, optionally scoped to device name or ID."""
     needle = name_or_uuid.lower()
-    for prof in list_profiles():
-        if prof.name.lower() == needle or prof.uuid.lower().startswith(needle):
-            return prof
-    raise KeyError(f"no profile matching {name_or_uuid!r}")
+    matches = [
+        p
+        for p in list_profiles()
+        if p.name.lower() == needle or p.uuid.lower().startswith(needle)
+    ]
+    if device is not None:
+        if not any(p.device_id == device for p in matches):
+            names = device_names()
+            matches = [p for p in matches if names.get(p.device_id) == device]
+        else:
+            matches = [p for p in matches if p.device_id == device]
+    if len(matches) > 1:
+        raise ValueError(
+            f"Ambiguous profile {name_or_uuid!r}, specify device or longer UUID prefix"
+        )
+    if not matches:
+        raise KeyError(f"No profile matching {name_or_uuid!r}")
+    return matches[0]
+
+
+def create_profile(name: str, *, like: Profile, app: str | Path = "") -> Profile:
+    """Create a blank single-page profile with the template device's controllers."""
+    root = profiles_dir()
+    if str(app) == "*":
+        raise ValueError("Use Stream Deck to change the default profile")
+    for p in list_profiles():
+        if p.device_id == like.device_id and (
+            p.name.casefold() == name.casefold() or (app and p.app == str(app))
+        ):
+            raise FileExistsError(p.dir)
+    uid, base, page = (str(uuidlib.uuid4()) for _ in range(3))
+    top = dict(
+        Name=name,
+        Device=copy.deepcopy(like._top_manifest["Device"]),
+        AppIdentifier=str(app),
+        Version=like._top_manifest["Version"],
+        Pages=dict(Current=page, Default=base, Pages=[page]),
+    )
+    controllers = [
+        {"Type": c["Type"], "Actions": None} for c in like.current_page.controllers
+    ]
+    dest = root / (uid.upper() + ".sdProfile")
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        folder = Path(tmp) / "profile"
+        for layer in (page, base):
+            path = folder / "Profiles" / layer.upper()
+            (path / "Images").mkdir(parents=True)
+            _write(
+                path / "manifest.json",
+                {"Controllers": controllers, "Icon": "", "Name": ""},
+            )
+        _write(folder / "manifest.json", top)
+        folder.rename(dest)
+    return Profile(uid.upper(), dest, name, top)
 
 
 def new_action(
@@ -264,10 +424,17 @@ def new_action(
 
 
 def clone_action(template: Button | dict, **settings_overrides) -> dict:
-    """Deep-ish copy of an existing action (keeps plugin/States shape valid),
+    """Deep copy of an existing action (keeps plugin/States shape valid),
     overriding top-level ``Settings`` keys; regenerates ``ActionID``."""
-    data = dict(template.data) if isinstance(template, Button) else dict(template)
-    data["ActionID"] = str(uuidlib.uuid4())
+    data = copy.deepcopy(template.data if isinstance(template, Button) else template)
+
+    def rekey(node):
+        if "ActionID" in node or node is data:
+            node["ActionID"] = str(uuidlib.uuid4())
+        for child in node.get("Actions") or []:
+            rekey(child)
+
+    rekey(data)
     if settings_overrides:
         data["Settings"] = {**(data.get("Settings") or {}), **settings_overrides}
     return data
@@ -276,9 +443,18 @@ def clone_action(template: Button | dict, **settings_overrides) -> dict:
 def _quit_stream_deck() -> None:
     subprocess.run(
         ["osascript", "-e", f'tell application "{APP_NAME}" to quit'],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
-    time.sleep(2)
+    deadline = time.monotonic() + 12
+    while True:
+        result = subprocess.run(["pgrep", "-x", "Stream Deck"], capture_output=True)
+        if result.returncode == 1:
+            return
+        result.check_returncode()
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Stream Deck is still running. No profiles edited.")
+        time.sleep(0.2)
 
 
 def restart_stream_deck() -> None:
