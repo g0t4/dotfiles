@@ -113,6 +113,14 @@ QTest.keyClicks(camera_only.wave, 'r')
 assert camera_only.wave.used_range == (2,12) and not camera_only.approval.isChecked()
 assert not hasattr(camera_only.player.engine, 'lavfi_complex')
 camera_only.reject()
+import json
+events = [json.loads(line) for line in parent.reviews.history.read_text().splitlines()]
+assert [e['event'] for e in events] == [
+    'trim', 'trim', 'preview_requested', 'approve', 'trim', 'trim',
+    'trim', 'preview_requested', 'approve', 'reset',
+]
+assert events[7]['mode'] == 'tail' and events[7]['start_ms'] == 9990
+assert events[4]['previous']['approved'] and not events[4]['current']['approved']
 jobs[0]((30, []), None)  # A late waveform after Escape must be harmless.
 """
     subprocess.run(

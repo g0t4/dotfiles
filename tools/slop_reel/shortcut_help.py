@@ -25,6 +25,7 @@ class ShortcutHelp(ShortcutReference):
             ("F", "Open full take at playhead · Esc to return"),
             ("Y", "Copy take feedback or playhead reference"),
             ("V", "Toggle Good Job for this cut"),
+            ("N", "Next cut awaiting approval (wraps)"),
             (
                 "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
                 "Seek by a quarter of the visible timeline",
@@ -71,6 +72,7 @@ class ShortcutHelp(ShortcutReference):
             [{k.Key_F}],
             [{k.Key_Y}],
             [{k.Key_V}],
+            [{k.Key_N}],
             [{alt, k.Key_Left}, {alt, k.Key_Right}],
             [{k.Key_T}],
             [{k.Key_B}],

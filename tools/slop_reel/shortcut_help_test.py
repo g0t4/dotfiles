@@ -144,13 +144,26 @@ assert window.playlist_moves == [1, -1]
 QTest.keyClicks(window.button, '[]yf')
 assert window.cuts == [-1, 1] and window.opened == [True]
 assert app.clipboard().text() == 'Take 010 @ 00:02.500 · Edit 00:01.500'
+window.pending_button = QPushButton(window)
 window.wave.takes = [window.wave.take_at(0)]
 window.wave.update = lambda: None
 QTest.keyClicks(window.button, 'vy')
 assert 'Good Job' in app.clipboard().text()
 assert window.wave.markers == {window.wave.takes[0]: '✓'}
+assert '1/1' in window.pending_button.text() and not window.pending_button.isEnabled()
+window.wave.takes.append(TakeSpan(10, 5, 8, 0, "Repeat"))
+window.refresh_feedback()
+assert '1/2' in window.pending_button.text()
+seeks = []
+window.player.seek = seeks.append
+QTest.keyClicks(window.button, 'n')
+assert seeks == [5]
 QTest.keyClicks(window.button, 'v')
 assert not window.wave.markers
+window.player.position = 6
+QTest.keyClicks(window.button, 'n')
+assert seeks == [5, 1]
+window.player.position = 1.5
 assert window.zooms == ['cycle']
 assert window.scrolls == [1, -1]
 assert window.word_toggles == 1

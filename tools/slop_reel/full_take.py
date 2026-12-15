@@ -112,7 +112,7 @@ class FullTake(QDialog):
             ("Out +", "L", lambda: self.nudge("out", 10)),
             ("Preview", "P", self.preview),
             ("Last 2 s", "O", lambda: self.preview(tail=True)),
-            ("Reset", "R", lambda: self.change(Feedback(*original(span)))),
+            ("Reset", "R", lambda: self.change(Feedback(*original(span)), reset=True)),
             ("Good Job", "V", lambda: self.change(self.draft.toggle())),
             ("Copy", "Y", self.copy_reference),
         ]:
@@ -196,12 +196,12 @@ class FullTake(QDialog):
             "✓ Good Job · V" if self.draft.approved else "Good Job · V"
         )
 
-    def change(self, item):
+    def change(self, item, *, reset=False):
         self.approval.setChecked(self.draft.approved)
         if not self.duration or item == self.draft:
             return
         try:
-            self.reviews.save(self.span, item)
+            warning = self.reviews.save(self.span, item, view="full_take", reset=reset)
         except (OSError, ValueError) as error:
             self.status.setText(f"Could not save: {error}")
             return
@@ -210,6 +210,9 @@ class FullTake(QDialog):
             self.unbound()
         self.draft = item
         self.refresh()
+        if warning:
+            self.status.setText(f"Saved · {warning}")
+            return
         self.status.setText(
             "Good Job ✓ saved"
             if item.approved
@@ -245,8 +248,20 @@ class FullTake(QDialog):
         engine.pause = True
         engine.end = end
         self.previewing = True
-        self.player.seek(max(start, end - 2) if tail else start)
+        begin = max(start, end - 2) if tail else start
+        self.player.seek(begin)
         engine.pause = False
+        warning = self.reviews.record(
+            self.span,
+            "preview_requested",
+            self.draft,
+            view="full_take",
+            mode="tail" if tail else "full",
+            start_ms=round(begin * 1000),
+            speed=self.player.speed,
+        )
+        if warning:
+            self.status.setText(warning)
 
     def wave_ready(self, result, error):
         if self.closed:

@@ -42,7 +42,7 @@ from shortcut_help import ShortcutHelp
 from take_feedback import Reviews
 from take_review import cached_review
 from take_review import review as review_take
-from timecode import copy_timecode_actions
+from timecode import copy_timecode_actions, format_timecode
 from timeline import Waveform
 from video_tools import VideoTools
 from voice import Dictation
@@ -188,6 +188,10 @@ class Window(QMainWindow):
         self.full_take_button.clicked.connect(self.open_full_take)
         self.full_take_button.hide()
         playlist_controls.addWidget(self.full_take_button)
+        self.pending_button = QPushButton()
+        self.pending_button.hide()
+        self.pending_button.clicked.connect(self.next_pending)
+        playlist_controls.addWidget(self.pending_button)
         layout.addLayout(playlist_controls)
         self.update_playlist_controls()
         review = QHBoxLayout()
@@ -381,6 +385,9 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_F and not modifiers:
                 if not event.isAutoRepeat():
                     self.open_full_take()
+            elif key == Qt.Key.Key_N and not modifiers and self.wave.takes:
+                if not event.isAutoRepeat():
+                    self.next_pending()
             elif key == Qt.Key.Key_V and not modifiers:
                 if not event.isAutoRepeat():
                     self.approve_take()
@@ -654,7 +661,27 @@ class Window(QMainWindow):
             self.wave.markers = self.reviews.markers(self.wave.takes)
             self.wave.update()
         except (OSError, ValueError) as error:
+            self.pending_button.hide()
             self.status.setText(f"Review unavailable: {error}")
+            return
+        self.pending = [s for s in self.wave.takes if self.wave.markers.get(s) != "✓"]
+        total = len(self.wave.takes)
+        count = total - len(self.pending)
+        self.pending_button.setVisible(bool(total))
+        self.pending_button.setEnabled(bool(self.pending))
+        action = "Next pending · N" if self.pending else "All done ✓"
+        self.pending_button.setText(f"{count}/{total} sufficient · {action}")
+        self.pending_button.setToolTip("\n".join(
+            f"{self.wave.markers.get(s, '□')} {s.label} · {format_timecode(s.start)}"
+            for s in self.wave.takes
+        ))
+
+    def next_pending(self):
+        if not self.pending_button.isEnabled() or self.pending_button.isHidden():
+            return
+        position = round(self.player.position, 3)
+        target = next((s for s in self.pending if s.start > position), self.pending[0])
+        self.player.seek(target.start)
 
     def open_full_take(self):
         position = self.player.position
@@ -678,10 +705,10 @@ class Window(QMainWindow):
             return
         try:
             item = self.reviews.get(span).toggle()
-            self.reviews.save(span, item)
+            warning = self.reviews.save(span, item)
             self.refresh_feedback()
             state = "Good Job ✓" if item.approved else "Approval removed"
-            self.status.setText(f"{span.label} · {state}")
+            self.status.setText(f"{span.label} · {state}" + (f" · {warning}" if warning else ""))
         except (OSError, ValueError) as error:
             self.status.setText(f"Review unavailable: {error}")
 

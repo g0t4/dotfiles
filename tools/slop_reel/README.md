@@ -106,9 +106,13 @@ original recordings stay untouched. The main timeline still plays the rendered e
 | O | Play the last two seconds up to Out |
 | R | Restore the original boundaries and clear approval |
 | V | Toggle Good Job on the current cut in either view |
+| N | Jump to the next pending cut on the main timeline, wrapping to the first |
 | Y | Copy this cut’s adjustments and approval in either view |
 
-Changing a boundary clears approval. The timeline marks drafts in amber and
+Good Job means the current cut is sufficient to watch and follow. It counts
+toward the review total even when you accept the original boundaries unchanged.
+Hover over the count for the checklist. A pending cut has no current approval
+and carries no judgment about quality. Changing a boundary clears approval. The timeline marks drafts in amber and
 approved cuts in green. Without feedback, **Y** copies the playhead reference
 as before. In Full take that includes edit time only inside the original cut.
 
@@ -116,6 +120,15 @@ Slop Reel saves each change beside the video in `<video>.review.json`.
 Each entry identifies the take, its position in the edit and the original
 source range. `in_ms` and `out_ms` are absolute camera times in milliseconds.
 Share the file for a batch review, or paste one cut with **Y**.
+
+The adjacent `<video>.review.jsonl` appends one timestamped event per trim,
+reset, approval, withdrawal or P/O preview request. The proposal is the original
+chapter range on the source clock. Compare it with the approved range to identify
+cuts accepted as proposed. Check earlier events to distinguish an untouched cut
+from one restored after experimentation. Preview requests record the requested
+range and speed without claiming playback finished. Earlier reviews still count
+toward progress, but history starts with new events. Keep both files with the
+matching render and use a new filename for each revision.
 
 For `M1-01-takes.mp4`, Slop Reel looks in the sibling `M1-01/take-028/`
 for take 28. A review inside the project can also sit beside the take folders.

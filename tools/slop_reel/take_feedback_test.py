@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from take_chapters import TakeSpan
@@ -26,3 +28,29 @@ def test_repeat_occurrences_and_reset(tmp_path):
     with pytest.raises(ValueError):
         reviews.save(first, Feedback(1000, 2000))
     assert reviews.path.read_text() == "{"
+
+
+def test_accept_as_proposed_then_revoke(tmp_path):
+    video = tmp_path / "demo.mp4"
+    span = TakeSpan(4, 1, 3, 5, "")
+    reviews = Reviews(video)
+    reviews.save(span, reviews.get(span).toggle())
+    first = reviews.history.read_bytes()
+    event = json.loads(first)
+    assert event["event"] == "approve"
+    assert event["proposal"] == event["previous"]
+    assert event["current"] == {**event["proposal"], "approved": True}
+    Reviews(video).save(span, reviews.get(span).toggle())
+    assert reviews.history.read_bytes().startswith(first)
+    assert (
+        json.loads(reviews.history.read_text().splitlines()[1])["event"] == "unapprove"
+    )
+    assert not reviews.markers([span])
+
+
+def test_history_failure_does_not_lose_approval(tmp_path):
+    reviews = Reviews(tmp_path / "demo.mp4")
+    reviews.history.mkdir()
+    span = TakeSpan(1, 0, 1, 0, "")
+    assert "History unavailable" in reviews.save(span, reviews.get(span).toggle())
+    assert reviews.get(span).approved
