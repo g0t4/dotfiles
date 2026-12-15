@@ -49,6 +49,10 @@ def serialize_message(message):
         )
         # FYI langchain usage is at message.usage_metadata, lets just copy it too even though it repeats openai usage format
         metadata["response"]["langchain_usage"] = deepcopy(message.usage_metadata)
+        usage = extract_usage(message)
+        if usage is not None:
+            # Normalized per-round totals, for trace readers and the live status bar.
+            metadata["usage"] = usage
         metadata["response"]["finished_at"] = finished_at
         if message.invalid_tool_calls:
             metadata["invalid_tool_calls"] = deepcopy(message.invalid_tool_calls)
@@ -61,6 +65,33 @@ def serialize_message(message):
     if message.id:
         metadata["provider_message_id"] = message.id
     return body, metadata
+
+
+def extract_usage(message):
+    """Normalized input/output/total token counts for a model message.
+
+    LangChain normalizes streaming and non-streaming responses into
+    ``usage_metadata`` with input/output/total token keys. Clanker's
+    ``_validated_answer`` also carries the provider's raw ``usage`` dict in
+    ``response_metadata``. Prefer the normalized keys, then fall back to the
+    provider form so the status line works with either shape.
+    """
+    usage = getattr(message, "usage_metadata", None)
+    if usage and usage.get("total_tokens") is not None:
+        return {
+            "prompt_tokens": usage.get("input_tokens"),
+            "completion_tokens": usage.get("output_tokens"),
+            "total_tokens": usage.get("total_tokens"),
+        }
+    response = getattr(message, "response_metadata", None) or {}
+    provider = response.get("usage") or {}
+    if provider.get("total_tokens") is not None:
+        return {
+            "prompt_tokens": provider.get("prompt_tokens"),
+            "completion_tokens": provider.get("completion_tokens"),
+            "total_tokens": provider.get("total_tokens"),
+        }
+    return None
 
 
 def _create_trace_file(directory, local_start):
@@ -99,6 +130,8 @@ class Session:
         self.sequence = 0
         self.turn = 0
         self.messages = []
+        # Cumulative provider token usage across this trace, for a live status line.
+        self.token_usage = {}
         self._trace_tools = None
         self.active = False
         self.pending_prompt = ""
@@ -155,6 +188,21 @@ class Session:
             stream.write(line)
         self.sequence += 1
         return record
+
+    def record_usage(self, message):
+        """Accumulate model usage for the live status line after each round."""
+        usage = extract_usage(message)
+        if usage is None:
+            return
+        for key, value in usage.items():
+            self.token_usage[key] = self.token_usage.get(key, 0) + value
+
+    def usage_line(self):
+        """Compact status text for the prompt toolbar, or None when unused."""
+        total = self.token_usage.get("total_tokens")
+        if total is None:
+            return None
+        return f"{total:,} tokens"
 
     def add_message(self, message, **local_metadata):
         body, metadata = serialize_message(message)

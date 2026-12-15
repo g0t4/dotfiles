@@ -105,3 +105,19 @@ def test_dictation_before_word_preserves_word_boundary_and_cursor():
     insert_transcript(buffer, "hello")
     assert buffer.text == "hello world"
     assert buffer.cursor_position == len("hello")
+
+
+def test_toolbar_shows_usage_when_status_provider_returns_it():
+    voice = PrivateDictation(status=lambda: "12,345 tokens")
+    assert voice.toolbar() == [
+        ("class:bottom-toolbar", " Shift-F7 private voice  12,345 tokens")
+    ]
+
+
+def test_toolbar_hides_usage_when_status_provider_is_unset_or_empty():
+    assert PrivateDictation().toolbar() == [
+        ("class:bottom-toolbar", " Shift-F7 private voice")
+    ]
+    assert PrivateDictation(status=lambda: "").toolbar() == [
+        ("class:bottom-toolbar", " Shift-F7 private voice")
+    ]

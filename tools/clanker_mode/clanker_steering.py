@@ -19,8 +19,9 @@ class _PromptInterrupt(Exception):
 class TerminalSteering:
     """Collect complete lines until the model reaches its next response boundary."""
 
-    def __init__(self, loop=None, *, on_queued=None, **prompt_io):
+    def __init__(self, loop=None, *, on_queued=None, status=None, **prompt_io):
         self.voice = PrivateDictation()
+        self.voice.status = status
         self.session = PromptSession(
             erase_when_done=True,
             key_bindings=self.voice.bindings(),
@@ -42,7 +43,8 @@ class TerminalSteering:
             loop = asyncio.new_event_loop()
             session._clanker_steering_loop = loop
             weakref.finalize(session, loop.close)
-        return cls(loop=loop, **prompt_io)
+        status = getattr(session, "usage_line", None)
+        return cls(status=status or None, loop=loop, **prompt_io)
 
     def invoke(self, model, messages):
         task = self.loop.create_task(self._invoke(model, messages))

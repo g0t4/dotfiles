@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wes_package"))
 from wes.ai.session import (  # noqa: F401
     Session,
     _create_trace_file,
+    extract_usage,
     get_session,
     serialize_message,
     timestamp,

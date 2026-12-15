@@ -240,7 +240,7 @@ def worker(fd, address, width):
             signal.signal(signal.SIGINT, signal.SIG_IGN)
             output.seek(0)
             output.truncate()
-            send("done", paused=bool(pair.paused))
+            send("done", paused=bool(pair.paused), usage=session.usage_line())
 
 
 if __name__ == "__main__":

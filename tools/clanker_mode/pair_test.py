@@ -455,3 +455,16 @@ def test_speech_mutes_capture_through_playback_and_rearms_after_cancellation(
         await voice.close()
 
     asyncio.run(scenario())
+
+
+def test_pair_toolbar_renders_usage_after_done_packet():
+    from prompt_toolkit.output import DummyOutput
+    from rich.console import Console
+
+    from clanker_pair import PairTerminal
+
+    terminal = PairTerminal(Console(), {"output": DummyOutput(), "input": None})
+    assert "Shift-F7 voice" in terminal.toolbar()
+    assert "tokens" not in terminal.toolbar()
+    terminal.usage = "1,234 tokens"
+    assert "1,234 tokens   Shift-F7 voice" in terminal.toolbar()

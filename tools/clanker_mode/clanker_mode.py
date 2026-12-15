@@ -453,7 +453,6 @@ def run_agent(
             update={"description": APPLY_PATCH_INSTRUCTIONS.read_text(encoding="utf-8")}
         )
         from langchain_core.utils.function_calling import convert_to_openai_tool
-
         from wes.ai import web
         xsh.ctx["web"] = web
 
@@ -524,6 +523,7 @@ def run_agent(
             else:
                 emit("steering_start")
                 answer, steers = steering.invoke(bound, messages)
+            session.record_usage(answer)
             ids = [call["id"] for call in answer.tool_calls]
             if any(not identifier for identifier in ids) or len(set(ids)) != len(ids):
                 raise RuntimeError("Model returned missing or duplicate tool call IDs")
@@ -875,7 +875,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         from clanker_completion import ClankerReplCompleter
         from clanker_voice import PrivateDictation
 
-        voice = PrivateDictation()
+        voice = PrivateDictation(status=session.usage_line)
         repl = PromptSession(
             key_bindings=voice.bindings(),
             bottom_toolbar=voice.toolbar,

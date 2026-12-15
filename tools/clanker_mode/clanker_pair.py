@@ -26,6 +26,7 @@ class PairTerminal:
         self.pending = []
         self.held = []
         self.preview = ""
+        self.usage = None
         self.writer = self.process = self.speech = None
         self.voice = PairVoice(self.submit, self.refresh)
         self.prompt = PromptSession(
@@ -41,7 +42,11 @@ class PairTerminal:
     def toolbar(self):
         label = "steer" if self.busy else "pair"
         detail = TERMINAL_CONTROLS.sub("", self.voice.state)
-        return f" {label} · mic {detail}   Shift-F7 voice   Esc discard/stop   F9 exit "
+        usage = f"{self.usage}   " if self.usage else ""
+        return (
+            f" {label} · mic {detail}   {usage}Shift-F7 voice   "
+            f"Esc discard/stop   F9 exit "
+        )
 
     def message(self):
         partial = TERMINAL_CONTROLS.sub("", self.voice.partial)
@@ -163,6 +168,7 @@ class PairTerminal:
                 elif kind == "done":
                     self.busy = self.started = False
                     self.preview = ""
+                    self.usage = packet.get("usage")
                     if self.pending:
                         text = "\n".join(self.pending)
                         self.pending.clear()

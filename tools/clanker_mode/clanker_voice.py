@@ -35,8 +35,10 @@ def insert_transcript(buffer, transcript):
 class PrivateDictation:
     """Own one private voiced connection for one prompt-toolkit session."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, status=None):
         self.path = Path(path) if path is not None else voiced_socket_path()
+        # A callable producing extra status text (e.g. token counts) or None.
+        self.status = status
         self.state = "idle"
         self.detail = ""
         self.reader = None
@@ -47,8 +49,10 @@ class PrivateDictation:
         self.finished = None
 
     def toolbar(self):
+        usage = self.status() if self.status else None
+        status_text = f"  {usage}" if usage else ""
         if self.state == "idle":
-            return [("class:bottom-toolbar", " Shift-F7 private voice ")]
+            return [("class:bottom-toolbar", f" Shift-F7 private voice{status_text}")]
         if self.state == "listening":
             text = " 🎙 private voice — Shift-F7 to stop "
         elif self.state == "finalizing":
