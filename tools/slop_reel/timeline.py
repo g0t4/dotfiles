@@ -37,6 +37,7 @@ class Waveform(QWidget):
         self.breaths = ()
         self.diagnostics = ()
         self.used_range = None
+        self.markers = {}
         self.takes = ()
         self.take_starts = ()
         self.background = None
@@ -240,11 +241,16 @@ class Waveform(QWidget):
             color = "#20544f" if active else ("#263340" if i % 2 else "#202d39")
             p.fillRect(left, 0, width, height, QColor(color))
             p.fillRect(left, 0, 2, height, QColor("#67d7bd" if active else "#60839a"))
+            marker = self.markers.get(take)
+            if marker:
+                accent = "#92ec93" if marker == "✓" else "#ffb761"
+                p.fillRect(left, height - 3, width, 3, QColor(accent))
             if width < 16:
                 continue
-            label = take.label
+            prefix = f"{marker} " if marker else ""
+            label = prefix + take.label
             if p.fontMetrics().horizontalAdvance(label) + 14 > width:
-                label = f"{take.number:03d}"
+                label = prefix + f"{take.number:03d}"
             if p.fontMetrics().horizontalAdvance(label) + 10 > width:
                 continue
             if take.title:

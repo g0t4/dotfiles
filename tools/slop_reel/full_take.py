@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from media import waveform
 from player import Player, handle_speed_key
+from take_feedback import Feedback, original
 from timecode import format_timecode
 from timeline import Waveform
 
@@ -46,6 +47,10 @@ class FullTake(QDialog):
         self.setWindowTitle(f"{directory.parent.name} — {span.label} — {span.title}")
         self.resize(1080, 810)
         self.span = span
+        self.reviews = parent.reviews
+        self.draft = Feedback(*original(span))
+        self.previewing = False
+        self.duration = 0
         self.target = span.source_at(position)
         self.closed = False
         self.mic_delay_ms = None
@@ -66,7 +71,7 @@ class FullTake(QDialog):
             engine.af = "lavfi=[pan=mono|c0=c0]"
         self.wave = Waveform()
         self.wave.used_range = span.source, span.source_at(span.end)
-        self.wave.seek.connect(self.player.seek)
+        self.wave.seek.connect(self.seek)
         self.player.loaded.connect(self.ready)
         self.status = QLabel("Opening camera…")
         self.player.failed.connect(self.status.setText)
@@ -81,12 +86,11 @@ class FullTake(QDialog):
         layout.addWidget(self.wave)
         self.key_actions = {
             Qt.Key.Key_M: self.wave.cycle_zoom,
-            Qt.Key.Key_Y: self.copy_reference,
         }
         for label, key, action in [
             ("Play / pause", "Space", self.toggle),
-            ("Prev frame", "Left", lambda: self.player.step(-1)),
-            ("Next frame", "Right", lambda: self.player.step(1)),
+            ("Prev frame", "Left", lambda: self.step(-1)),
+            ("Next frame", "Right", lambda: self.step(1)),
             ("Return to edit", "Esc", self.reject),
         ]:
             button = QPushButton(
@@ -97,6 +101,31 @@ class FullTake(QDialog):
             button.clicked.connect(action)
             row.addWidget(button)
             self.key_actions[QKeySequence(key)[0].key()] = action
+        trims = QHBoxLayout()
+        layout.addLayout(trims)
+        self.bounds = QLabel()
+        trims.addWidget(self.bounds, 1)
+        for label, key, action in [
+            ("In −", "A", lambda: self.nudge("in", -10)),
+            ("In +", "D", lambda: self.nudge("in", 10)),
+            ("Out −", "J", lambda: self.nudge("out", -10)),
+            ("Out +", "L", lambda: self.nudge("out", 10)),
+            ("Preview", "P", self.preview),
+            ("Last 2 s", "O", lambda: self.preview(tail=True)),
+            ("Reset", "R", lambda: self.change(Feedback(*original(span)))),
+            ("Good Job", "V", lambda: self.change(self.draft.toggle())),
+            ("Copy", "Y", self.copy_reference),
+        ]:
+            button = QPushButton(f"{label} · {key}")
+            button.setAutoDefault(False)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(action)
+            trims.addWidget(button)
+            self.key_actions[ord(key)] = action
+            if key == "V":
+                self.approval = button
+                button.setCheckable(True)
+        self.refresh()
         QShortcut(QKeySequence.StandardKey.Close, self).activated.connect(self.reject)
         self.timer = QTimer(self)
         self.timer.timeout.connect(lambda: self.wave.set_position(self.player.position))
@@ -123,7 +152,12 @@ class FullTake(QDialog):
             return
         action = self.key_actions.get(event.key())
         if action and not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
-            action()
+            if not event.isAutoRepeat() or event.key() not in (
+                Qt.Key.Key_V,
+                Qt.Key.Key_P,
+                Qt.Key.Key_O,
+            ):
+                action()
             return
         super().keyPressEvent(event)
 
@@ -131,7 +165,7 @@ class FullTake(QDialog):
         if self.closed:
             return
         engine = self.player.engine
-        duration = engine.duration or 0
+        self.duration = duration = engine.duration or 0
         self.wave.set_data(duration, self.wave.peaks)
         self.player.seek(min(self.target, max(0, duration - 0.001)))
         has_mic = any(
@@ -140,10 +174,79 @@ class FullTake(QDialog):
         )
         self.mic_delay_ms = MIC_DELAY_MS if has_mic else None
         audio = f"Mic +{MIC_DELAY_MS} ms" if has_mic else "No external mic"
-        start, end = self.wave.used_range
-        self.status.setText(
-            f"{audio}   ·   In edit {format_timecode(start)}–{format_timecode(end)}"
+        self.status.setText(audio)
+        try:
+            self.draft = self.reviews.get(self.span)
+            self.refresh()
+        except (OSError, ValueError) as error:
+            self.duration = 0
+            self.status.setText(f"Review unavailable: {error}")
+
+    def refresh(self):
+        self.wave.used_range = self.draft.seconds
+        self.wave.background = None
+        self.wave.update()
+        a, b = original(self.span)
+        self.bounds.setText(
+            f"In {format_timecode(self.draft.seconds[0])} ({self.draft.in_ms - a:+d} ms)   "
+            f"Out {format_timecode(self.draft.seconds[1])} ({self.draft.out_ms - b:+d} ms)"
         )
+        self.approval.setChecked(self.draft.approved)
+        self.approval.setText(
+            "✓ Good Job · V" if self.draft.approved else "Good Job · V"
+        )
+
+    def change(self, item):
+        self.approval.setChecked(self.draft.approved)
+        if not self.duration or item == self.draft:
+            return
+        try:
+            self.reviews.save(self.span, item)
+        except (OSError, ValueError) as error:
+            self.status.setText(f"Could not save: {error}")
+            return
+        if item.seconds != self.draft.seconds and self.previewing:
+            self.player.engine.pause = True
+            self.unbound()
+        self.draft = item
+        self.refresh()
+        self.status.setText(
+            "Good Job ✓ saved"
+            if item.approved
+            else "Draft saved"
+            if item != Feedback(*original(self.span))
+            else "Original cut"
+        )
+
+    def nudge(self, edge, delta):
+        if self.duration:
+            self.player.engine.pause = True
+            self.change(self.draft.nudge(edge, delta, self.duration))
+            self.seek(self.draft.seconds[0 if edge == "in" else 1])
+
+    def unbound(self):
+        if self.previewing:
+            self.player.engine.end = "none"
+            self.previewing = False
+
+    def seek(self, seconds):
+        self.unbound()
+        self.player.seek(seconds)
+
+    def step(self, direction):
+        self.unbound()
+        self.player.step(direction)
+
+    def preview(self, *, tail=False):
+        if not self.duration:
+            return
+        start, end = self.draft.seconds
+        engine = self.player.engine
+        engine.pause = True
+        engine.end = end
+        self.previewing = True
+        self.player.seek(max(start, end - 2) if tail else start)
+        engine.pause = False
 
     def wave_ready(self, result, error):
         if self.closed:
@@ -154,19 +257,30 @@ class FullTake(QDialog):
             self.wave.set_data(self.player.engine.duration or result[0], result[1])
 
     def toggle(self):
+        self.unbound()
         self.player.engine.pause = not self.player.engine.pause
 
     def reference_at(self, position):
-        start, end = self.wave.used_range
+        start, end = self.span.source, self.span.source_at(self.span.end)
         text = f"{self.span.label} @ {format_timecode(position)}"
         if start <= position < end:
             text += f" · Edit {format_timecode(self.span.start + position - start)}"
         return text
 
     def copy_reference(self):
-        text = self.reference_at(self.player.position)
+        try:
+            text = self.reviews.copy_text(
+                self.span, self.reference_at(self.player.position)
+            )
+        except (OSError, ValueError) as error:
+            self.status.setText(f"Review unavailable: {error}")
+            return
         QApplication.clipboard().setText(text)
-        self.status.setText(f"Copied {text}")
+        self.status.setText(
+            f"Copied {self.span.label} feedback"
+            if self.draft != Feedback(*original(self.span))
+            else f"Copied {text}"
+        )
 
     def shutdown(self):
         self.closed = True

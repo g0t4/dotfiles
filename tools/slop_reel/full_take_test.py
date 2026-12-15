@@ -25,7 +25,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtTest import QTest
 import full_take
-from app import Window
+from app import Window, Reviews
 from take_chapters import TakeSpan
 
 class Player(QWidget):
@@ -49,7 +49,9 @@ class Player(QWidget):
 full_take.Player = Player
 app = QApplication([])
 parent = QWidget()
+parent.refresh_feedback = lambda: None
 parent.path = Path(sys.argv[1]) / 'M1-01-takes.mp4'
+parent.reviews = Reviews(parent.path)
 parent.player = SimpleNamespace(position=14, engine=SimpleNamespace(pause=False))
 parent.status = full_take.QLabel()
 parent.wave = SimpleNamespace(take_at=lambda _: TakeSpan(28, 11, 21, 2, 'Demo'))
@@ -87,11 +89,28 @@ assert app.clipboard().text() == 'Take 028 @ 00:05.000 · Edit 00:14.000'
 popup.wave.seek.emit(15)
 QTest.keyClick(popup.wave, Qt.Key.Key_Y)
 assert app.clipboard().text() == 'Take 028 @ 00:15.000'
+popup.wave.background = object()
+QTest.keyClicks(popup.wave, 'alpvy')
+assert popup.wave.background is None
+assert popup.wave.used_range == (1.99, 12.01)
+assert popup.player.position == 1.99 and popup.player.engine.end == 12.01
+assert not popup.player.engine.pause and popup.approval.isChecked()
+assert 'Good Job' in app.clipboard().text() and '(-10 ms)' in app.clipboard().text()
+QTest.keyClicks(popup.player, 'dj')
+assert not popup.approval.isChecked() and popup.player.engine.end == 'none'
+QTest.keyClicks(popup.wave, 'jov')
+assert popup.player.position == 9.99
 QTest.keyClick(popup.wave, Qt.Key.Key_Escape)
 assert popup.player.closed and parent.player.position == 14
 app.processEvents()
 (folder / 'nocursor.mov').unlink()
 camera_only = full_take.FullTake(parent, folder, popup.span, 14)
+camera_only.player.loaded.emit()
+assert camera_only.approval.isChecked() and camera_only.wave.used_range == (2,11.99)
+Window.copy_take_reference(parent)
+assert "Good Job" in app.clipboard().text() and "11.990" in app.clipboard().text()
+QTest.keyClicks(camera_only.wave, 'r')
+assert camera_only.wave.used_range == (2,12) and not camera_only.approval.isChecked()
 assert not hasattr(camera_only.player.engine, 'lavfi_complex')
 camera_only.reject()
 jobs[0]((30, []), None)  # A late waveform after Escape must be harmless.

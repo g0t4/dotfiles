@@ -91,8 +91,31 @@ at the corresponding source time. The green waveform region shows
 the portion used by this cut. Click to seek, use Space for playback, Left or
 Right for individual frames, **M** for zoom, and **Esc** to return to the
 paused review. **⌘+ / ⌘−** change the popup speed in 0.5× steps and **⌘0**
-resets it to 1×. The edit keeps its own speed. **Y** copies the source position and includes the edit time
-when inside that cut.
+resets it to 1×. The edit keeps its own speed.
+
+### Audition and approve a cut
+
+In **Full take**, the green region follows your draft. The review movie and
+original recordings stay untouched. The main timeline still plays the rendered edit.
+
+| Key | Action |
+| --- | --- |
+| A / D | Move In 10 ms earlier / later |
+| J / L | Move Out 10 ms earlier / later |
+| P | Play the draft from In to Out |
+| O | Play the last two seconds up to Out |
+| R | Restore the original boundaries and clear approval |
+| V | Toggle Good Job on the current cut in either view |
+| Y | Copy this cut’s adjustments and approval in either view |
+
+Changing a boundary clears approval. The timeline marks drafts in amber and
+approved cuts in green. Without feedback, **Y** copies the playhead reference
+as before. In Full take that includes edit time only inside the original cut.
+
+Slop Reel saves each change beside the video in `<video>.review.json`.
+Each entry identifies the take, its position in the edit and the original
+source range. `in_ms` and `out_ms` are absolute camera times in milliseconds.
+Share the file for a batch review, or paste one cut with **Y**.
 
 For `M1-01-takes.mp4`, Slop Reel looks in the sibling `M1-01/take-028/`
 for take 28. A review inside the project can also sit beside the take folders.

@@ -23,7 +23,8 @@ class ShortcutHelp(ShortcutReference):
             ("M", "Cycle waveform timeline zoom"),
             ("[ / ]", "Previous / next take boundary"),
             ("F", "Open full take at playhead · Esc to return"),
-            ("Y", "Copy take, camera time and edit time"),
+            ("Y", "Copy take feedback or playhead reference"),
+            ("V", "Toggle Good Job for this cut"),
             (
                 "⌥← / →" if sys.platform == "darwin" else "Alt+← / →",
                 "Seek by a quarter of the visible timeline",
@@ -69,6 +70,7 @@ class ShortcutHelp(ShortcutReference):
             [{k.Key_BracketLeft}, {k.Key_BracketRight}],
             [{k.Key_F}],
             [{k.Key_Y}],
+            [{k.Key_V}],
             [{alt, k.Key_Left}, {alt, k.Key_Right}],
             [{k.Key_T}],
             [{k.Key_B}],

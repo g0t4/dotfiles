@@ -12,7 +12,10 @@ from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QKeyEvent, QAction, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QPlainTextEdit, QPushButton, QLabel
-from app import Window
+from app import Window, Reviews
+from pathlib import Path
+import tempfile
+folder = tempfile.TemporaryDirectory()
 from take_chapters import TakeSpan
 from macos_app import Application
 
@@ -20,6 +23,7 @@ class Review(Window):
     def __init__(self):
         QMainWindow.__init__(self)
         self.closed = False
+        self.reviews = Reviews(Path(folder.name) / "demo.mp4")
         self.shortcut_help = None
         self.dictation = SimpleNamespace(release=lambda: None)
         self.seconds = []
@@ -140,6 +144,13 @@ assert window.playlist_moves == [1, -1]
 QTest.keyClicks(window.button, '[]yf')
 assert window.cuts == [-1, 1] and window.opened == [True]
 assert app.clipboard().text() == 'Take 010 @ 00:02.500 · Edit 00:01.500'
+window.wave.takes = [window.wave.take_at(0)]
+window.wave.update = lambda: None
+QTest.keyClicks(window.button, 'vy')
+assert 'Good Job' in app.clipboard().text()
+assert window.wave.markers == {window.wave.takes[0]: '✓'}
+QTest.keyClicks(window.button, 'v')
+assert not window.wave.markers
 assert window.zooms == ['cycle']
 assert window.scrolls == [1, -1]
 assert window.word_toggles == 1

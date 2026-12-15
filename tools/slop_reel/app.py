@@ -39,6 +39,7 @@ from inspection import FrameStrip
 from media import Media, waveform
 from player import Player, handle_speed_key
 from shortcut_help import ShortcutHelp
+from take_feedback import Reviews
 from take_review import cached_review
 from take_review import review as review_take
 from timecode import copy_timecode_actions
@@ -85,6 +86,7 @@ class Window(QMainWindow):
     def __init__(self, path, trace_dir=None, playlist=None, playlist_index=0):
         super().__init__()
         self.path = path
+        self.reviews = Reviews(path)
         self.playlist = tuple(playlist or (path,))
         self.playlist_index = playlist_index
         self.setWindowTitle(f"Slop Reel — {path.name}")
@@ -379,6 +381,9 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_F and not modifiers:
                 if not event.isAutoRepeat():
                     self.open_full_take()
+            elif key == Qt.Key.Key_V and not modifiers:
+                if not event.isAutoRepeat():
+                    self.approve_take()
             elif key == Qt.Key.Key_Y and not modifiers:
                 self.copy_take_reference()
             elif key == Qt.Key.Key_T and not modifiers:
@@ -642,6 +647,14 @@ class Window(QMainWindow):
         engine = self.player.engine
         self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
         self.full_take_button.setVisible(bool(self.wave.takes))
+        self.refresh_feedback()
+
+    def refresh_feedback(self):
+        try:
+            self.wave.markers = self.reviews.markers(self.wave.takes)
+            self.wave.update()
+        except (OSError, ValueError) as error:
+            self.status.setText(f"Review unavailable: {error}")
 
     def open_full_take(self):
         position = self.player.position
@@ -654,15 +667,35 @@ class Window(QMainWindow):
             self.status.setText(f"Missing camera movie in {directory}")
             return
         self.player.engine.pause = True
-        FullTake(self, directory, span, position).open()
+        popup = FullTake(self, directory, span, position)
+        popup.finished.connect(self.refresh_feedback)
+        popup.open()
+
+    def approve_take(self):
+        span = self.wave.take_at(self.player.position)
+        if not span:
+            self.status.setText("No take chapter at the playhead.")
+            return
+        try:
+            item = self.reviews.get(span).toggle()
+            self.reviews.save(span, item)
+            self.refresh_feedback()
+            state = "Good Job ✓" if item.approved else "Approval removed"
+            self.status.setText(f"{span.label} · {state}")
+        except (OSError, ValueError) as error:
+            self.status.setText(f"Review unavailable: {error}")
 
     def copy_take_reference(self):
         position = self.player.position
         span = self.wave.take_at(position)
         if span:
-            text = span.reference(position)
+            try:
+                text = self.reviews.copy_text(span, span.reference(position))
+            except (OSError, ValueError) as error:
+                self.status.setText(f"Review unavailable: {error}")
+                return
             QApplication.clipboard().setText(text)
-            self.status.setText(f"Copied {text}")
+            self.status.setText(f"Copied {span.label} feedback" if text != span.reference(position) else f"Copied {text}")
 
     def tick(self):
         position = self.player.position
