@@ -1263,6 +1263,13 @@ end
 -- NOTE: actions are stored by name and dispatched in onChoice (hs.chooser can't serialize functions)
 local bookmarks = {
     {
+        name = "slop-watch",
+        keywords = {"slop watch", "slop-watch", "watch rot", "slopwatch"},
+        text = "Slop Watch",
+        subText = "Active alerts, log actions and incident history",
+        image = hs.image.imageFromName("NSInfo"),
+    },
+    {
         name = "color-picker",
         keywords = {"color picker", "eyedropper", "pixel color"},
         text = "Color Picker",
@@ -1479,6 +1486,7 @@ end
 
 -- Bookmark action dispatch (keyed by name)
 local bookmarkActions = {
+    ["slop-watch"] = function() require("config.launcher.slop_watch").show() end,
     ["color-picker"] = launchColorPicker,
     ["pip-rot"] = function()
         require("config.launcher.pip_rot").open()

@@ -1,0 +1,3 @@
+#!/bin/zsh -f
+base=${0:A:h}
+exec "$base/../../.venv/bin/python" "$base/daemon.py" "$@"
