@@ -2,6 +2,7 @@
 from pathlib import Path
 import tempfile
 import time
+from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -42,7 +43,20 @@ with tempfile.TemporaryDirectory() as directory:
     # Every column reserves the same note height; metadata stays on the name line.
     assert tab.tree.notes.extra_height(index) == tab.tree.notes.extra_height(index.siblingAtColumn(3))
     assert tab.tree.notes.document(index).toPlainText().startswith('Best take: 03')
+    # A newly registered macOS watch can immediately report a change.
+    # Handling that notification must not restart the same watches.
+    notes = tab.tree.notes
+    watcher = notes.watcher
+    assert str(folder) in watcher.directories() and str(note) in watcher.files()
+    with (patch.object(watcher, 'removePaths', wraps=watcher.removePaths) as remove,
+          patch.object(watcher, 'addPaths', wraps=watcher.addPaths) as add):
+        watcher.directoryChanged.emit(str(folder))
+        wait(lambda: not notes.timer.isActive())
+        remove.assert_not_called()
+        add.assert_not_called()
     tab.tree.collapse(index)
+    wait(lambda: str(folder) not in watcher.directories() and str(note) not in watcher.files())
+    assert str(root) in watcher.directories()
     assert tab.tree.notes.extra_height(index) == 0
     tab.tree.expand(index)
     # Atomic save must reattach the file watcher.

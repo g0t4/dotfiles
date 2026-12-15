@@ -138,12 +138,14 @@ class DirectoryNotes(QObject):
 
         collect(root)
         self.texts = {path: read_note(path) for path in paths}
-        watched = self.watcher.files() + self.watcher.directories()
-        if watched:
-            self.watcher.removePaths(watched)
-        targets = [str(p) for path in paths for p in (Path(path), Path(path) / NAME) if p.exists()]
-        if targets:
-            self.watcher.addPaths(targets)
+        # Re-registering a directory on macOS can immediately emit directoryChanged,
+        # scheduling another reload forever. Keep unchanged watches alive.
+        watched = set(self.watcher.files() + self.watcher.directories())
+        targets = {str(p) for path in paths for p in (Path(path), Path(path) / NAME) if p.exists()}
+        if removed := watched - targets:
+            self.watcher.removePaths(sorted(removed))
+        if added := targets - watched:
+            self.watcher.addPaths(sorted(added))
         text = self.texts[paths[0]]
         self.root_box.document().setMarkdown(text)
         self.root_box.setVisible(bool(text) or self.editing == paths[0])
