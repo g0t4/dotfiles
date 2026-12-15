@@ -160,6 +160,8 @@ class FullTake(QDialog):
     def keyPressEvent(self, event):
         if handle_speed_key(event, self.set_speed):
             return
+        if not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier) and self.wave.handle_zoom_key(event.key()):
+            return
         action = self.key_actions.get(event.key())
         if action and not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
             if not event.isAutoRepeat() or event.key() not in (

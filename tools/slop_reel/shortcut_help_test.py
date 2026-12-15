@@ -170,6 +170,9 @@ assert window.scrolls == [1, -1]
 assert window.word_toggles == 1
 QTest.keyClick(window.button, Qt.Key.Key_L)
 assert window.log_scale_button.isChecked()
+QTest.keyClick(window.button, Qt.Key.Key_L, Qt.KeyboardModifier.ShiftModifier)
+assert not window.log_scale_button.isChecked()
+QTest.keyClick(window.button, Qt.Key.Key_L)
 QTest.keyClick(window.button, Qt.Key.Key_L)
 assert not window.log_scale_button.isChecked()
 QTest.keyClick(window.button, Qt.Key.Key_B)

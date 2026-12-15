@@ -1,0 +1,43 @@
+"""Round-trip the Stream Deck layouts without starting the desktop application."""
+
+import json
+
+import pytest
+from PIL import Image
+from wes.streamdeck import profile
+
+from deck import populate
+
+
+@pytest.mark.parametrize(
+    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 24), ("4+", 8)]
+)
+def test_layout(tmp_path, monkeypatch, device, count):
+    monkeypatch.setenv("STREAMDECK_PROFILES_DIR", str(tmp_path))
+    bundle = tmp_path / "test.sdProfile"
+    page = bundle / "Profiles" / "TEST"
+    page.mkdir(parents=True)
+    (bundle / "manifest.json").write_text(
+        json.dumps({"Name": "Review", "Pages": {"Current": "test"}})
+    )
+    controllers = ["Keypad"] if device != "4+" else ["Encoder", "Keypad"]
+    (page / "manifest.json").write_text(
+        json.dumps({"Controllers": [{"Type": c, "Actions": None} for c in controllers]})
+    )
+    p = profile("Review")
+    monkeypatch.setattr("deck.face", lambda *_: Image.new("RGB", (1, 1)))
+    populate(p.current_page, device)
+    keys = list(p.buttons(controller="Keypad"))
+    assert len(keys) == count
+    for b in keys:
+        col, row = map(int, b.pos.split(","))
+        assert 0 <= col < (4 if device == "4+" else 8)
+        assert 0 <= row < (2 if device == "4+" else 4)
+        assert (page / b.data["States"][0]["Image"]).is_file()
+    if device == "4+":
+        assert [
+            [slot["VKeyCode"] for slot in b.settings["Hotkeys"]]
+            for b in p.buttons(controller="Encoder")
+        ] == [[0, 2, 35, -1], [38, 37, 31, -1], [123, 124, 49, -1], [27, 24, 29, -1]]
+    with pytest.raises(ValueError, match="not blank"):
+        populate(p.current_page, device)

@@ -412,9 +412,11 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_B and not modifiers:
                 if not event.isAutoRepeat():
                     self.breaths_button.click()
-            elif key == Qt.Key.Key_L and not modifiers:
+            elif key == Qt.Key.Key_L and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
                 if not event.isAutoRepeat():
                     self.log_scale_button.click()
+            elif not modifiers and key in (Qt.Key.Key_Minus, Qt.Key.Key_Equal, Qt.Key.Key_0):
+                self.wave.handle_zoom_key(key)
             elif key == Qt.Key.Key_M and not modifiers:
                 if not event.isAutoRepeat():
                     self.wave.cycle_zoom()

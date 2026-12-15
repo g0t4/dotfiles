@@ -520,3 +520,35 @@ socket framing, final-only insertion, release-before-connect, and refusal of an 
 daemon. The voiced tests verify isolation from other subscribers, busy handling,
 disconnect cleanup, recognition failures, and legacy global PTT behavior. Live model
 validation traces stay under `slop_reel_validation/agent-tools/`.
+
+## Stream Deck profiles
+
+The layouts and key faces live in `deck.py`. Run these from `tools/slop_reel`.
+
+```sh
+# Print the layouts without changing the decks
+.venv/bin/python deck.py
+
+# Back up blank targets, quit and reopen Stream Deck, and fill missing or empty profiles
+.venv/bin/python deck.py --install
+
+# Inspect saved dial bindings by device
+.venv/bin/python -m wes.streamdeck show 'Slop Reel' --device 4+ --controller Encoder
+```
+
+The installer uses the macOS device names 1XL (inspection), 2XL (navigation),
+3XL (cuts and approvals) and 4+ (review and dials). It skips populated profiles.
+Close the Stream Deck editor window and bring the installed Slop Reel app to
+the foreground. Keep focus outside chat when sending shortcuts.
+
+| Dial | Turn left / right | Press |
+| --- | --- | --- |
+| In | A / D move In by 10 ms | P plays the cut |
+| Out | J / L move Out by 10 ms | O plays the final two seconds |
+| Frame | Left / Right step one frame | Space plays or pauses |
+| Zoom | − / = zoom the waveform out or in | 0 fits the waveform |
+
+Use **F** for Full Take before trimming. **Esc** returns to the edit.
+The first two dials send ordinary keys. On the main timeline L toggles
+logarithmic amplitude. The 1XL Log key sends Shift+L so pressing it inside
+Full Take cannot move Out. Frame and Zoom work in both views.

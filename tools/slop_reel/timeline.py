@@ -132,6 +132,13 @@ class Waveform(QWidget):
             self.set_start(position - self.span / 2)
         self.update()
 
+    def handle_zoom_key(self, key):
+        directions = {Qt.Key.Key_Minus: -1, Qt.Key.Key_Equal: 1, Qt.Key.Key_0: -self.level}
+        if key not in directions:
+            return False
+        self.zoom(directions[key])
+        return True
+
     def zoom(self, direction):
         level = min(len(SCALES) - 1, max(0, self.level + direction))
         if level != self.level:

@@ -92,6 +92,10 @@ popup.wave.seek.emit(15)
 QTest.keyClick(popup.wave, Qt.Key.Key_Y)
 assert app.clipboard().text() == 'Take 028 @ 00:15.000'
 popup.wave.background = object()
+QTest.keyClicks(popup.wave, '==-')
+assert popup.wave.level == 1
+QTest.keyClicks(popup.wave, '0')
+assert popup.wave.level == 0
 QTest.keyClicks(popup.wave, 'alpvy')
 assert popup.wave.background is None
 assert popup.wave.used_range == (1.99, 12.01)
