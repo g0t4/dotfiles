@@ -1,0 +1,502 @@
+"""Temporary dialogue selections on expanded source waveforms."""
+
+from bisect import bisect_right
+from dataclasses import replace
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from cut_sequence import Piece, handoff, playlist, stamp
+from full_take import MIC_DELAY_MS, FullTake, take_directory
+from media import waveform
+from player import Player, handle_speed_key
+from timeline import Waveform
+
+
+class Playground(QDialog):
+    def __init__(self, parent, span=None, draft=None):
+        super().__init__(parent)
+        self.setObjectName("playground")
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.path = parent.path
+        self.commands = parent.commands
+        self.wave_jobs = parent.wave_jobs
+        self.spans = tuple(parent.wave.takes)
+        self.base = tuple(Piece.from_span(s) for s in self.spans)
+        self.pieces = self.base
+        self.undo = []
+        self.closed = False
+        self.loaded = False
+        self.play_when_ready = False
+        self.fine = False
+        self.sources = {}
+        self.rows = []
+        self.setWindowTitle(f"Playground · {self.path.name} · Temporary")
+        self.resize(1280, 910)
+        current = span or parent.wave.take_at(parent.player.position) or self.spans[0]
+        self.index = self.spans.index(current)
+        if draft:
+            self.pieces = self.replacing(draft)
+            if self.pieces != self.base:
+                self.undo.append((self.base, self.index))
+        edl, self.raw = self.media_for(self.pieces)
+        self.player = Player(edl, self)
+        self.player.engine.af = "lavfi=[pan=stereo|c0=c0|c1=c0]" if self.raw else ""
+        self.player.loaded.connect(self.ready)
+        self.status = QLabel()
+        self.player.failed.connect(self.status.setText)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.player, 4)
+        info = QHBoxLayout()
+        info.addWidget(QLabel("PLAYGROUND   ·   Temporary   ·   Esc discards"))
+        info.addStretch()
+        self.clock = QLabel()
+        info.addWidget(self.clock)
+        layout.addLayout(info)
+        self.actions = {}
+        for controls in [
+            [
+                ("Play / pause", "Space", self.toggle),
+                ("Prev", "[", lambda: self.jump(-1)),
+                ("Next", "]", lambda: self.jump(1)),
+                ("Hear In", "P", lambda: self.audition(False)),
+                ("Hear Out", "U", lambda: self.audition(True)),
+                ("Full take", "F", self.detail),
+                ("Good Job", "V", self.approve),
+                ("Copy changes", "Y", self.copy_changes),
+            ],
+            [
+                ("Set In", "I", lambda: self.mark("in")),
+                ("Set Out", "O", lambda: self.mark("out")),
+                ("Step 1 frame", "K", self.precision),
+                ("Split", "S", self.split),
+                ("Duplicate", "B", self.duplicate),
+                ("Remove", "X", self.remove),
+                ("Undo", "Z", self.back),
+                ("Reset", "R", self.reset),
+            ],
+        ]:
+            row = QHBoxLayout()
+            layout.addLayout(row)
+            for name, key, action in controls:
+                button = QPushButton(f"{name} · {key}")
+                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                button.setAutoDefault(False)
+                button.clicked.connect(lambda checked=False, fn=action: fn())
+                row.addWidget(button)
+                self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = action
+                if key == "K":
+                    self.precision_button = button
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        layout.addWidget(self.scroll, 5)
+        layout.addWidget(self.status)
+        self.draw_rows()
+        neighbors = self.spans[max(0, self.index - 1) : self.index + 2]
+        for number in dict.fromkeys(
+            s.number for s in [current, *neighbors, *self.spans]
+        ):
+            self.load_source(number)
+        self.target = round(parent.player.position * 1000)
+        if draft:
+            self.target = self.join_point(
+                self.base[self.index].marks.in_ms == draft.in_ms
+            )
+        self.follow(self.target)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(30)
+        self.finished.connect(self.shutdown)
+
+    @property
+    def piece(self):
+        return self.pieces[self.index]
+
+    @property
+    def wave(self):
+        return self.rows[self.index][1]
+
+    def directory(self, number):
+        return take_directory(self.path, number)
+
+    def media_for(self, pieces):
+        return playlist(
+            self.path,
+            pieces,
+            lambda n: self.directory(n) / "nocursor.mov",
+            MIC_DELAY_MS,
+        )
+
+    def load_source(self, number):
+        path = self.directory(number) / "nocursor.mov"
+
+        def done(result, error):
+            if self.closed:
+                return
+            self.sources[number] = None if error else result
+            for i, p in enumerate(self.pieces):
+                if p.origin.number == number:
+                    self.update_row(i)
+
+        if not path.is_file():
+            done(None, True)
+            return
+        self.wave_jobs.submit(
+            lambda: (
+                None
+                if self.closed
+                else waveform(path, commands=self.commands, mic_delay_ms=MIC_DELAY_MS)
+            ),
+            done,
+        )
+
+    def draw_rows(self):
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(3, 3, 3, 3)
+        column.setSpacing(5)
+        self.rows = []
+        self.starts = []
+        total = 0
+        for i, p in enumerate(self.pieces):
+            self.starts.append(total)
+            total += p.length
+            box = QWidget()
+            row = QHBoxLayout(box)
+            row.setContentsMargins(2, 2, 2, 2)
+            label = QPushButton()
+            label.setAutoDefault(False)
+            label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            label.setFixedSize(218, 86)
+            label.clicked.connect(
+                lambda checked=False, i=i: self.select(i, self.pieces[i].marks.in_ms)
+            )
+            label.setToolTip(p.origin.title)
+            row.addWidget(label)
+            wave = Waveform()
+            wave.setFixedHeight(92)
+            wave.seek.connect(
+                lambda seconds, i=i: self.select(i, round(seconds * 1000))
+            )
+            row.addWidget(wave, 1)
+            column.addWidget(box)
+            self.rows.append((label, wave))
+            self.update_row(i)
+        column.addStretch()
+        self.total = total
+        self.scroll.setWidget(body)
+        self.status.setText(
+            "Green ranges play in order. Click the waveform to place a mark. "
+            + ("Extended selections use raw screen and mic." if self.raw else "")
+        )
+        QTimer.singleShot(0, self.reveal)
+
+    def update_row(self, i):
+        p = self.pieces[i]
+        label, wave = self.rows[i]
+        source = self.sources.get(p.origin.number)
+        text = f"{i + 1:02}   {p.origin.label}    ·    {stamp(self.starts[i])}\n{stamp(p.marks.in_ms)} – {stamp(p.marks.out_ms)}"
+        if source is None:
+            text += (
+                "\nSource unavailable"
+                if p.origin.number in self.sources
+                else "\nLoading waveform…"
+            )
+        if p.marks.approved:
+            text = "✓ " + text
+        label.setText(text)
+        self.highlight(i)
+        wave.used_range = p.marks.seconds
+        wave.set_data(*(source or (p.marks.out_ms / 1000, [])))
+
+    def highlight(self, i):
+        label, wave = self.rows[i]
+        wave.show_playhead = i == self.index
+        label.setStyleSheet(
+            "background:#20544f;color:#cefff5;border:1px solid #67d7bd"
+            if wave.show_playhead
+            else ""
+        )
+        wave.update()
+
+    def reveal(self):
+        if not self.closed:
+            bar = self.scroll.verticalScrollBar()
+            y = self.wave.parentWidget().y()
+            bar.setValue(
+                y - (self.scroll.viewport().height() - self.wave.height()) // 2
+            )
+
+    def activate(self, i, source_ms):
+        previous = self.index
+        self.index = i
+        if previous != i:
+            self.highlight(previous)
+            self.highlight(i)
+            self.reveal()
+        self.cursor = source_ms
+        self.wave.set_position(source_ms / 1000)
+        self.clock.setText(
+            f"{self.piece.origin.label}   ·   Source {stamp(source_ms)}   ·   Edit {stamp(self.position())} / {stamp(self.total)}   ·   {self.player.speed:g}×"
+        )
+
+    def position(self):
+        return self.starts[self.index] + min(
+            self.piece.length, max(0, self.cursor - self.piece.marks.in_ms)
+        )
+
+    def follow(self, ms):
+
+        ms = max(0, min(self.total, ms))
+        i = bisect_right(self.starts, ms) - 1
+        self.activate(i, self.pieces[i].marks.in_ms + ms - self.starts[i])
+
+    def ready(self):
+        if self.closed:
+            return
+        self.loaded = True
+        self.player.engine.aid = 2 if self.raw else "auto"
+        self.seek(self.target)
+        self.reveal()
+        if self.play_when_ready:
+            self.play_when_ready = False
+            self.player.engine.pause = False
+
+    def seek(self, ms):
+        self.target = max(0, min(self.total - 1, ms))
+        self.follow(self.target)
+        if self.loaded:
+            self.player.seek(self.target / 1000)
+
+    def select(self, i, ms):
+        self.player.engine.pause = True
+        self.play_when_ready = False
+        self.activate(i, ms)
+        self.target = min(self.total - 1, self.position())
+        if self.loaded:
+            self.player.seek(self.target / 1000)
+
+    def tick(self):
+        if self.loaded and not self.player.engine.pause:
+            self.follow(round(self.player.position * 1000))
+
+    def toggle(self):
+        if not self.loaded:
+            self.play_when_ready = not self.play_when_ready
+            return
+        if self.player.engine.pause:
+            if self.player.engine.eof_reached:
+                self.seek(0)
+            self.player.engine.pause = False
+        else:
+            self.tick()
+            self.player.engine.pause = True
+
+    def jump(self, direction):
+        self.player.engine.pause = True
+        self.seek(
+            self.starts[max(0, min(len(self.pieces) - 1, self.index + direction))]
+        )
+
+    def join_point(self, tail):
+        return max(
+            0, self.starts[self.index] + (self.piece.length if tail else 0) - 2000
+        )
+
+    def audition(self, tail):
+        self.seek(self.join_point(tail))
+        if self.loaded:
+            self.player.engine.pause = False
+        else:
+            self.play_when_ready = True
+
+    def replacing(self, marks):
+        return (
+            self.pieces[: self.index]
+            + (replace(self.piece, marks=marks),)
+            + self.pieces[self.index + 1 :]
+        )
+
+    def change(self, pieces, index, *, remember=True, tail=False):
+        if self.pieces == pieces:
+            return
+        try:
+            edl, raw = self.media_for(pieces)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        if remember:
+            self.undo.append((self.pieces, self.index))
+        self.player.engine.pause = True
+        old = self.pieces
+        old_index = self.index
+        self.pieces, self.index, self.raw = pieces, index, raw
+        self.loaded = False
+        self.play_when_ready = False
+        if len(old) != len(pieces):
+            self.draw_rows()
+        else:
+            self.total = 0
+            for i, p in enumerate(pieces):
+                if (
+                    i in (old_index, index)
+                    or p != old[i]
+                    or self.starts[i] != self.total
+                ):
+                    self.starts[i] = self.total
+                    self.update_row(i)
+                self.total += p.length
+            self.status.setText(
+                "Extended selections use raw screen and mic."
+                if raw
+                else "Temporary changes · Y copies the sequence"
+            )
+        self.player.engine.af = "lavfi=[pan=stereo|c0=c0|c1=c0]" if raw else ""
+        self.target = self.starts[index] + (self.piece.length - 1 if tail else 0)
+        self.follow(self.target)
+        self.player.engine.play(edl)
+
+    def approve(self):
+        self.undo.append((self.pieces, self.index))
+        self.pieces = self.replacing(self.piece.marks.toggle())
+        self.update_row(self.index)
+        self.status.setText(
+            "Temporary approval · Y includes it in the handoff"
+            if self.piece.marks.approved
+            else "Approval removed"
+        )
+
+    def mark(self, edge):
+        try:
+            marks = self.piece.marks.at_playhead(
+                edge, self.cursor / 1000, self.wave.duration
+            )
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.change(self.replacing(marks), self.index, tail=edge == "out")
+
+    def precision(self):
+        self.fine = not self.fine
+        self.precision_button.setText(
+            "Step 5 ms · K" if self.fine else "Step 1 frame · K"
+        )
+
+    def nudge(self, edge, direction):
+        marks = self.piece.marks.step(
+            edge, direction, self.wave.duration, fine=self.fine
+        )
+        self.change(self.replacing(marks), self.index, tail=edge == "out")
+
+    def split(self):
+        try:
+            parts = self.piece.split(self.cursor)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.change(
+            self.pieces[: self.index] + parts + self.pieces[self.index + 1 :],
+            self.index + 1,
+        )
+
+    def duplicate(self):
+        self.change(
+            self.pieces[: self.index + 1]
+            + (replace(self.piece, marks=replace(self.piece.marks, approved=False)),)
+            + self.pieces[self.index + 1 :],
+            self.index + 1,
+        )
+
+    def remove(self):
+        if len(self.pieces) > 1:
+            self.change(
+                self.pieces[: self.index] + self.pieces[self.index + 1 :],
+                min(self.index, len(self.pieces) - 2),
+            )
+
+    def back(self):
+        if self.undo:
+            self.change(*self.undo.pop(), remember=False)
+
+    def reset(self):
+        self.change(self.base, self.spans.index(self.piece.origin))
+
+    def detail(self):
+        self.player.engine.pause = True
+        span = self.piece.origin
+        directory = self.directory(span.number)
+        if not (directory / "camera.mov").is_file():
+            self.status.setText("No camera recording for this take.")
+            return
+        popup = FullTake(self, directory, span, span.start, scratch=self.piece.marks)
+        popup.target = self.cursor / 1000
+        popup.fine = self.fine
+        popup.refresh()
+
+        def apply():
+            if self.fine != popup.fine:
+                self.precision()
+            self.change(
+                self.replacing(popup.draft),
+                self.index,
+                tail=popup.draft.in_ms == self.piece.marks.in_ms,
+            )
+
+        popup.accepted.connect(apply)
+        popup.open()
+
+    def copy_changes(self, marks=None):
+        pieces = self.replacing(marks) if marks else self.pieces
+        QApplication.clipboard().setText(handoff(self.path.name, self.spans, pieces))
+        self.status.setText(
+            "Copied changes · original edit times and ordered source selections"
+        )
+
+    def keyPressEvent(self, event):
+        if handle_speed_key(
+            event,
+            lambda d: self.player.change_speed(d) if d else self.player.reset_speed(),
+        ):
+            return
+        if not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
+            key = event.key()
+            if self.wave.handle_zoom_key(key):
+                return
+            if key == Qt.Key.Key_M:
+                self.wave.cycle_zoom()
+                return
+            if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+                self.player.engine.pause = True
+                direction = 1 if key == Qt.Key.Key_Right else -1
+                frame = round(self.position() * 30 / 1000)
+                self.seek(round((frame + direction) * 1000 / 30))
+                return
+            nudges = {
+                ord("A"): ("in", -1),
+                ord("D"): ("in", 1),
+                ord("J"): ("out", -1),
+                ord("L"): ("out", 1),
+            }
+            if key in nudges:
+                self.nudge(*nudges[key])
+                return
+            if key in self.actions:
+                if not event.isAutoRepeat():
+                    self.actions[key]()
+                return
+        super().keyPressEvent(event)
+
+    def shutdown(self):
+        self.closed = True
+        self.timer.stop()
+        self.player.close_player()

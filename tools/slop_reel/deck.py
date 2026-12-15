@@ -103,10 +103,40 @@ ROWS = {
         (1, [*SPEED, *ZOOM]),
     ],
     "3XL": [
-        (1, [*CUTS, NEXT, GOOD, COPY, BACK]),
+        (
+            0,
+            [
+                ("C", "Apply", "Playground", LILAC),
+                *CUTS,
+                NEXT,
+                GOOD,
+                COPY,
+                BACK,
+                ("Z", "Undo", "Playground", LILAC),
+            ],
+        ),
         (0, [SET_IN, FULL, *TRIM, ("R", "Reset", "Cut", AMBER), SET_OUT]),
-        (0, [PRECISION, *FRAME, PLAY, PREVIEW, TAIL, ("M", "Cycle", "Zoom", BLUE)]),
-        (1, [*SPEED, *ZOOM]),
+        (
+            0,
+            [
+                PRECISION,
+                *FRAME,
+                PLAY,
+                PREVIEW,
+                TAIL,
+                ("M", "Cycle", "Zoom", BLUE),
+                ("S", "Split", "Here", MINT),
+            ],
+        ),
+        (
+            0,
+            [
+                ("B", "Clone", "Piece", MINT),
+                *SPEED,
+                *ZOOM,
+                ("X", "Remove", "Piece", AMBER),
+            ],
+        ),
     ],
     "4+": [(0, [FULL, BACK, PRECISION, GOOD]), (0, [SET_IN, SET_OUT, PLAY, COPY])],
 }

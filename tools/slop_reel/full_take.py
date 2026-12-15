@@ -40,15 +40,17 @@ def take_directory(review, number):
 
 
 class FullTake(QDialog):
-    def __init__(self, parent, directory, span, position):
+    def __init__(self, parent, directory, span, position, *, scratch=None):
         super().__init__(parent)
         self.setObjectName("fullTake")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle(f"{directory.parent.name} — {span.label} — {span.title}")
         self.resize(1080, 810)
         self.span = span
-        self.reviews = parent.reviews
-        self.draft = Feedback(*original(span))
+        self.reviews = parent.reviews if scratch is None else None
+        self.draft = scratch or Feedback(*original(span))
+        if scratch is not None:
+            self.setWindowTitle("Playground · Temporary · " + self.windowTitle())
         self.previewing = False
         self.fine = False
         self.duration = 0
@@ -123,6 +125,7 @@ class FullTake(QDialog):
             ("Last 2 s", "U", lambda: self.preview(tail=True)),
             ("Reset", "R", lambda: self.change(Feedback(*original(span)), reset=True)),
             ("Good Job", "V", lambda: self.change(self.draft.toggle())),
+            ("Apply to Playground", "C", self.apply_selection),
             ("Copy", "Y", self.copy_reference),
         ]:
             button = QPushButton(f"{label} · {key}")
@@ -189,6 +192,7 @@ class FullTake(QDialog):
                 Qt.Key.Key_I,
                 Qt.Key.Key_U,
                 Qt.Key.Key_K,
+                Qt.Key.Key_C,
             ):
                 action()
             return
@@ -209,7 +213,8 @@ class FullTake(QDialog):
         audio = f"Mic +{MIC_DELAY_MS} ms" if has_mic else "No external mic"
         self.status.setText(audio)
         try:
-            self.draft = self.reviews.get(self.span)
+            if self.reviews:
+                self.draft = self.reviews.get(self.span)
             self.log_review(
                 "open",
                 target_ms=round(self.target * 1000),
@@ -244,7 +249,7 @@ class FullTake(QDialog):
         }
 
     def log_review(self, event, **fields):
-        if self.duration and not self.closed:
+        if self.reviews and self.duration and not self.closed:
             warning = self.reviews.record(
                 self.span, event, self.draft, **self.context(), **fields
             )
@@ -256,9 +261,11 @@ class FullTake(QDialog):
         if not self.duration or item == self.draft:
             return
         try:
-            warning = self.reviews.save(
-                self.span, item, reset=reset, **self.context(), **details
-            )
+            warning = None
+            if self.reviews:
+                warning = self.reviews.save(
+                    self.span, item, reset=reset, **self.context(), **details
+                )
         except (OSError, ValueError) as error:
             self.status.setText(f"Could not save: {error}")
             return
@@ -267,6 +274,9 @@ class FullTake(QDialog):
             self.unbound()
         self.draft = item
         self.refresh()
+        if not self.reviews:
+            self.status.setText("Temporary · C to apply · Esc to cancel")
+            return
         if warning:
             self.status.setText(f"Saved · {warning}")
             return
@@ -356,7 +366,16 @@ class FullTake(QDialog):
             text += f" · Edit {format_timecode(self.span.start + position - start)}"
         return text
 
+    def apply_selection(self):
+        if self.duration:
+            self.player.engine.pause = True
+            self.accept()
+
     def copy_reference(self):
+        if not self.reviews:
+            self.parent().copy_changes(self.draft)
+            self.status.setText("Copied sequence including this selection")
+            return
         try:
             text = self.reviews.copy_text(
                 self.span, self.reference_at(self.player.position)

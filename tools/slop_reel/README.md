@@ -93,6 +93,40 @@ Right for individual frames, **M** for zoom, and **Esc** to return to the
 paused review. **⌘+ / ⌘−** change the popup speed in 0.5× steps and **⌘0**
 resets it to 1×. The edit keeps its own speed.
 
+### Experiment with dialogue in Playground
+
+Press **C** on a review with consecutive take chapters to open a temporary
+sequence based on the movie. From the usual **F** viewer, **Apply to
+Playground (C)** brings the current selection into that sequence. The usual
+viewer still saves review feedback as described below. Inside Playground,
+edits, approvals and undo history stay in memory, including when using F.
+Closing it discards the experiment. Copy before closing.
+
+Each occurrence in the comp has its own row showing the entire source
+waveform. Click a waveform to place a source mark. Green is kept. Playback
+skips everything else and follows the active row. Outside green, the movie
+seeks to the nearest selection boundary. Use F to inspect unselected footage.
+Extended selections use the original screen recording and delayed mic for
+that piece, so the framing and cursor can differ from the final render.
+
+| Key | Action in Playground |
+| --- | --- |
+| Space, [ / ] | Play or pause, previous or next row |
+| I / O | Set the active selection's In or exclusive Out |
+| A / D, J / L, K | Nudge In or Out and switch between frames and 5 ms |
+| P / U | Play from two seconds before the incoming or outgoing join |
+| S / B / X | Split at the cursor, duplicate after this row, remove this row |
+| F | Open Full Take for this piece. C applies. Esc cancels. |
+| V | Toggle a temporary approval |
+| Z / R | Undo the last change or reset to the rendered sequence |
+| Y | Copy all changes grouped by original cut, in playback order |
+| Esc | Discard Playground and return to the paused review |
+
+To remove a phrase, click its start, press **S**, click its end on the
+second row, then press **I**. **P** auditions the join. **Y** copies both
+kept ranges and any other changes. The original edit time identifies which
+occurrence to replace even if earlier cuts changed the running time.
+
 ### Audition and approve a cut
 
 In **Full take**, the green region follows your draft. The review movie and

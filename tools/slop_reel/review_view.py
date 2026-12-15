@@ -11,8 +11,10 @@ from PySide6.QtGui import QCursor, QImage, QPainter
 from PySide6.QtNetwork import QLocalServer
 from shiboken6 import isValid
 
+from cut_sequence import handoff
 from full_take import FullTake
 from inspection import FrameStrip
+from playground import Playground
 
 
 def describe(review):
@@ -21,7 +23,8 @@ def describe(review):
         raise RuntimeError("No open review")
     popup = next((w for w in review.findChildren(FullTake) if w.isVisible()), None)
     strip = next((w for w in review.findChildren(FrameStrip) if w.isVisible()), None)
-    view = popup or review
+    playground = next((w for w in review.findChildren(Playground) if w.isVisible()), None)
+    view = popup or playground or review
     player = view.player
     if not player.engine.width:
         raise RuntimeError("The video is still loading")
@@ -31,9 +34,9 @@ def describe(review):
         "version": 1,
         "pid": os.getpid(),
         "timestamp": time.time(),
-        "view": "full_take" if popup else "review",
+        "view": "full_take" if popup else "playground" if playground else "review",
         "review": str(review.path),
-        "media": player.path,
+        "media": str(review.path) if view is playground else player.path,
         "position": position,
         "duration": player.engine.duration,
         "paused": bool(player.engine.pause),
@@ -50,7 +53,13 @@ def describe(review):
     if wave.underMouse():
         x = wave.mapFromGlobal(QCursor.pos()).x()
         state["timeline"]["hover_time"] = wave.time_at(x)
-    if not popup and review.media:
+    if playground:
+        state["playground"] = {
+            "row": playground.index + 1,
+            "source_ms": playground.cursor,
+            "changes": handoff(review.path.name, playground.spans, playground.pieces),
+        }
+    if view is review and review.media:
         state["frame_index"] = review.media.index_at(position)
     if popup:
         state["paused_review_time"] = review.player.position

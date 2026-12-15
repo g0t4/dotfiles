@@ -38,6 +38,7 @@ class Waveform(QWidget):
         self.breaths = ()
         self.diagnostics = ()
         self.used_range = None
+        self.show_playhead = True
         self.markers = {}
         self.takes = ()
         self.take_starts = ()
@@ -342,6 +343,8 @@ class Waveform(QWidget):
             p.translate(0, self.take_height)
             self.draw_words(p)
             p.restore()
+        if not self.show_playhead:
+            return
         p.setPen(QPen(QColor("#ffcc66"), 2))
         x = min(self.width() - 1, max(0, self.x_at(self.position)))
         label = f"{self.position:.3f}s"

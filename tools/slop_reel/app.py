@@ -5,6 +5,7 @@ import sys
 import time
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -38,6 +39,7 @@ from full_take import FullTake, take_directory
 from inspection import FrameStrip
 from media import Media, waveform
 from player import Player, handle_speed_key
+from playground import Playground
 from shortcut_help import ShortcutHelp
 from take_feedback import Reviews
 from take_review import cached_review
@@ -197,6 +199,10 @@ class Window(QMainWindow):
         self.full_take_button.clicked.connect(self.open_full_take)
         self.full_take_button.hide()
         playlist_controls.addWidget(self.full_take_button)
+        self.playground_button = QPushButton("Playground · C")
+        self.playground_button.clicked.connect(lambda: self.open_playground())
+        self.playground_button.hide()
+        playlist_controls.addWidget(self.playground_button)
         self.pending_button = QPushButton()
         self.pending_button.hide()
         self.pending_button.clicked.connect(self.next_pending)
@@ -327,7 +333,7 @@ class Window(QMainWindow):
 
         if (
             isinstance(watched, QWidget)
-            and watched.window().objectName() in ("shortcutHelp", "fullTake")
+            and watched.window().objectName() in ("shortcutHelp", "fullTake", "playground")
         ):
             return super().eventFilter(watched, event)
         if (
@@ -395,6 +401,9 @@ class Window(QMainWindow):
                 self.jump_one_second(-1 if key == Qt.Key.Key_Left else 1)
             elif not modifiers and key in (Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight):
                 self.wave.jump_cut(-1 if key == Qt.Key.Key_BracketLeft else 1)
+            elif key == Qt.Key.Key_C and not modifiers:
+                if not event.isAutoRepeat():
+                    self.open_playground()
             elif key == Qt.Key.Key_F and not modifiers:
                 if not event.isAutoRepeat():
                     self.open_full_take()
@@ -685,6 +694,7 @@ class Window(QMainWindow):
         engine = self.player.engine
         self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
         self.full_take_button.setVisible(bool(self.wave.takes))
+        self.playground_button.setVisible(bool(self.wave.takes))
         self.log_review("open", cuts=len(self.wave.takes))
         self.refresh_feedback()
 
@@ -728,8 +738,29 @@ class Window(QMainWindow):
             return
         self.player.engine.pause = True
         popup = FullTake(self, directory, span, position)
+        popup.accepted.connect(lambda: self.open_playground(span, popup.draft))
         popup.finished.connect(self.refresh_feedback)
         popup.open()
+
+    def open_playground(self, span=None, draft=None):
+        takes = self.wave.takes
+        if not takes:
+            self.status.setText("Playground needs a chaptered take review.")
+            return
+        if (
+            takes[0].start > 0.001
+            or any(round(a.end, 3) != round(b.start, 3) for a, b in pairwise(takes))
+            or abs(takes[-1].end - self.wave.duration) > 0.01
+        ):
+            self.status.setText("Playground requires consecutive take chapters covering the edit.")
+            return
+        self.player.engine.pause = True
+        try:
+            preview = Playground(self, span, draft)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        preview.open()
 
     def approve_take(self):
         span = self.wave.take_at(self.player.position)
@@ -1009,6 +1040,9 @@ class Window(QMainWindow):
         for popup in self.findChildren(FullTake):
             if not popup.closed:
                 popup.reject()
+        for preview in self.findChildren(Playground):
+            if not preview.closed:
+                preview.reject()
         self.log_review("close")
         self.dictation.close()
         self.chat.video.commands.stop()

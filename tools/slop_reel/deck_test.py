@@ -10,7 +10,7 @@ from deck import populate
 
 
 @pytest.mark.parametrize(
-    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 27), ("4+", 8)]
+    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 32), ("4+", 8)]
 )
 def test_layout(tmp_path, monkeypatch, device, count):
     monkeypatch.setenv("STREAMDECK_PROFILES_DIR", str(tmp_path))
