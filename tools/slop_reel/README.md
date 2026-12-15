@@ -93,6 +93,9 @@ Right for individual frames, **M** for zoom, and **Esc** to return to the
 paused review. **⌘+ / ⌘−** change the popup speed in 0.5× steps and **⌘0**
 resets it to 1×. The edit keeps its own speed.
 
+Before making a first cut, read [Wes’s sufficient edits](SUFFICIENT_EDITS.md).
+After a confirmed editing decision, update the examples and counts there.
+
 ### Experiment with dialogue in Playground
 
 Press **C** on a review with consecutive take chapters to open a temporary
@@ -112,6 +115,9 @@ that piece, so the framing and cursor can differ from the final render.
 | Key | Action in Playground |
 | --- | --- |
 | Space, [ / ] | Play or pause, previous or next row |
+| ← / → | Move a frame along the focused source take |
+| ⇧← / ⇧→ | Move one second |
+| ⌥← / ⌥→ | Jump to the previous or next mic burst |
 | I / O | Set the active selection's In or exclusive Out |
 | A / D, J / L, K | Nudge In or Out and switch between frames and 5 ms |
 | P / U | Play from two seconds before the incoming or outgoing join |
@@ -122,6 +128,13 @@ that piece, so the framing and cursor can differ from the final render.
 | Z / R | Undo the last change or reset to the rendered sequence |
 | Y | Copy all changes grouped by original cut, in playback order |
 | Esc | Discard Playground and return to the paused review |
+
+These arrows also work in Full Take. Playground lets you move beyond the
+green selection without switching rows. Use **F** to see the original there.
+Burst jumps aim 60 ms before sustained sound after a gap of at least 250 ms.
+This is a waveform estimate, so a breath or other noise can also be a stop.
+The main review keeps its quarter-screen Option jumps. Take navigation logs
+source times to `.review.jsonl`. Playground changes stay temporary.
 
 Recorder labels such as Love and Maybe appear on the selections. Unused
 recordings start hidden. Reveal them to see where they fell in recording

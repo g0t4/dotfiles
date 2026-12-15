@@ -1,5 +1,8 @@
 # Slop Reel editing experiments
 
+Before making a first cut, read [Wes’s sufficient edits](SUFFICIENT_EDITS.md).
+After a confirmed editing decision, update the examples and counts there.
+
 - **Separate what to keep from where to cut.** On this A/B test, all five
   models found the definition and retake with a minimal prompt. All five also
   picked WhisperX's 16.20s word endpoint, which clipped the tail of “noise.”
