@@ -16,6 +16,14 @@ from diagnostics import Diagnostic
 from timeline import Waveform
 
 app = QApplication([])
+from word_alignment import Word
+labels = Waveform()
+labels.set_words([Word("Hello",0,.2,None),Word("there",.21,.4,None),Word("Next",.75,1,None)])
+assert labels.leaders=={0,2}
+labels.set_words([Word("Hello",0,.5,None),Word("next",.51,.8,None)])
+labels.set_data(1,[.2]*50+[0.0]*200+[.2]*250)
+assert labels.leaders=={0,1}
+
 wave = Waveform()
 wave.resize(800, 164)
 wave.set_data(120, ())

@@ -58,3 +58,50 @@ def test_frame_overlap_only_and_handle_disjoint_extensions(tmp_path):
             entry.split(".mp4," if ".mp4," in entry else ".mov,")[1]
             for entry in video.split(";")
         ] == expected
+
+
+def test_hold_last_frame_with_rounded_out_and_silent_stereo(tmp_path):
+    import subprocess
+
+    path = tmp_path / "edit.mp4"
+    # Frame 8 starts at 266.667ms. A 267ms chapter mark belongs to frame 7
+    # on the outgoing side of the cut.
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=160x90:r=30:d=1,drawbox=color=white:t=fill:enable='gte(n,8)'",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1",
+            "-c:v",
+            "libx264",
+            "-c:a",
+            "aac",
+            path,
+        ],
+        check=True,
+    )
+    span = TakeSpan(1, 0, 0.267, 1, "")
+    piece = replace(Piece.from_span(span), hold_ms=500)
+    edl, raw = playlist(path, [piece], None, 90, tmp_path)
+    assert not raw and edl.endswith(",0.000,0.500")
+    pause = next(tmp_path.glob("*-500.mp4"))
+
+    def decode(*args):
+        return subprocess.check_output(
+            ["ffmpeg", "-v", "error", "-i", pause, *args, "-"]
+        )
+
+    frames = decode("-pix_fmt", "gray", "-f", "rawvideo")
+    assert len(frames) >= 160 * 90 * 15 and max(frames) < 5
+    audio = decode("-f", "s16le")
+    assert len(audio) >= 44100 * 2 and not any(audio)
+    assert "silent freeze 500 ms" in handoff("demo", [span], [piece])
+    left, right = piece.split(1100)
+    assert left.hold_ms == 0 and right.hold_ms == 500

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from media import WAVEFORM_PEAKS_PER_SECOND
 from take_chapters import read_spans
+from take_navigation import GAP_MS, burst_starts
 from timecode import format_timecode
 
 # Logical pixels per second. Fit scales with clip length and window width.
@@ -33,6 +34,7 @@ class Waveform(QWidget):
         self.log_scale = False
         self.words_visible = False
         self.words = ()
+        self.leaders = set()
         self.word_starts = ()
         self.breaths_visible = False
         self.breaths = ()
@@ -62,7 +64,10 @@ class Waveform(QWidget):
             self.background = None
 
     def set_data(self, duration, peaks):
+        changed = peaks is not self.peaks
         self.duration, self.peaks = duration, peaks
+        if changed and self.words:
+            self.find_leaders()
         self.set_start(self.start)
         self.background = None
         self.update()
@@ -125,7 +130,19 @@ class Waveform(QWidget):
     def set_words(self, words):
         self.words = words
         self.word_starts = tuple(word.start for word in words)
+        self.find_leaders()
         self.update()
+
+    def find_leaders(self):
+        self.leaders = {
+            i
+            for i, w in enumerate(self.words)
+            if i == 0 or (w.start - self.words[i - 1].end) * 1000 >= GAP_MS
+        }
+        for ms in burst_starts(self.peaks):
+            i = bisect_left(self.word_starts, ms / 1000 - 0.08)
+            if i < len(self.words) and self.words[i].start < ms / 1000 + 0.45:
+                self.leaders.add(i)
 
     def set_position(self, position):
         self.position = position
@@ -301,12 +318,13 @@ class Waveform(QWidget):
         first = max(0, bisect_left(self.word_starts, self.start) - 1)
         last = bisect_left(self.word_starts, self.start + self.span)
         label_height = p.fontMetrics().height() + 4
-        next_label = 0
-        for word in self.words[first:last]:
+        labels = []
+        for i in range(first, last):
+            word = self.words[i]
             left, right = self.x_at(word.start), self.x_at(word.end)
             if right < 0:
                 continue
-            active = word.start <= self.position < word.end
+            active = self.show_playhead and word.start <= self.position < word.end
             if active:
                 p.fillRect(
                     left, 0, max(1, right - left), label_height, QColor("#755158")
@@ -316,19 +334,18 @@ class Waveform(QWidget):
             p.drawLine(left, label_height, right, label_height)
             p.drawLine(right, label_height, right, label_height + 7)
             label_left = max(0, left) + 2
-            if active or (
-                label_left >= next_label
-                and p.fontMetrics().horizontalAdvance(word.text) + 4 <= right - left
-            ):
-                p.setPen(QColor("#f5e6e9"))
-                p.drawText(
-                    QRect(label_left, 0, self.width() - label_left, label_height),
-                    Qt.AlignmentFlag.AlignVCenter,
-                    word.text,
-                )
-                next_label = (
-                    label_left + p.fontMetrics().horizontalAdvance(word.text) + 4
-                )
+            width = p.fontMetrics().horizontalAdvance(word.text) + 4
+            if active or i in self.leaders or width <= right - left:
+                priority = 0 if active else 1 if i in self.leaders else 2
+                labels.append((priority, label_left, width, word.text))
+        # At fit zoom, reserve room for phrase starts before filling in details.
+        occupied = []
+        for priority, left, width, text in sorted(labels):
+            if any(a < left + width and b > left for a, b in occupied):
+                continue
+            p.setPen(QColor("#ffcc88" if priority == 1 else "#f5e6e9"))
+            p.drawText(QRect(left,0,width,label_height),Qt.AlignmentFlag.AlignVCenter,text)
+            occupied.append((left,left+width))
 
     def paintEvent(self, event):
         if self.background is None:

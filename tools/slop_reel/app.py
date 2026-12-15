@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -333,7 +334,10 @@ class Window(QMainWindow):
 
         if (
             isinstance(watched, QWidget)
-            and watched.window().objectName() in ("shortcutHelp", "fullTake", "playground")
+            and (
+                isinstance(watched.window(), QInputDialog)
+                or watched.window().objectName() in ("shortcutHelp", "fullTake", "playground")
+            )
         ):
             return super().eventFilter(watched, event)
         if (

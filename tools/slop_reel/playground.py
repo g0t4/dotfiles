@@ -2,12 +2,14 @@
 
 from bisect import bisect_right
 from dataclasses import replace
+from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QPushButton,
     QScrollArea,
@@ -25,6 +27,7 @@ from take_chapters import TakeSpan
 from take_feedback import original
 from take_navigation import HINT, arrow, destination
 from timeline import Waveform
+from word_alignment import align_words
 
 
 class TakeScrollArea(QScrollArea):
@@ -48,7 +51,17 @@ class Playground(QDialog):
         self.spans = tuple(parent.wave.takes)
         self.base = tuple(Piece.from_span(s) for s in self.spans)
         self.pieces = self.base
+        self.holds = TemporaryDirectory(prefix="slop-reel-holds-")
+        self.hold_offset = None
         self.undo = []
+        self.redo = []
+        self.words = {}
+        self.word_jobs = getattr(parent, "word_jobs", self.wave_jobs)
+        self.words_button = QPushButton("Words · T")
+        self.words_button.setAutoDefault(False)
+        self.words_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.words_button.setCheckable(True)
+        self.words_button.clicked.connect(self.toggle_words)
         self.closed = False
         self.loaded = False
         self.play_when_ready = False
@@ -92,7 +105,7 @@ class Playground(QDialog):
         self.dual.clicked.connect(lambda: self.show_picture(force=True))
         info = QHBoxLayout()
         info.addWidget(QLabel("PLAYGROUND   ·   Temporary   ·   Esc discards"))
-        for group, key in [("Notes", "N"), ("Omitted", "H"), ("Trash", "T")]:
+        for group, key in [("Notes", "N"), ("Omitted", "H"), ("Trash", "⇧X")]:
             button = QPushButton()
             button.setCheckable(True)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -100,12 +113,16 @@ class Playground(QDialog):
             button.clicked.connect(self.draw_rows)
             info.addWidget(button)
             self.filters[group] = button, key
+        info.addWidget(self.words_button)
         info.addWidget(self.dual)
         info.addStretch()
         self.clock = QLabel()
         info.addWidget(self.clock)
         layout.addLayout(info)
-        self.actions = {ord(k): b.click for b, k in self.filters.values()}
+        self.actions = {
+            ord(k): b.click for b, k in self.filters.values() if len(k) == 1
+        }
+        self.actions[ord("T")] = self.words_button.click
         self.actions[ord("G")] = self.dual.click
         for controls in [
             [
@@ -122,10 +139,12 @@ class Playground(QDialog):
                 ("Set In", "I", lambda: self.mark("in")),
                 ("Set Out", "O", lambda: self.mark("out")),
                 ("Step 1 frame", "K", self.precision),
+                ("Hold", "W", self.edit_hold),
                 ("Split", "S", self.split),
                 ("Duplicate", "B", self.duplicate),
                 ("Remove", "X", self.remove),
                 ("Undo", "Z", self.back),
+                ("Redo", "⇧Z", self.forward),
                 ("Reset", "R", self.reset),
             ],
         ]:
@@ -137,7 +156,10 @@ class Playground(QDialog):
                 button.setAutoDefault(False)
                 button.clicked.connect(lambda checked=False, fn=action: fn())
                 row.addWidget(button)
-                self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = action
+                if key != "⇧Z":
+                    self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = (
+                        action
+                    )
                 if key == "K":
                     self.precision_button = button
         self.scroll = TakeScrollArea()
@@ -198,6 +220,7 @@ class Playground(QDialog):
             pieces,
             lambda n: self.directory(n) / "nocursor.mov",
             MIC_DELAY_MS,
+            self.holds.name,
         )
 
     def load_source(self, number):
@@ -226,6 +249,55 @@ class Playground(QDialog):
                 else waveform(path, commands=self.commands, mic_delay_ms=MIC_DELAY_MS)
             ),
             done,
+        )
+
+    def toggle_words(self):
+        # Queue the active take first. Shared recordings only need one job.
+        for i in [self.index, *range(len(self.rows))]:
+            self.row_words(self.pieces[i].origin.number, self.rows[i][1])
+        for number, (_, wave) in self.extras.items():
+            self.row_words(number, wave)
+
+    def row_words(self, number, wave):
+        visible = self.words_button.isChecked()
+        wave.set_words_visible(visible)
+        if not visible:
+            return
+        if number in self.words:
+            if self.words[number] is not None:
+                wave.set_words(self.words[number])
+            return
+        path = self.directory(number) / "nocursor.mov"
+        if not path.is_file():
+            return
+        self.words[number] = None
+        self.words_button.setText("Aligning… · T")
+
+        def done(words, error):
+            if self.closed:
+                return
+            if error or words is None:
+                self.words.pop(number, None)
+                if error:
+                    self.status.setText(
+                        f"Take {number:03} · word alignment failed · toggle T to retry"
+                    )
+            else:
+                delay = MIC_DELAY_MS / 1000
+                aligned = tuple(
+                    replace(w, start=w.start + delay, end=w.end + delay) for w in words
+                )
+                self.words[number] = aligned
+                for i, piece in enumerate(self.pieces):
+                    if piece.origin.number == number:
+                        self.rows[i][1].set_words(aligned)
+                if number in self.extras:
+                    self.extras[number][1].set_words(aligned)
+            if None not in self.words.values():
+                self.words_button.setText("Words · T")
+
+        self.word_jobs.submit(
+            lambda: None if self.closed else align_words(path, self.commands), done
         )
 
     def extra_rows(self):
@@ -262,6 +334,7 @@ class Playground(QDialog):
         row.addWidget(wave, 1)
         column.addLayout(row)
         self.extras[r.number] = (button, wave)
+        self.row_words(r.number, wave)
         self.update_extra(r.number)
         self.load_source(r.number)
 
@@ -296,6 +369,7 @@ class Playground(QDialog):
         column.setContentsMargins(3, 3, 3, 3)
         column.setSpacing(5)
         self.rows = []
+        self.hold_rows = {}
         self.extras = {}
         slots = self.extra_rows()
         self.starts = []
@@ -304,7 +378,7 @@ class Playground(QDialog):
             for r in slots.get(i, []):
                 self.add_extra(column, r)
             self.starts.append(total)
-            total += p.length
+            total += p.length + p.hold_ms
             box = QWidget()
             row = QHBoxLayout(box)
             row.setContentsMargins(2, 2, 2, 2)
@@ -325,18 +399,30 @@ class Playground(QDialog):
             row.addWidget(wave, 1)
             column.addWidget(box)
             self.rows.append((label, wave))
+            self.row_words(p.origin.number, wave)
             self.update_row(i)
+            if p.hold_ms:
+                hold = QPushButton(
+                    f"Ⅱ   Silent hold   ·   {p.hold_ms} ms   ·   Click to adjust or remove"
+                )
+                hold.setAutoDefault(False)
+                hold.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                hold.clicked.connect(lambda checked=False, i=i: self.edit_hold(i))
+                column.addWidget(hold)
+                self.hold_rows[i] = hold
         for r in slots.get(len(self.pieces), []):
             self.add_extra(column, r)
         column.addStretch()
         self.total = total
         # A key event on the old waveform may still be in flight.
+        scroll_y = self.scroll.verticalScrollBar().value()
         previous = self.scroll.takeWidget()
         if previous is not None:
             previous.setParent(self.scroll)
             previous.hide()
             previous.deleteLater()
         self.scroll.setWidget(body)
+        self.scroll.verticalScrollBar().setValue(scroll_y)
         if hasattr(self, "target"):
             self.wave.set_position(self.cursor / 1000)
         self.status.setText(
@@ -383,12 +469,17 @@ class Playground(QDialog):
     def reveal(self):
         if not self.closed:
             bar = self.scroll.verticalScrollBar()
-            y = self.wave.parentWidget().y()
-            bar.setValue(
-                y - (self.scroll.viewport().height() - self.wave.height()) // 2
-            )
+            row = self.wave.parentWidget()
+            top = row.y()
+            bottom = self.hold_rows.get(self.index, row).geometry().bottom() + 1
+            height = self.scroll.viewport().height()
+            if top < bar.value():
+                bar.setValue(top)
+            elif bottom > bar.value() + height:
+                bar.setValue(bottom - height)
 
-    def activate(self, i, source_ms):
+    def activate(self, i, source_ms, hold_offset=None):
+        self.hold_offset = hold_offset
         previous = self.index
         self.index = i
         if previous != i:
@@ -397,11 +488,15 @@ class Playground(QDialog):
             self.reveal()
         self.cursor = source_ms
         self.wave.set_position(source_ms / 1000)
-        self.clock.setText(
-            f"{self.piece.origin.label}   ·   Source {stamp(source_ms)}   ·   Edit {stamp(self.position())} / {stamp(self.total)}   ·   {self.player.speed:g}×"
-        )
-
+        self.refresh_clock()
         self.show_picture()
+
+    def refresh_clock(self):
+        source_ms = self.cursor
+        prefix = "Ⅱ HOLD  " if self.hold_offset is not None else ""
+        self.clock.setText(
+            f"{prefix}{self.piece.origin.label}   ·   Source {stamp(source_ms)}   ·   Edit {stamp(self.position())} / {stamp(self.total)}   ·   {self.player.speed:g}×"
+        )
 
     def source_loaded(self):
         if self.closed:
@@ -417,6 +512,8 @@ class Playground(QDialog):
         paused = self.player.engine.pause
         selected = self.piece.marks.in_ms <= self.cursor < self.piece.marks.out_ms
         inspect = self.dual.isChecked() or (paused and (outside or not selected))
+        if self.hold_offset is not None:
+            inspect = False
         source = self.source_player
         if inspect and number != self.source_number:
             folder = self.directory(number)
@@ -469,6 +566,8 @@ class Playground(QDialog):
             source.engine.pause = paused
 
     def position(self):
+        if self.hold_offset is not None:
+            return self.starts[self.index] + self.piece.length + self.hold_offset
         return self.starts[self.index] + min(
             self.piece.length, max(0, self.cursor - self.piece.marks.in_ms)
         )
@@ -477,7 +576,12 @@ class Playground(QDialog):
 
         ms = max(0, min(self.total, ms))
         i = bisect_right(self.starts, ms) - 1
-        self.activate(i, self.pieces[i].marks.in_ms + ms - self.starts[i])
+        piece = self.pieces[i]
+        offset = ms - self.starts[i]
+        if piece.hold_ms and offset >= piece.length:
+            self.activate(i, piece.marks.out_ms - 1, offset - piece.length)
+        else:
+            self.activate(i, piece.marks.in_ms + offset)
 
     def ready(self):
         if self.closed:
@@ -561,6 +665,7 @@ class Playground(QDialog):
             self.status.setText(str(error))
             return
         if remember:
+            self.redo.clear()
             self.undo.append((self.pieces, self.index))
         self.player.engine.pause = True
         old = self.pieces
@@ -568,7 +673,9 @@ class Playground(QDialog):
         self.pieces, self.index, self.raw = pieces, index, raw
         self.loaded = False
         self.play_when_ready = False
-        if [p.origin for p in old] != [p.origin for p in pieces]:
+        if [(p.origin, p.hold_ms) for p in old] != [
+            (p.origin, p.hold_ms) for p in pieces
+        ]:
             self.draw_rows()
         else:
             self.total = 0
@@ -580,7 +687,7 @@ class Playground(QDialog):
                 ):
                     self.starts[i] = self.total
                     self.update_row(i)
-                self.total += p.length
+                self.total += p.length + p.hold_ms
             self.status.setText(
                 "Extended range · raw screen beyond rendered frames."
                 if raw
@@ -592,6 +699,7 @@ class Playground(QDialog):
         self.player.engine.play(edl)
 
     def approve(self):
+        self.redo.clear()
         self.undo.append((self.pieces, self.index))
         self.pieces = self.replacing(self.piece.marks.toggle())
         self.update_row(self.index)
@@ -623,6 +731,27 @@ class Playground(QDialog):
         )
         self.change(self.replacing(marks), self.index, tail=edge == "out")
 
+    def edit_hold(self, i=None):
+        if i is None:
+            i = self.index
+        self.player.engine.pause = True
+        piece = self.pieces[i]
+        ms, ok = QInputDialog.getInt(
+            self,
+            "Silent hold",
+            f"Freeze the last frame of {piece.origin.label} for how many ms? (0 removes)",
+            piece.hold_ms or 500,
+            0,
+            60000,
+            50,
+        )
+        if ok:
+            self.change(
+                self.pieces[:i] + (replace(piece, hold_ms=ms),) + self.pieces[i + 1 :],
+                i,
+                tail=True,
+            )
+
     def split(self):
         try:
             parts = self.piece.split(self.cursor)
@@ -651,7 +780,18 @@ class Playground(QDialog):
 
     def back(self):
         if self.undo:
-            self.change(*self.undo.pop(), remember=False)
+            self.restore(self.undo, self.redo)
+
+    def forward(self):
+        if self.redo:
+            self.restore(self.redo, self.undo)
+
+    def restore(self, stack, opposite):
+        before = self.pieces, self.index
+        self.change(*stack[-1], remember=False)
+        if self.pieces != before[0]:
+            opposite.append(before)
+            stack.pop()
 
     def reset(self):
         self.change(self.base, self.spans.index(self.piece.origin))
@@ -715,10 +855,17 @@ class Playground(QDialog):
         if movement := arrow(event):
             self.move_cursor(*movement)
             return
+        if event.modifiers() == Qt.KeyboardModifier.ShiftModifier:
+            actions = {ord("Z"): self.forward, ord("X"): self.filters["Trash"][0].click}
+            if event.key() in actions:
+                if not event.isAutoRepeat():
+                    actions[event.key()]()
+                return
         if handle_speed_key(
             event,
             lambda d: self.player.change_speed(d) if d else self.player.reset_speed(),
         ):
+            self.refresh_clock()
             return
         if not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
             key = event.key()
@@ -748,3 +895,4 @@ class Playground(QDialog):
         if self.source_player:
             self.source_player.close_player()
         self.player.close_player()
+        self.holds.cleanup()

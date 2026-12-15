@@ -29,6 +29,10 @@ class Player(QWidget):
         self.engine=SimpleNamespace(pause=True,play=lambda _:self.loaded.emit(),duration=8,track_list=[],eof_reached=False)
     def seek(self,t):
         self.position=t
+    def change_speed(self,d):
+        self.speed+=d*0.5
+    def reset_speed(self):
+        self.speed=1
     def close_player(self):
         pass
 
@@ -41,6 +45,8 @@ folder.mkdir()
 (folder/'camera.mov').touch()
 (folder/'nocursor.mov').touch()
 parent.commands=None
+from word_alignment import Word
+parent.word_jobs=SimpleNamespace(submit=lambda fn,done:done([Word("Hello",.2,.4,None)],None))
 parent.wave_jobs=SimpleNamespace(submit=lambda fn,done:done((8,[]),None))
 parent.player=SimpleNamespace(position=1)
 parent.wave=Waveform()
@@ -81,11 +87,22 @@ assert popup.reference_only and not popup.wave.used_range and not popup.player.e
 assert ord('I') not in popup.key_actions
 popup.reject()
 app.processEvents()
-QTest.keyClicks(g.wave,'ht')
+from PySide6.QtCore import Qt
+def shifted(key):
+    QTest.keyClick(g.wave,key,Qt.KeyboardModifier.ShiftModifier)
+press('h')
+shifted(Qt.Key.Key_X)
 assert list(g.extras)==[2,3,4] and 'Love' in g.extras[4][0].text()
 assert g.pieces==before and not g.undo and g.total==8000
-press('nht')
+press('nh')
+shifted(Qt.Key.Key_X)
 assert not g.extras
+press('t')
+assert all(w.words_visible and abs(w.words[0].start-.29)<.001 for _,w in g.rows)
+QTest.keyClick(g.wave,Qt.Key.Key_Equal,Qt.KeyboardModifier.ControlModifier)
+assert "1.5×" in g.clock.text()
+QTest.keyClick(g.wave,Qt.Key.Key_0,Qt.KeyboardModifier.ControlModifier)
+assert "1×" in g.clock.text()
 from PySide6.QtCore import Qt
 def arrow(widget, key, modifier=Qt.KeyboardModifier.NoModifier):
     QTest.keyClick(widget,key,modifier | Qt.KeyboardModifier.KeypadModifier)
@@ -122,7 +139,12 @@ press('kd')
 assert g.piece.marks.in_ms==2505 and g.pieces[1].marks.in_ms==2500
 press('xy')
 assert '00:00.000–00:01.000 then 00:02.500–00:04.000' in app.clipboard().text()
+press('z')
+assert len(g.pieces)==4
+shifted(Qt.Key.Key_Z)
+assert len(g.pieces)==3
 press('zr')
+assert not g.redo
 assert g.pieces==g.base
 press('f')
 f=g.findChild(full_take.FullTake)
@@ -136,6 +158,38 @@ assert 1.4<=f.player.position<=1.5
 f.player.seek(2.5)
 QTest.keyClicks(f.wave,'oc')
 assert g.piece.marks.out_ms==2500
+# Simulate ordinary navigation and continuous playback in a long stack.
+g.change(g.base * 6,0)
+app.processEvents()
+bar=g.scroll.verticalScrollBar()
+bar.setValue(0)
+g.jump(1)
+assert bar.value()==0
+g.follow(32000)
+assert bar.value()>0
+previous=bar.value()
+g.follow(36000)
+assert 0 < bar.value()-previous < 130
+after=bar.value()
+g.follow(32000)
+assert bar.value()==after
+g.reset()
+# The FFmpeg still and audio are covered by cut_sequence_test.
+import cut_sequence
+cut_sequence.freeze=lambda *args:parent.path
+playground.QInputDialog.getInt=lambda *args:(500,True)
+press('w')
+assert g.total==8500
+g.follow(4250)
+assert g.index==0 and g.position()==4250 and 'HOLD' in g.clock.text()
+g.follow(4500)
+assert g.index==1
+press('z')
+assert g.total==8000
+shifted(Qt.Key.Key_Z)
+assert g.total==8500
+press('zv')
+assert not g.redo
 g.reject()
 app.processEvents()
 restored=playground.Playground(parent)
