@@ -100,14 +100,22 @@ original recordings stay untouched. The main timeline still plays the rendered e
 
 | Key | Action |
 | --- | --- |
-| A / D | Move In 10 ms earlier / later |
-| J / L | Move Out 10 ms earlier / later |
+| I / O | Pause and set In / Out at the playhead |
+| K | Toggle the step between one output frame and 5 ms |
+| A / D | Move In one step earlier / later |
+| J / L | Move Out one step earlier / later |
 | P | Play the draft from In to Out |
-| O | Play the last two seconds up to Out |
+| U | Play the last two seconds up to Out |
 | R | Restore the original boundaries and clear approval |
 | V | Toggle Good Job on the current cut in either view |
 | N | Jump to the next pending cut on the main timeline, wrapping to the first |
 | Y | Copy this cut’s adjustments and approval in either view |
+
+Full Take starts in frame mode. The step button displays the current mode.
+At 30 fps, 30 nudges move exactly one second. Fine mode stores millisecond
+positions for audition and handoff. A frame-based render still needs to
+quantize picture cuts. Out is exclusive. When setting an entirely new range,
+move the farther boundary first to avoid crossing the other one.
 
 Good Job means the current cut is sufficient to watch and follow. It counts
 toward the review total even when you accept the original boundaries unchanged.
@@ -543,12 +551,12 @@ the foreground. Keep focus outside chat when sending shortcuts.
 
 | Dial | Turn left / right | Press |
 | --- | --- | --- |
-| In | A / D move In by 10 ms | P plays the cut |
-| Out | J / L move Out by 10 ms | O plays the final two seconds |
+| In | A / D step In | P plays the cut |
+| Out | J / L step Out | U plays the final two seconds |
 | Frame | Left / Right step one frame | Space plays or pauses |
 | Zoom | − / = zoom the waveform out or in | 0 fits the waveform |
 
-Use **F** for Full Take before trimming. **Esc** returns to the edit.
+Use **F** for Full Take before trimming. Press **I / O** to set marks and **K** to change both trim dials between frame and fine steps. **Esc** returns to the edit.
 The first two dials send ordinary keys. On the main timeline L toggles
 logarithmic amplitude. The 1XL Log key sends Shift+L so pressing it inside
 Full Take cannot move Out. Frame and Zoom work in both views.

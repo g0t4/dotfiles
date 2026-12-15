@@ -25,6 +25,25 @@ class Feedback:
     def seconds(self):
         return self.in_ms / 1000, self.out_ms / 1000
 
+    def at_playhead(self, edge, position, duration):
+        mark = min(round(duration * 1000), max(0, round(position * 1000)))
+        if edge == "in" and mark >= self.out_ms:
+            raise ValueError("Set Out later first. In must precede Out.")
+        if edge == "out" and mark <= self.in_ms:
+            raise ValueError("Set In earlier first. Out must follow In.")
+        return self.nudge(edge, mark - self.boundary(edge), duration)
+
+    def boundary(self, edge):
+        return self.in_ms if edge == "in" else self.out_ms
+
+    def step(self, edge, direction, duration, *, fine):
+        if fine:
+            return self.nudge(edge, 5 * direction, duration)
+        # Use adjacent 30 fps output timestamps so 30 clicks total exactly 1 s.
+        frame = round(self.boundary(edge) * 30 / 1000)
+        delta = round((frame + direction) * 1000 / 30) - round(frame * 1000 / 30)
+        return self.nudge(edge, delta, duration)
+
     def nudge(self, edge, delta, duration):
         limit = round(duration * 1000)
         if edge == "in":

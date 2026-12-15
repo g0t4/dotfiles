@@ -50,6 +50,7 @@ class FullTake(QDialog):
         self.reviews = parent.reviews
         self.draft = Feedback(*original(span))
         self.previewing = False
+        self.fine = False
         self.duration = 0
         self.target = span.source_at(position)
         self.closed = False
@@ -108,13 +109,18 @@ class FullTake(QDialog):
         layout.addLayout(trims)
         self.bounds = QLabel()
         trims.addWidget(self.bounds, 1)
+        transport = QHBoxLayout()
+        layout.addLayout(transport)
         for label, key, action in [
-            ("In −", "A", lambda: self.nudge("in", -10)),
-            ("In +", "D", lambda: self.nudge("in", 10)),
-            ("Out −", "J", lambda: self.nudge("out", -10)),
-            ("Out +", "L", lambda: self.nudge("out", 10)),
+            ("Set In", "I", lambda: self.mark("in")),
+            ("In −", "A", lambda: self.nudge("in", -1)),
+            ("In +", "D", lambda: self.nudge("in", 1)),
+            ("Set Out", "O", lambda: self.mark("out")),
+            ("Out −", "J", lambda: self.nudge("out", -1)),
+            ("Out +", "L", lambda: self.nudge("out", 1)),
+            ("Step", "K", self.toggle_precision),
             ("Preview", "P", self.preview),
-            ("Last 2 s", "O", lambda: self.preview(tail=True)),
+            ("Last 2 s", "U", lambda: self.preview(tail=True)),
             ("Reset", "R", lambda: self.change(Feedback(*original(span)), reset=True)),
             ("Good Job", "V", lambda: self.change(self.draft.toggle())),
             ("Copy", "Y", self.copy_reference),
@@ -123,7 +129,13 @@ class FullTake(QDialog):
             button.setAutoDefault(False)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.clicked.connect(action)
-            trims.addWidget(button)
+            if key in "IADOJLK":
+                trims.addWidget(button)
+            else:
+                transport.addWidget(button)
+            if key == "K":
+                self.precision = button
+                button.setToolTip("Toggle between one 30 fps output frame and 5 ms")
             self.key_actions[ord(key)] = action
             if key == "V":
                 self.approval = button
@@ -144,7 +156,11 @@ class FullTake(QDialog):
 
     def tick(self):
         self.wave.set_position(self.player.position)
-        if self.previewing and self.player.engine.pause and self.player.engine.eof_reached:
+        if (
+            self.previewing
+            and self.player.engine.pause
+            and self.player.engine.eof_reached
+        ):
             self.log_review("preview_end_observed")
             self.unbound()
 
@@ -160,7 +176,9 @@ class FullTake(QDialog):
     def keyPressEvent(self, event):
         if handle_speed_key(event, self.set_speed):
             return
-        if not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier) and self.wave.handle_zoom_key(event.key()):
+        if not (
+            event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        ) and self.wave.handle_zoom_key(event.key()):
             return
         action = self.key_actions.get(event.key())
         if action and not (event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier):
@@ -168,6 +186,9 @@ class FullTake(QDialog):
                 Qt.Key.Key_V,
                 Qt.Key.Key_P,
                 Qt.Key.Key_O,
+                Qt.Key.Key_I,
+                Qt.Key.Key_U,
+                Qt.Key.Key_K,
             ):
                 action()
             return
@@ -200,6 +221,7 @@ class FullTake(QDialog):
             self.status.setText(f"Review unavailable: {error}")
 
     def refresh(self):
+        self.precision.setText("Step 5 ms · K" if self.fine else "Step 1 frame · K")
         self.wave.used_range = self.draft.seconds
         self.wave.background = None
         self.wave.update()
@@ -229,12 +251,14 @@ class FullTake(QDialog):
             if warning:
                 self.status.setText(warning)
 
-    def change(self, item, *, reset=False):
+    def change(self, item, *, reset=False, **details):
         self.approval.setChecked(self.draft.approved)
         if not self.duration or item == self.draft:
             return
         try:
-            warning = self.reviews.save(self.span, item, reset=reset, **self.context())
+            warning = self.reviews.save(
+                self.span, item, reset=reset, **self.context(), **details
+            )
         except (OSError, ValueError) as error:
             self.status.setText(f"Could not save: {error}")
             return
@@ -254,12 +278,31 @@ class FullTake(QDialog):
             else "Original cut"
         )
 
-    def nudge(self, edge, delta):
+    def toggle_precision(self):
+        self.fine = not self.fine
+        self.refresh()
+        self.log_review("trim_precision", fine=self.fine)
+
+    def mark(self, edge):
+        if not self.duration:
+            return
+        self.player.engine.pause = True
+        self.unbound()
+        position = self.player.position
+        try:
+            item = self.draft.at_playhead(edge, position, self.duration)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.change(item, method="playhead", edge=edge)
+
+    def nudge(self, edge, direction):
         if self.duration:
             self.player.engine.pause = True
-            self.change(self.draft.nudge(edge, delta, self.duration))
+            item = self.draft.step(edge, direction, self.duration, fine=self.fine)
+            self.change(item, method="fine" if self.fine else "frame", edge=edge)
             self.unbound()
-            self.player.seek(self.draft.seconds[0 if edge == "in" else 1])
+            self.player.seek(self.draft.boundary(edge) / 1000)
 
     def unbound(self):
         if self.previewing:

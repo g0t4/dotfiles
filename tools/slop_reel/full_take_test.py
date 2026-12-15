@@ -98,48 +98,64 @@ QTest.keyClicks(popup.wave, '0')
 assert popup.wave.level == 0
 QTest.keyClicks(popup.wave, 'alpvy')
 assert popup.wave.background is None
-assert popup.wave.used_range == (1.99, 12.01)
-assert popup.player.position == 1.99 and popup.player.engine.end == 12.01
+assert popup.wave.used_range == (1.967, 12.033)
+assert popup.player.position == 1.967 and popup.player.engine.end == 12.033
 assert not popup.player.engine.pause and popup.approval.isChecked()
-assert 'Good Job' in app.clipboard().text() and '(-10 ms)' in app.clipboard().text()
+assert 'Good Job' in app.clipboard().text() and '(-33 ms)' in app.clipboard().text()
 popup.player.engine.pause = popup.player.engine.eof_reached = True
-popup.player.position = 12.01
+popup.player.position = 12.033
 popup.tick()
 popup.tick()
 assert popup.player.engine.end == 'none'
 QTest.keyClicks(popup.player, 'dj')
 assert not popup.approval.isChecked() and popup.player.engine.end == 'none'
-QTest.keyClicks(popup.wave, 'jov')
-assert popup.player.position == 9.99
+QTest.keyClicks(popup.wave, 'juv')
+assert popup.player.position == 9.967
 QTest.keyClick(popup.wave, Qt.Key.Key_Escape)
 assert popup.player.closed and parent.player.position == 14
 app.processEvents()
 (folder / 'nocursor.mov').unlink()
 camera_only = full_take.FullTake(parent, folder, popup.span, 14)
 camera_only.player.loaded.emit()
-assert camera_only.approval.isChecked() and camera_only.wave.used_range == (2,11.99)
+assert camera_only.approval.isChecked() and camera_only.wave.used_range == (2,11.967)
 Window.copy_take_reference(parent)
-assert "Good Job" in app.clipboard().text() and "11.990" in app.clipboard().text()
+assert "Good Job" in app.clipboard().text() and "11.967" in app.clipboard().text()
 QTest.keyClicks(camera_only.wave, 'r')
 assert camera_only.wave.used_range == (2,12) and not camera_only.approval.isChecked()
 assert not hasattr(camera_only.player.engine, 'lavfi_complex')
+camera_only.player.seek(4.321)
+QTest.keyClicks(camera_only.wave, 'i')
+assert camera_only.wave.used_range == (4.321,12)
+camera_only.player.seek(9.876)
+buttons = {b.text():b for b in camera_only.findChildren(full_take.QPushButton)}
+buttons['Set Out · O'].click()
+assert camera_only.wave.used_range == (4.321,9.876)
+buttons['Step 1 frame · K'].click()
+QTest.keyClicks(camera_only.player, 'dj')
+assert camera_only.wave.used_range == (4.326,9.871)
+assert '5 ms' in camera_only.precision.text()
+camera_only.player.seek(2)
+QTest.keyClicks(camera_only.player, 'o')
+assert camera_only.wave.used_range == (4.326,9.871)
+assert 'must follow' in camera_only.status.text()
 camera_only.reject()
 import json
 events = [json.loads(line) for line in parent.reviews.history.read_text().splitlines()]
 assert [e['event'] for e in events[:4]] == ['open', 'play', 'speed', 'speed']
 assert events[2]['speed'] == 1.5
-assert [e['position_ms'] for e in events if e['event'] == 'preview_end_observed'] == [12010]
+assert [e['position_ms'] for e in events if e['event'] == 'preview_end_observed'] == [12033]
 assert len({e['session'] for e in events}) == 1
 assert all(e['elapsed_ms'] >= 0 for e in events)
 assert any(e['event'] == 'seek' and e['target_ms'] == 15000 for e in events)
 assert any(e['event'] == 'copy_reference' and e['view'] == 'timeline' for e in events)
-assert any(e['event'] == 'close' and e['position_ms'] == 9990 for e in events)
+assert any(e['event'] == 'close' and e['position_ms'] == 9967 for e in events)
 events = [e for e in events if e['event'] in ('trim', 'preview_requested', 'approve', 'reset')]
 assert [e['event'] for e in events] == [
     'trim', 'trim', 'preview_requested', 'approve', 'trim', 'trim',
-    'trim', 'preview_requested', 'approve', 'reset',
+    'trim', 'preview_requested', 'approve', 'reset', 'trim', 'trim', 'trim', 'trim',
 ]
-assert events[7]['mode'] == 'tail' and events[7]['start_ms'] == 9990
+assert [e['method'] for e in events[-4:]] == ['playhead','playhead','fine','fine']
+assert events[7]['mode'] == 'tail' and events[7]['start_ms'] == 9967
 assert events[4]['previous']['approved'] and not events[4]['current']['approved']
 jobs[0]((30, []), None)  # A late waveform after Escape must be harmless.
 """

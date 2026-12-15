@@ -28,7 +28,10 @@ GOOD = ("V", "Good", "Job", GREEN)
 COPY = ("Y", "Copy", "Cut", LILAC)
 NEXT = ("N", "Next", "Pending", GREEN)
 PREVIEW = ("P", "Play", "Cut", MINT)
-TAIL = ("O", "Last", "2 sec", AMBER)
+SET_IN = ("I", "Set", "In", MINT)
+SET_OUT = ("O", "Set", "Out", AMBER)
+PRECISION = ("K", "Step", "1f / 5ms", LILAC)
+TAIL = ("U", "Last", "2 sec", AMBER)
 ZOOM = [
     ("-", "Zoom", "Out", BLUE),
     ("0", "Fit", "Wave", BLUE),
@@ -40,10 +43,10 @@ SPEED = [
     ("Cmd+=", "Speed", "Faster", LILAC),
 ]
 TRIM = [
-    ("A", "In", "-10 ms", MINT),
-    ("D", "In", "+10 ms", MINT),
-    ("J", "Out", "-10 ms", AMBER),
-    ("L", "Out", "+10 ms", AMBER),
+    ("A", "In", "Earlier", MINT),
+    ("D", "In", "Later", MINT),
+    ("J", "Out", "Earlier", AMBER),
+    ("L", "Out", "Later", AMBER),
 ]
 # Each row starts at the indicated zero-based column.
 ROWS = {
@@ -101,15 +104,15 @@ ROWS = {
     ],
     "3XL": [
         (1, [*CUTS, NEXT, GOOD, COPY, BACK]),
-        (1, [FULL, *TRIM, ("R", "Reset", "Cut", AMBER)]),
-        (1, [*FRAME, PLAY, PREVIEW, TAIL, ("M", "Cycle", "Zoom", BLUE)]),
+        (0, [SET_IN, FULL, *TRIM, ("R", "Reset", "Cut", AMBER), SET_OUT]),
+        (0, [PRECISION, *FRAME, PLAY, PREVIEW, TAIL, ("M", "Cycle", "Zoom", BLUE)]),
         (1, [*SPEED, *ZOOM]),
     ],
-    "4+": [(0, [FULL, BACK, NEXT, GOOD]), (0, [PREVIEW, TAIL, PLAY, COPY])],
+    "4+": [(0, [FULL, BACK, PRECISION, GOOD]), (0, [SET_IN, SET_OUT, PLAY, COPY])],
 }
 DIALS = [
-    ("In 10ms", "A", "D", "P"),
-    ("Out 10ms", "J", "L", "O"),
+    ("Trim In", "A", "D", "P"),
+    ("Trim Out", "J", "L", "U"),
     ("Frame", "Left", "Right", "Space"),
     ("Zoom", "-", "=", "0"),
 ]

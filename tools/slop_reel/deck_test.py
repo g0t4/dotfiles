@@ -10,7 +10,7 @@ from deck import populate
 
 
 @pytest.mark.parametrize(
-    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 24), ("4+", 8)]
+    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 27), ("4+", 8)]
 )
 def test_layout(tmp_path, monkeypatch, device, count):
     monkeypatch.setenv("STREAMDECK_PROFILES_DIR", str(tmp_path))
@@ -38,6 +38,6 @@ def test_layout(tmp_path, monkeypatch, device, count):
         assert [
             [slot["VKeyCode"] for slot in b.settings["Hotkeys"]]
             for b in p.buttons(controller="Encoder")
-        ] == [[0, 2, 35, -1], [38, 37, 31, -1], [123, 124, 49, -1], [27, 24, 29, -1]]
+        ] == [[0, 2, 35, -1], [38, 37, 32, -1], [123, 124, 49, -1], [27, 24, 29, -1]]
     with pytest.raises(ValueError, match="not blank"):
         populate(p.current_page, device)

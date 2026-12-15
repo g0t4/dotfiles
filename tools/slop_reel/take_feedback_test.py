@@ -54,3 +54,21 @@ def test_history_failure_does_not_lose_approval(tmp_path):
     span = TakeSpan(1, 0, 1, 0, "")
     assert "History unavailable" in reviews.save(span, reviews.get(span).toggle())
     assert reviews.get(span).approved
+
+
+def test_frame_step_preserves_fine_offset_and_has_no_drift():
+    initial = item = Feedback(105, 3000)
+    for i in range(30):
+        item = item.step("in", 1, 5, fine=False)
+        assert item.in_ms == 105 + round((i + 1) * 1000 / 30)
+    for _ in range(30):
+        item = item.step("in", -1, 5, fine=False)
+    assert item == initial
+
+
+def test_marks_clear_approval_only_on_change():
+    item = Feedback(1000, 2000, True)
+    assert item.at_playhead("in", 1, 5) == item
+    assert item.at_playhead("out", 4.123, 5) == Feedback(1000, 4123)
+    with pytest.raises(ValueError):
+        item.at_playhead("in", 2, 5)
