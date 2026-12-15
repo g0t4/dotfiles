@@ -117,10 +117,18 @@ that piece, so the framing and cursor can differ from the final render.
 | P / U | Play from two seconds before the incoming or outgoing join |
 | S / B / X | Split at the cursor, duplicate after this row, remove this row |
 | F | Open Full Take for this piece. C applies. Esc cancels. |
+| N / H / T | Show or hide production notes, other omitted takes, or trash independently |
 | V | Toggle a temporary approval |
 | Z / R | Undo the last change or reset to the rendered sequence |
 | Y | Copy all changes grouped by original cut, in playback order |
 | Esc | Discard Playground and return to the paused review |
+
+Recorder labels such as Love and Maybe appear on the selections. Unused
+recordings start hidden. Reveal them to see where they fell in recording
+order. They have no green selection and stay out of playback, undo and **Y**.
+Click Listen or a point on the waveform to audition a recording, then press
+**Esc** to return to the same selection. Offline rows need the original
+take folders for playback.
 
 To remove a phrase, click its start, press **S**, click its end on the
 second row, then press **I**. **P** auditions the join. **Y** copies both
@@ -217,6 +225,20 @@ in that copy. Each chapter title stores the take and camera in-point, e.g.
 for playback. Source times assume straight cuts at normal speed and use
 millisecond precision. Keep this metadata in review copies if take numbers
 and shot descriptions are private.
+
+### Include recording labels in a private review
+
+Playground reads the embedded `slop_reel_takes` MP4 tag first and falls back
+to the project’s `session.json` for existing reviews. Pass `--session session.json`
+to the chapter command above to embed a snapshot. For a review that already
+has chapters, keep them and create a separate copy with this command.
+
+```sh
+tools/slop_reel/.venv/bin/python tools/slop_reel/take_catalog.py review-takes.mp4 session.json private-review.mp4
+```
+
+The tag contains take numbers, recorder labels and durations. Anyone with
+the file can read it. Original recordings, including spoken notes, stay local.
 
 ## Inspect the current view on demand
 

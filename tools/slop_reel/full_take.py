@@ -40,14 +40,19 @@ def take_directory(review, number):
 
 
 class FullTake(QDialog):
-    def __init__(self, parent, directory, span, position, *, scratch=None):
+    def __init__(
+        self, parent, directory, span, position, *, scratch=None, reference_only=False
+    ):
         super().__init__(parent)
         self.setObjectName("fullTake")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle(f"{directory.parent.name} — {span.label} — {span.title}")
         self.resize(1080, 810)
         self.span = span
-        self.reviews = parent.reviews if scratch is None else None
+        self.reference_only = reference_only
+        self.reviews = (
+            parent.reviews if scratch is None and not reference_only else None
+        )
         self.draft = scratch or Feedback(*original(span))
         if scratch is not None:
             self.setWindowTitle("Playground · Temporary · " + self.windowTitle())
@@ -73,7 +78,8 @@ class FullTake(QDialog):
             engine.audio_delay = MIC_DELAY_MS / 1000
             engine.af = "lavfi=[pan=mono|c0=c0]"
         self.wave = Waveform()
-        self.wave.used_range = span.source, span.source_at(span.end)
+        if not reference_only:
+            self.wave.used_range = span.source, span.source_at(span.end)
         self.wave.seek.connect(self.seek)
         self.wave.zoom_changed.connect(
             lambda level: self.log_review("waveform_zoom", level=level)
@@ -107,6 +113,22 @@ class FullTake(QDialog):
             button.clicked.connect(action)
             row.addWidget(button)
             self.key_actions[QKeySequence(key)[0].key()] = action
+        if not reference_only:
+            self.add_trim_controls(layout, span)
+        QShortcut(QKeySequence.StandardKey.Close, self).activated.connect(self.reject)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(40)
+        self.finished.connect(self.shutdown)
+        if mic.is_file():
+            parent.wave_jobs.submit(
+                lambda: waveform(
+                    mic, commands=parent.commands, mic_delay_ms=MIC_DELAY_MS
+                ),
+                self.wave_ready,
+            )
+
+    def add_trim_controls(self, layout, span):
         trims = QHBoxLayout()
         layout.addLayout(trims)
         self.bounds = QLabel()
@@ -144,18 +166,6 @@ class FullTake(QDialog):
                 self.approval = button
                 button.setCheckable(True)
         self.refresh()
-        QShortcut(QKeySequence.StandardKey.Close, self).activated.connect(self.reject)
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.tick)
-        self.timer.start(40)
-        self.finished.connect(self.shutdown)
-        if mic.is_file():
-            parent.wave_jobs.submit(
-                lambda: waveform(
-                    mic, commands=parent.commands, mic_delay_ms=MIC_DELAY_MS
-                ),
-                self.wave_ready,
-            )
 
     def tick(self):
         self.wave.set_position(self.player.position)
@@ -212,6 +222,12 @@ class FullTake(QDialog):
         self.mic_delay_ms = MIC_DELAY_MS if has_mic else None
         audio = f"Mic +{MIC_DELAY_MS} ms" if has_mic else "No external mic"
         self.status.setText(audio)
+        if self.reference_only:
+            engine.pause = False
+            self.status.setText(
+                f"{self.span.label} · {self.span.title} · Outside comp · {audio}"
+            )
+            return
         try:
             if self.reviews:
                 self.draft = self.reviews.get(self.span)

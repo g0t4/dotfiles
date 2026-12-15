@@ -45,12 +45,37 @@ parent.wave_jobs=SimpleNamespace(submit=lambda fn,done:done((8,[]),None))
 parent.player=SimpleNamespace(position=1)
 parent.wave=Waveform()
 parent.wave.takes=[TakeSpan(1,0,4,0,""),TakeSpan(1,4,8,4,"")]
+import json
+(parent.path.parent/'session.json').write_text(json.dumps({'takes':[
+    {'index':1,'label':'maybe'}, {'index':2,'label':'production','durationSec':4},
+    {'index':3,'label':'trash'}, {'index':4,'label':'love'}]}))
+note=parent.path.parent/'take-002-production'
+note.mkdir()
+(note/'camera.mov').touch()
+(note/'nocursor.mov').touch()
 g=playground.Playground(parent)
 g.open()
 g.player.loaded.emit()
 def press(keys):
     for key in keys:
         QTest.keyClicks(g.wave,key)
+assert 'Maybe' in g.rows[0][0].text() and not g.extras
+before=g.pieces
+press('n')
+assert list(g.extras)==[2] and not g.extras[2][1].used_range
+assert g.directory(2)==note and g.total==8000
+g.extras[2][0].click()
+popup=g.findChild(full_take.FullTake)
+popup.player.loaded.emit()
+assert popup.reference_only and not popup.wave.used_range and not popup.player.engine.pause
+assert ord('I') not in popup.key_actions
+popup.reject()
+app.processEvents()
+QTest.keyClicks(g.wave,'ht')
+assert list(g.extras)==[2,3,4] and 'Love' in g.extras[4][0].text()
+assert g.pieces==before and not g.undo and g.total==8000
+press('nht')
+assert not g.extras
 press('s')
 assert len(g.rows)==3 and g.index==1
 g.select(1,2500)

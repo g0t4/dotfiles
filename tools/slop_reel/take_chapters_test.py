@@ -109,3 +109,79 @@ def test_reject_bad_cut_map_before_writing(video, tmp_path):
         with pytest.raises(ValueError):
             write_chapters(video, invalid, dest)
         assert not dest.exists()
+
+
+def test_private_catalog_keeps_packets_chapters_and_minimal_labels(video, tmp_path):
+    from take_catalog import TAG, embed, load_catalog
+
+    session = tmp_path / "session.json"
+    session.write_text(
+        json.dumps(
+            {
+                "takes": [
+                    {
+                        "index": 1,
+                        "label": "love",
+                        "durationSec": 3.1,
+                        "dir": "private-path",
+                        "startedAt": "private-date",
+                    },
+                    {"index": 2, "label": "production", "durationSec": 5},
+                ]
+            }
+        )
+    )
+    direct = tmp_path / "direct.mp4"
+    cuts = [{"start": 0, "take": 1, "source": 0.5}]
+    write_chapters(video, cuts, direct, session=session)
+    copy = tmp_path / "copy.mp4"
+    embed(direct, session, copy)
+
+    def inspect(path):
+        return json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_chapters",
+                    "-show_format",
+                    "-of",
+                    "json",
+                    path,
+                ]
+            )
+        )
+
+    def hashes(path):
+        return subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                path,
+                "-map",
+                "0:v",
+                "-map",
+                "0:a",
+                "-c",
+                "copy",
+                "-f",
+                "streamhash",
+                "-",
+            ]
+        )
+
+    session.unlink()
+    for path in (direct, copy):
+        info = inspect(path)
+        assert hashes(path) == hashes(video)
+        assert len(info["chapters"]) == 1
+        assert info["chapters"] == inspect(direct)["chapters"]
+        tags = info["format"]["tags"]
+        assert "private" not in tags[TAG]
+        catalog = load_catalog(tags, tmp_path)
+        assert catalog[1].label == "Love" and catalog[2].label == "Notes"
+    with pytest.raises(FileExistsError):
+        embed(direct, session, copy)

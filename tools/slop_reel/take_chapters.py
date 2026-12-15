@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from take_catalog import metadata_args
 from timecode import format_timecode
 
 
@@ -60,7 +61,7 @@ def read_spans(chapters, duration):
     return spans
 
 
-def write_chapters(video, cuts, output):
+def write_chapters(video, cuts, output, *, session=None):
     """Keep the video and audio packets. The new chapter table replaces the old one."""
     if output.exists():
         raise FileExistsError(output)
@@ -125,6 +126,7 @@ def write_chapters(video, cuts, output):
             "copy",
             "-movflags",
             "+faststart",
+            *metadata_args(session),
             str(output),
         ],
         input=("\n".join(metadata) + "\n").encode(),
@@ -135,7 +137,7 @@ def write_chapters(video, cuts, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Embed take numbers and camera in-points in a new review MP4.",
-        epilog="Example: python take_chapters.py review.mp4 cuts.json review-takes.mp4",
+        epilog="Example: python take_chapters.py review.mp4 cuts.json review-takes.mp4 --session session.json",
     )
     parser.add_argument("video", type=Path)
     parser.add_argument(
@@ -144,5 +146,12 @@ if __name__ == "__main__":
         help='JSON list in seconds, e.g. [{"start":0,"take":2,"source":1.167,"title":"Opening"}]',
     )
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--session",
+        type=Path,
+        help="Include recorder labels and omitted take references in a private review",
+    )
     args = parser.parse_args()
-    write_chapters(args.video, json.loads(args.cuts.read_text()), args.output)
+    write_chapters(
+        args.video, json.loads(args.cuts.read_text()), args.output, session=args.session
+    )

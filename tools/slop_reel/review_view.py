@@ -64,10 +64,13 @@ def describe(review):
     if popup:
         state["paused_review_time"] = review.player.position
         state["edit_time"] = None
-        start, end = wave.used_range
-        if start <= position < end:
-            state["edit_time"] = popup.span.start + position - start
+        if wave.used_range and wave.used_range[0] <= position < wave.used_range[1]:
+            state["edit_time"] = popup.span.start + position - wave.used_range[0]
         state["mic_delay_ms"] = popup.mic_delay_ms
+    if popup and popup.reference_only:
+        state["view"] = "reference"
+        state["reference"] = popup.span.label + " · " + popup.span.title
+        return state, popup
     span = popup.span if popup else wave.take_at(position)
     if span:
         state["reference"] = (

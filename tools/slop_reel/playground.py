@@ -19,6 +19,8 @@ from cut_sequence import Piece, handoff, playlist, stamp
 from full_take import MIC_DELAY_MS, FullTake, take_directory
 from media import waveform
 from player import Player, handle_speed_key
+from take_catalog import load_catalog
+from take_chapters import TakeSpan
 from timeline import Waveform
 
 
@@ -39,6 +41,12 @@ class Playground(QDialog):
         self.play_when_ready = False
         self.fine = False
         self.sources = {}
+        self.requested = set()
+        engine = getattr(parent.player, "engine", None)
+        self.catalog = load_catalog(
+            getattr(engine, "metadata", None), take_directory(self.path, 1).parent
+        )
+        self.filters = {}
         self.rows = []
         self.setWindowTitle(f"Playground · {self.path.name} · Temporary")
         self.resize(1280, 910)
@@ -58,11 +66,19 @@ class Playground(QDialog):
         layout.addWidget(self.player, 4)
         info = QHBoxLayout()
         info.addWidget(QLabel("PLAYGROUND   ·   Temporary   ·   Esc discards"))
+        for group, key in [("Notes", "N"), ("Omitted", "H"), ("Trash", "T")]:
+            button = QPushButton()
+            button.setCheckable(True)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setAutoDefault(False)
+            button.clicked.connect(self.draw_rows)
+            info.addWidget(button)
+            self.filters[group] = button, key
         info.addStretch()
         self.clock = QLabel()
         info.addWidget(self.clock)
         layout.addLayout(info)
-        self.actions = {}
+        self.actions = {ord(k): b.click for b, k in self.filters.values()}
         for controls in [
             [
                 ("Play / pause", "Space", self.toggle),
@@ -127,7 +143,14 @@ class Playground(QDialog):
         return self.rows[self.index][1]
 
     def directory(self, number):
-        return take_directory(self.path, number)
+        folder = take_directory(self.path, number)
+        if (
+            not folder.is_dir()
+            and number in self.catalog
+            and self.catalog[number].label == "Notes"
+        ):
+            return folder.with_name(folder.name + "-production")
+        return folder
 
     def media_for(self, pieces):
         return playlist(
@@ -138,12 +161,17 @@ class Playground(QDialog):
         )
 
     def load_source(self, number):
+        if number in self.requested:
+            return
+        self.requested.add(number)
         path = self.directory(number) / "nocursor.mov"
 
         def done(result, error):
             if self.closed:
                 return
             self.sources[number] = None if error else result
+            if number in self.extras:
+                self.update_extra(number)
             for i, p in enumerate(self.pieces):
                 if p.origin.number == number:
                     self.update_row(i)
@@ -160,15 +188,81 @@ class Playground(QDialog):
             done,
         )
 
+    def extra_rows(self):
+        numbers = [p.origin.number for p in self.pieces]
+        unused = [r for n, r in sorted(self.catalog.items()) if n not in numbers]
+        for group, (button, key) in self.filters.items():
+            count = sum(r.group == group for r in unused)
+            button.setText(f"{group} {count} · {key}")
+            button.setVisible(bool(count))
+        # Group references before the following recorded take, never between
+        # separate selections of that same take. Keep the comp order intact.
+        slots = {}
+        for r in unused:
+            if self.filters[r.group][0].isChecked():
+                i = next(
+                    (i for i, n in enumerate(numbers) if n > r.number), len(numbers)
+                )
+                slots.setdefault(i, []).append(r)
+        return slots
+
+    def add_extra(self, column, r):
+        row = QHBoxLayout()
+        button = QPushButton()
+        button.setAutoDefault(False)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setFixedSize(218, 66)
+        button.setStyleSheet("color:#f5ce88" if r.group == "Notes" else "color:#abb5bf")
+        button.clicked.connect(lambda: self.inspect_extra(r, 0))
+        row.addWidget(button)
+        wave = Waveform()
+        wave.show_playhead = False
+        wave.setFixedHeight(70)
+        wave.seek.connect(lambda seconds: self.inspect_extra(r, seconds))
+        row.addWidget(wave, 1)
+        column.addLayout(row)
+        self.extras[r.number] = (button, wave)
+        self.update_extra(r.number)
+        self.load_source(r.number)
+
+    def update_extra(self, number):
+        button, wave = self.extras[number]
+        r = self.catalog[number]
+        source = self.sources.get(number)
+        duration, peaks = source or (max(0.001, r.duration), [])
+        wave.set_data(duration, peaks)
+        available = (self.directory(number) / "camera.mov").is_file()
+        button.setText(
+            f"Take {number:03d}  ·  {r.label or 'Unlabeled'}\n{stamp(round(duration * 1000))}  ·  {'Listen' if available else 'Offline'}"
+        )
+        button.setEnabled(available)
+        button.setToolTip("Reference only · excluded from playback and copy")
+        wave.setToolTip(button.toolTip())
+
+    def inspect_extra(self, r, seconds):
+        directory = self.directory(r.number)
+        if not (directory / "camera.mov").is_file():
+            self.status.setText(f"Take {r.number:03} · original recording unavailable")
+            return
+        self.player.engine.pause = True
+        self.play_when_ready = False
+        span = TakeSpan(r.number, 0, r.duration, 0, r.label or "Unlabeled")
+        popup = FullTake(self, directory, span, seconds, reference_only=True)
+        popup.open()
+
     def draw_rows(self):
         body = QWidget()
         column = QVBoxLayout(body)
         column.setContentsMargins(3, 3, 3, 3)
         column.setSpacing(5)
         self.rows = []
+        self.extras = {}
+        slots = self.extra_rows()
         self.starts = []
         total = 0
         for i, p in enumerate(self.pieces):
+            for r in slots.get(i, []):
+                self.add_extra(column, r)
             self.starts.append(total)
             total += p.length
             box = QWidget()
@@ -192,9 +286,19 @@ class Playground(QDialog):
             column.addWidget(box)
             self.rows.append((label, wave))
             self.update_row(i)
+        for r in slots.get(len(self.pieces), []):
+            self.add_extra(column, r)
         column.addStretch()
         self.total = total
+        # A key event on the old waveform may still be in flight.
+        previous = self.scroll.takeWidget()
+        if previous is not None:
+            previous.setParent(self.scroll)
+            previous.hide()
+            previous.deleteLater()
         self.scroll.setWidget(body)
+        if hasattr(self, "target"):
+            self.wave.set_position(self.cursor / 1000)
         self.status.setText(
             "Green ranges play in order. Click the waveform to place a mark. "
             + ("Extended selections use raw screen and mic." if self.raw else "")
@@ -206,6 +310,9 @@ class Playground(QDialog):
         label, wave = self.rows[i]
         source = self.sources.get(p.origin.number)
         text = f"{i + 1:02}   {p.origin.label}    ·    {stamp(self.starts[i])}\n{stamp(p.marks.in_ms)} – {stamp(p.marks.out_ms)}"
+        recording = self.catalog.get(p.origin.number)
+        if recording and recording.label:
+            text += f"\n{recording.label}"
         if source is None:
             text += (
                 "\nSource unavailable"
@@ -343,7 +450,7 @@ class Playground(QDialog):
         self.pieces, self.index, self.raw = pieces, index, raw
         self.loaded = False
         self.play_when_ready = False
-        if len(old) != len(pieces):
+        if [p.origin for p in old] != [p.origin for p in pieces]:
             self.draw_rows()
         else:
             self.total = 0
