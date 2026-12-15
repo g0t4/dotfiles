@@ -99,7 +99,8 @@ After a confirmed editing decision, update the examples and counts there.
 ### Experiment with dialogue in Playground
 
 Press **C** on a review with consecutive take chapters to open a temporary
-sequence based on the movie. From the usual **F** viewer, **Apply to
+sequence based on the movie. Playground opens maximized on the current desktop.
+Extra vertical space goes to the waveform stack. From the usual **F** viewer, **Apply to
 Playground (C)** brings the current selection into that sequence. The usual
 viewer still saves review feedback as described below. Inside Playground,
 edits, approvals and undo history stay in memory, including when using F.

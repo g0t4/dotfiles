@@ -166,6 +166,14 @@ class Playground(QDialog):
         self.timer.start(30)
         self.finished.connect(self.shutdown)
 
+        # Keep the original window's video height. Give extra space to takes.
+        layout.activate()
+        self.picture.setMaximumHeight(self.picture.height())
+
+    def open(self):
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        self.showMaximized()
+
     @property
     def piece(self):
         return self.pieces[self.index]

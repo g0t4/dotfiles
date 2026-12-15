@@ -54,7 +54,10 @@ note.mkdir()
 (note/'camera.mov').touch()
 (note/'nocursor.mov').touch()
 g=playground.Playground(parent)
+height=g.picture.height()
 g.open()
+assert g.isMaximized() and not g.isFullScreen() and g.isModal()
+assert g.picture.maximumHeight()==height
 g.player.loaded.emit()
 def press(keys):
     for key in keys:
