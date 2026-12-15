@@ -37,5 +37,24 @@ def test_extended_range_requires_source_and_offsets_mic(tmp_path):
         playlist("comp.mp4", [piece], lambda n: src, 90)
     src.touch()
     edl, raw = playlist("comp.mp4", [piece], lambda n: src, 90)
-    assert raw and ",0.300,5.500;!new_stream;" in edl
+    assert raw and ",0.300,0.700;" in edl
+    assert "comp.mp4,0.000,4.800;!new_stream;" in edl
     assert edl.endswith(",0.210,5.500")
+
+
+def test_frame_overlap_only_and_handle_disjoint_extensions(tmp_path):
+    raw = tmp_path / "screen.mov"
+    raw.touch()
+    span = TakeSpan(15, 3, 7, 6.2, "")
+    for marks, expected in [
+        (Feedback(6100, 10300), ["6.100,0.100", "3.000,4.000", "10.200,0.100"]),
+        (Feedback(1000, 2000), ["1.000,1.000"]),
+        (Feedback(11000, 13000), ["11.000,2.000"]),
+    ]:
+        edl, extended = playlist("edit.mp4", [Piece(span, marks)], lambda n: raw, 90)
+        video, audio = edl.split(";!new_stream;")
+        assert extended and ";" not in audio
+        assert [
+            entry.split(".mp4," if ".mp4," in entry else ".mov,")[1]
+            for entry in video.split(";")
+        ] == expected

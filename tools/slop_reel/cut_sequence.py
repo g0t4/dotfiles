@@ -73,7 +73,17 @@ def playlist(path, pieces, raw_path, delay):
             if not raw.is_file():
                 raise ValueError(f"Missing full recording for {piece.origin.label}")
             extended = True
-            video.append(_entry(raw, start, piece.length))
+            # Keep the framed picture wherever it exists, even if the
+            # selection extends by only one frame. Use continuous source audio.
+            end = piece.marks.out_ms
+            if start < a:
+                video.append(_entry(raw, start, min(a, end) - start))
+            left, right = max(a, start), min(b, end)
+            if right > left:
+                offset = round(piece.origin.start * 1000) + left - a
+                video.append(_entry(path, offset, right - left))
+            if end > b:
+                video.append(_entry(raw, max(b, start), end - max(b, start)))
             audio.append(_entry(raw, start - delay, piece.length))
     edl = "edl://" + ";".join(video)
     if extended:

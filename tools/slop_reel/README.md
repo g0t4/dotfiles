@@ -107,10 +107,13 @@ Closing it discards the experiment. Copy before closing.
 
 Each occurrence in the comp has its own row showing the entire source
 waveform. Click a waveform to place a source mark. Green is kept. Playback
-skips everything else and follows the active row. Outside green, the movie
-seeks to the nearest selection boundary. Use F to inspect unselected footage.
-Extended selections use the original screen recording and delayed mic for
-that piece, so the framing and cursor can differ from the final render.
+skips everything else and follows the active row. Press **G** to compare the
+rendered framing with the original desktop on the left and camera on the
+right. Both views follow the edit audio. While paused outside green or
+beyond rendered footage, Playground automatically shows both sources when
+available. Playback resumes from the nearest selection boundary. Extending a
+row uses its continuous delayed mic and keeps the rendered picture where
+available. In framed playback only the extension uses the raw desktop.
 
 | Key | Action in Playground |
 | --- | --- |
@@ -122,6 +125,7 @@ that piece, so the framing and cursor can differ from the final render.
 | A / D, J / L, K | Nudge In or Out and switch between frames and 5 ms |
 | P / U | Play from two seconds before the incoming or outgoing join |
 | S / B / X | Split at the cursor, duplicate after this row, remove this row |
+| G | Switch between framed playback and side-by-side sources |
 | F | Open Full Take for this piece. C applies. Esc cancels. |
 | N / H / T | Show or hide production notes, other omitted takes, or trash independently |
 | V | Toggle a temporary approval |

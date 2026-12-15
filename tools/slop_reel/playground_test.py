@@ -61,6 +61,13 @@ def press(keys):
         QTest.keyClicks(g.wave,key)
 assert 'Maybe' in g.rows[0][0].text() and not g.extras
 before=g.pieces
+press('g')
+assert g.picture.currentWidget() is g.source_player and g.source_player.engine.mute
+assert g.source_player.engine.lavfi_complex==full_take.DUAL_PREVIEW
+g.source_player.loaded.emit()
+assert g.source_player.position==1
+press('g')
+assert g.picture.currentWidget() is g.player and not g.undo and g.cursor==1000
 press('n')
 assert list(g.extras)==[2] and not g.extras[2][1].used_range
 assert g.directory(2)==note and g.total==8000
@@ -96,7 +103,9 @@ assert 1400<=g.cursor<=1500
 g.select(0,3950)
 arrow(g.wave,right,shift)
 assert g.index==0 and g.cursor==4950 and g.pieces==before and not g.undo
+assert g.picture.currentWidget() is g.source_player and g.source_player.position==4.95
 g.select(0,1000)
+assert g.picture.currentWidget() is g.player
 press('s')
 assert len(g.rows)==3 and g.index==1
 g.select(1,2500)

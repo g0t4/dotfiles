@@ -11,16 +11,18 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from cut_sequence import Piece, handoff, playlist, stamp
-from full_take import MIC_DELAY_MS, FullTake, take_directory
+from full_take import DUAL_PREVIEW, MIC_DELAY_MS, FullTake, take_directory
 from media import waveform
 from player import Player, handle_speed_key
 from take_catalog import load_catalog
 from take_chapters import TakeSpan
+from take_feedback import original
 from take_navigation import HINT, arrow, destination
 from timeline import Waveform
 
@@ -74,7 +76,20 @@ class Playground(QDialog):
         self.status = QLabel()
         self.player.failed.connect(self.status.setText)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.player, 4)
+        self.picture = QStackedWidget()
+        self.picture.addWidget(self.player)
+        layout.addWidget(self.picture, 4)
+        self.source_player = None
+        self.source_ready = False
+        self.source_number = None
+        self.dual = QPushButton("Side by side · G")
+        self.dual.setCheckable(True)
+        self.dual.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.dual.setAutoDefault(False)
+        self.dual.setToolTip(
+            "Toggle framed edit and original screen + camera. Outside the selection, paused inspection shows both sources automatically."
+        )
+        self.dual.clicked.connect(lambda: self.show_picture(force=True))
         info = QHBoxLayout()
         info.addWidget(QLabel("PLAYGROUND   ·   Temporary   ·   Esc discards"))
         for group, key in [("Notes", "N"), ("Omitted", "H"), ("Trash", "T")]:
@@ -85,11 +100,13 @@ class Playground(QDialog):
             button.clicked.connect(self.draw_rows)
             info.addWidget(button)
             self.filters[group] = button, key
+        info.addWidget(self.dual)
         info.addStretch()
         self.clock = QLabel()
         info.addWidget(self.clock)
         layout.addLayout(info)
         self.actions = {ord(k): b.click for b, k in self.filters.values()}
+        self.actions[ord("G")] = self.dual.click
         for controls in [
             [
                 ("Play / pause", "Space", self.toggle),
@@ -316,7 +333,11 @@ class Playground(QDialog):
             self.wave.set_position(self.cursor / 1000)
         self.status.setText(
             "Green ranges play in order. Click the waveform to place a mark. "
-            + ("Extended selections use raw screen and mic." if self.raw else "")
+            + (
+                "Extended range · raw screen beyond rendered frames."
+                if self.raw
+                else ""
+            )
         )
         QTimer.singleShot(0, self.reveal)
 
@@ -372,6 +393,73 @@ class Playground(QDialog):
             f"{self.piece.origin.label}   ·   Source {stamp(source_ms)}   ·   Edit {stamp(self.position())} / {stamp(self.total)}   ·   {self.player.speed:g}×"
         )
 
+        self.show_picture()
+
+    def source_loaded(self):
+        if self.closed:
+            return
+        self.source_ready = True
+        self.show_picture(force=True)
+
+    def show_picture(self, *, force=False):
+        # The edit player remains the audio clock. Only switch the picture.
+        number = self.piece.origin.number
+        a, b = original(self.piece.origin)
+        outside = not a <= self.cursor < b
+        paused = self.player.engine.pause
+        selected = self.piece.marks.in_ms <= self.cursor < self.piece.marks.out_ms
+        inspect = self.dual.isChecked() or (paused and (outside or not selected))
+        source = self.source_player
+        if inspect and number != self.source_number:
+            folder = self.directory(number)
+            camera, screen = folder / "camera.mov", folder / "nocursor.mov"
+            if not camera.is_file() or not screen.is_file():
+                inspect = False
+                self.status.setText(f"Take {number:03d} · original pair unavailable")
+            else:
+                self.source_ready = False
+                self.source_number = number
+                if source is None:
+                    source = self.source_player = Player(camera, self)
+                    source.loaded.connect(self.source_loaded)
+                    source.failed.connect(self.status.setText)
+                    source.engine.mute = True
+                    source.engine.rebase_start_time = False
+                    source.engine.audio_files = [str(screen)]
+                    source.engine.lavfi_complex = DUAL_PREVIEW
+                    self.picture.addWidget(source)
+                else:
+                    source.engine.pause = True
+                    source.engine.audio_files = [str(screen)]
+                    source.engine.play(str(camera))
+        if not inspect:
+            if source and self.picture.currentWidget() is source:
+                source.engine.pause = True
+                self.picture.setCurrentWidget(self.player)
+            self.dual.setText("Raw screen · G" if outside else "Framed · G")
+            return
+        if self.dual.isChecked():
+            self.dual.setText("Side by side · G")
+        else:
+            self.dual.setText("Auto sources · G")
+        if self.picture.currentWidget() is not source:
+            self.picture.setCurrentWidget(source)
+            force = True
+        if not self.source_ready:
+            return
+        target = self.cursor / 1000
+        if source.speed != self.player.speed:
+            source.engine.speed = self.player.speed
+        if (
+            force
+            or paused
+            or source.engine.pause
+            or abs(source.position - target) > 0.2
+        ):
+            source.seek(target)
+        if source.engine.pause != paused:
+            source.engine.pause = paused
+
     def position(self):
         return self.starts[self.index] + min(
             self.piece.length, max(0, self.cursor - self.piece.marks.in_ms)
@@ -412,6 +500,12 @@ class Playground(QDialog):
     def tick(self):
         if self.loaded and not self.player.engine.pause:
             self.follow(round(self.player.position * 1000))
+        elif (
+            self.source_player
+            and self.source_ready
+            and not self.source_player.engine.pause
+        ):
+            self.show_picture(force=True)
 
     def toggle(self):
         if not self.loaded:
@@ -422,8 +516,8 @@ class Playground(QDialog):
                 self.seek(0)
             self.player.engine.pause = False
         else:
-            self.tick()
             self.player.engine.pause = True
+            self.follow(round(self.player.position * 1000))
 
     def jump(self, direction):
         self.player.engine.pause = True
@@ -480,7 +574,7 @@ class Playground(QDialog):
                     self.update_row(i)
                 self.total += p.length
             self.status.setText(
-                "Extended selections use raw screen and mic."
+                "Extended range · raw screen beyond rendered frames."
                 if raw
                 else "Temporary changes · Y copies the sequence"
             )
@@ -643,4 +737,6 @@ class Playground(QDialog):
     def shutdown(self):
         self.closed = True
         self.timer.stop()
+        if self.source_player:
+            self.source_player.close_player()
         self.player.close_player()

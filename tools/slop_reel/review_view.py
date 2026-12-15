@@ -56,6 +56,7 @@ def describe(review):
     if playground:
         state["playground"] = {
             "row": playground.index + 1,
+            "picture": playground.dual.text().split(" ·")[0],
             "source_ms": playground.cursor,
             "changes": handoff(review.path.name, playground.spans, playground.pieces),
         }
@@ -99,7 +100,8 @@ def capture(view):
     # Default snapshots contain only media widgets.
     if isinstance(view, FrameStrip):
         return view.grab().toImage(), None
-    return view.player.grabFramebuffer(), view.wave.grab().toImage()
+    picture = view.picture.currentWidget() if isinstance(view, Playground) else view.player
+    return picture.grabFramebuffer(), view.wave.grab().toImage()
 
 
 def capture_ui(review, view):
