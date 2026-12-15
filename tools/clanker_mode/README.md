@@ -132,6 +132,15 @@ on a private connection and releases it on exit. An older running daemon needs
 a restart for hands-free pairing. Microphone errors appear in the toolbar and
 typed pairing stays available.
 
+### Token counter
+
+The toolbar sums reported input and output tokens across model calls in this
+session, including tool rounds, adversarial reviews and compaction. Repeated
+prompt tokens count each time. This measures cumulative traffic, not context
+window occupancy. Clearing, restoring or rolling back conversation history
+keeps the counter. Pair mode has its own total and refreshes after each turn.
+Responses without usable counts are skipped.
+
 ### Manual private dictation
 
 Shift-F7 toggles private voice dictation at both the Clanker and steering prompts.

@@ -130,7 +130,8 @@ def test_metadata_and_old_reasoning_stay_local_and_original_records_stay_intact(
     )
     assert assistant["message"]["reasoning_content"] == "saved reasoning"
     assert assistant["metadata"]["response"]["custom"] == 123
-    assert assistant["metadata"]["usage"]["total_tokens"] == 15
+    assert assistant["metadata"]["response"]["langchain_usage"]["total_tokens"] == 15
+    assert "usage" not in assistant["metadata"]
     assert "response" not in assistant["message"]
 
 
@@ -602,3 +603,24 @@ def test_queued_steering_survives_interrupted_tool_batch(shell, tmp_path):
     tail = followup.inputs[0][-3:]
     assert [msg.type for msg in tail] == ["tool", "human", "human"]
     assert "take another look" in tail[1].content
+
+
+def test_partial_usage_does_not_abort_answers_or_compaction(shell, tmp_path):
+    from clanker_mode import compact_session
+    from clanker_session import get_session
+
+    class Model(Reply):
+        def invoke(self, messages):
+            return AIMessage(content=self.content, response_metadata={"usage": self.usage})
+
+    model = Model("answer")
+    model.usage = {"total_tokens": 25}
+    assert run_agent("question", shell, model=model, trace_dir=tmp_path) == "answer"
+    session = get_session(shell, tmp_path)
+    assert session.usage_line() == "25 tokens"
+    model.usage = {"total_tokens": "unknown", "prompt_tokens": None}
+    assert run_agent("next", shell, model=model, trace_dir=tmp_path) == "answer"
+    assert session.usage_line() == "25 tokens"
+    model.usage = {"prompt_tokens": 10, "completion_tokens": 2}
+    compact_session(session, shell, model=model)
+    assert session.usage_line() == "37 tokens"

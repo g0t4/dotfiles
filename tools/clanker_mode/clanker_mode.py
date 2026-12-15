@@ -363,6 +363,7 @@ def compact_session(session, xsh, *, model=None, profile=None):
         raise RuntimeError("No conversation is available to compact")
     model = model if model is not None else get_model(xsh, profile)
     answer = model.invoke([*session.outbound(), HumanMessage(COMPACTION_PROMPT)])
+    session.record_usage(answer)
     if answer.tool_calls or answer.invalid_tool_calls:
         raise RuntimeError("Compaction model returned a tool call instead of a summary")
     from clanker_saved import conversation_title
@@ -483,6 +484,7 @@ def run_agent(
                 ),
                 HumanMessage(json.dumps({"claim": claim, "transcript": transcript}, ensure_ascii=False)),
             ])
+            session.record_usage(review)
             if review.tool_calls or review.invalid_tool_calls:
                 raise ValueError("Reviewer returned a tool call")
             findings = review.text.strip()

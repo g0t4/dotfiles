@@ -952,7 +952,7 @@ def test_trace_only_adversarial_review(shell, tmp_path, findings):
             assert calls == ["simulate"]
             assert evidence["transcript"][1]["content"] == "Review the simulation."
             assert any(m["content"] == "simulation passed" for m in evidence["transcript"])
-            return AIMessage(content=findings)
+            return AIMessage(content=findings, response_metadata={"usage": {"total_tokens": 17}})
 
     class Agent:
         def invoke(self, messages):
@@ -963,6 +963,9 @@ def test_trace_only_adversarial_review(shell, tmp_path, findings):
                 ])
             assert messages[-1].name == "adversarial_review"
             assert messages[-1].content == findings
-            return AIMessage(content="Reviewed.")
+            return AIMessage(content="Reviewed.", response_metadata={"usage": {"total_tokens": 8}})
 
     assert run_agent("Review the simulation.", shell, model=Reviewer(), trace_dir=tmp_path) == "Reviewed."
+    from clanker_session import get_session
+
+    assert get_session(shell, tmp_path).usage_line() == "25 tokens"
