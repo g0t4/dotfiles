@@ -185,7 +185,7 @@ the missing render.
 
 During playback and navigation, the stack stays put until the active row
 would leave the viewport. Zoomed waveforms still follow the playhead
-horizontally. **T** uses local WhisperX timings adjusted for the mic delay.
+horizontally. **T** uses WhisperX timings adjusted for the mic delay.
 At fit zoom, gold labels give priority to the first words after pauses.
 Repeated selections of a take share its source alignment.
 
@@ -434,8 +434,13 @@ configuration before the picker can offer the Slop Reel action.
   Use plain **← / →** for frame-by-frame adjustments.
 - **T** or **Words** toggles WhisperX timings on the waveform. Red markers bracket
   aligned words, and the current word highlights during playback. Hover a word to
-  see its exact interval and alignment score. The first toggle runs English
-  WhisperX locally via `uvx` and caches the result. Zoom in to read individual labels.
+  see its exact interval and alignment score. On a cache miss, Slop Reel uses
+  `~/.local/bin/whisperx-gpu` if installed. It sends normalized audio only
+  over SSH to the private build21 worker. If absent or unavailable, Slop
+  Reel runs English WhisperX locally via `uvx`. Set
+  `SLOP_REEL_WHISPERX_LOCAL=1` to keep audio on this Mac. Set
+  `SLOP_REEL_WHISPERX_MODEL=large-v3` to try the larger model instead of
+  `small.en`. Each model has a separate cache shared by both backends. Zoom in to read individual labels.
 - **B** or **Breaths** marks predicted breaths in purple. Hover for their times
   and peak model scores. It works with word timings and either waveform scale.
   The first use downloads a pinned [Respiro-en ONNX export](https://huggingface.co/pbTechLab/respiro-en-onnx)
