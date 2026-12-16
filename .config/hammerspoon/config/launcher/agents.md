@@ -16,8 +16,32 @@ utilities.
 Press Option+Shift+Space to open and dictate, or to append to an open query.
 Press it again or Return to finish. Esc cancels. Recording stops at 20 seconds.
 Review the result and press Return to select. Clear the query to restore typed
-prefix modes. Dictation uses local bookmark and file search and skips launcher
-query history. It does not submit prompts to an agent.
+prefix modes. Dictation skips launcher query history. The first word selects a mode. Pause
+after the first word if useful. Routing happens after recording ends.
+
+| Say | Type | Return |
+| --- | --- | --- |
+| Codex trace review | `c trace review` | Resume the selected Codex session |
+| Clanker stream deck | `clanker stream deck` | Restore a saved conversation and enter Clanker |
+| Apps Safari | `a Safari` | Open the selected app |
+
+Other phrases stay editable in local search. Dictation never submits a prompt.
+Use a trailing space with an empty filter to browse. Full typed prefixes
+`codex ` and `apps ` also work. Session search uses Homebrew fzf on the title,
+directory, ID and date. The Python helper reads the local Codex state database
+read-only and Clanker's saved snapshots. A Codex schema change may require
+updating the query. Clanker falls back to home if the original system message
+has no directory. iTerm needs its Python API enabled and a Xonsh default profile.
+Codex resumes with `codex --yolo --no-daemon resume <ID>`.
+
+From dotfiles, inspect matches without opening a session.
+
+```sh
+.venv/bin/python tools/launcher_sessions.py search codex 'trace review'
+.venv/bin/python tools/launcher_sessions.py search clanker ''
+.venv/bin/pytest -q tools/launcher_sessions_test.py
+lua .config/hammerspoon/config/launcher/sessions_test.lua
+```
 
 Requires Homebrew ffmpeg and whisper-cli, microphone access for Hammerspoon,
 and ~/Library/Application Support/pywhispercpp/models/ggml-large-v3-turbo.bin.

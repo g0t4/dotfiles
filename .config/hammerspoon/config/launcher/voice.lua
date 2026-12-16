@@ -3,7 +3,7 @@ local active
 local model = os.getenv("HOME") .. "/Library/Application Support/pywhispercpp/models/ggml-large-v3-turbo.bin"
 
 function M.clean(text)
-    local value = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""):gsub("[.!]+$", "")
+    local value = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""):gsub("[.,!]+$", "")
     if value:match("^%[.*%]$") or value:match("^%(.*%)$") then return "" end
     return value
 end
@@ -50,7 +50,7 @@ local function transcribe(session, code)
         if text == "" then finish(session, "No speech detected") return end
         finish(session)
         session.apply(text)
-    end, {"-m", model, "-nt", "-np", "-l", "en", session.path})
+    end, {"-m", model, "-nt", "-np", "-l", "en", "--prompt", "Codex. Clanker. Apps. Codex.", session.path})
     if not session.task or not session.task:start() then
         finish(session, "Cannot start whisper-cli")
         return

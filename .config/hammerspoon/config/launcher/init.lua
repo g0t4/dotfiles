@@ -3,8 +3,10 @@ local casing = require("config.launcher.casing")
 local M = {}
 
 -- File launcher using shared usage history
+local sessions = require("config.launcher.sessions")
 local voice = require("config.launcher.voice")
 local dictated = false
+local resetVoiceQuery = false
 local chooser = nil
 local currentCancelFunc = nil  -- Function to cancel current search
 local currentSearchId = 0  -- Track current search across all searchers
@@ -1218,6 +1220,8 @@ local function showModes()
             subText = "Lua calculator (e.g., 'l 2+2', 'l math.sqrt(16)')",
             image = hs.image.imageFromName("NSCalculator"),
         },
+        {text = "c <filter>", subText = "Codex sessions · ↩ Resume in iTerm"},
+        {text = "clanker <filter>", subText = "Saved Clanker conversations · ↩ Restore in iTerm"},
         {
             text = "o <prompt>",
             subText = "LLM completion (e.g., 'o what is lua', 'o explain recursion')",
@@ -1565,6 +1569,7 @@ local prefixAliases = {
     {"dict", "define "}, {"dictionary", "define "},
     {"google", "g "},
     {"lua", "l "}, {"calc", "l "},
+    {"codex", "c "}, {"clanker", "clanker "},
     {"llm", "o "},
     {"fish", "f "},
     {"python", "py "},
@@ -2000,6 +2005,20 @@ local function onQueryChange(query)
         return
     end
 
+    local sessionQuery = query:match("^c (.*)") or query:match("^codex (.*)")
+    local clankerQuery = query:match("^clanker (.*)")
+    if sessionQuery or clankerQuery then
+        chooser:choices({})
+        currentCancelFunc = sessions.search(sessionQuery and "codex" or "clanker",
+            sessionQuery or clankerQuery, thisSearchId, handleResults)
+        return
+    end
+    local appQuery = query:match("^a (.*)") or query:match("^apps (.*)")
+    if appQuery then
+        chooser:choices({})
+        currentCancelFunc = searchApplications(appQuery, thisSearchId, handleResults)
+        return
+    end
     if dictated then
         searchDefault(query, thisSearchId)
         return
@@ -2021,13 +2040,6 @@ local function onQueryChange(query)
     if query:match("^b ") then
         local bookmarkQuery = query:sub(3)  -- Remove "b " prefix
         currentCancelFunc = handleBookmarks(bookmarkQuery, thisSearchId, handleResults)
-        return
-    end
-
-    -- Check for application mode
-    if query:match("^a ") then
-        local appQuery = query:sub(3)  -- Remove "a " prefix
-        currentCancelFunc = searchApplications(appQuery, thisSearchId, handleResults)
         return
     end
 
@@ -2137,6 +2149,7 @@ local selectionModifiers = nil
 -- Delete active hotkeys
 local function deleteActiveHotkeys()
     voice.cancel()
+    resetVoiceQuery = resetVoiceQuery or dictated
     dictated = false
     log:info("=== Deleting active hotkeys ===")
     if refreshHotkeyCmdR then
@@ -2241,6 +2254,12 @@ local function onChoice(choice)
 
     -- Delete active hotkeys when chooser closes (whether by selection or escape)
     deleteActiveHotkeys()
+
+    if choice and (choice.sessionKind or choice.sessionInfo) then
+        selectionModifiers = nil
+        if choice.sessionKind then sessions.open(choice) end
+        return
+    end
 
     -- Log for debugging
     log:info("=== onChoice callback ===")
@@ -2461,15 +2480,22 @@ function M.show()
     end
     tabEventTap:start()
 
+    if resetVoiceQuery then
+        resetVoiceQuery = false
+        chooser:query("")
+    end
     chooser:show()
 end
 
 function M.dictate()
-    if not chooser or not chooser:isVisible() then M.show() end
+    if not chooser or not chooser:isVisible() then
+        resetVoiceQuery = true
+        M.show()
+    end
     local before = chooser:query() or ""
     voice.toggle(function(text)
         if not chooser or not chooser:isVisible() or chooser:query() ~= before then return end
-        local query = before == "" and text or (before:gsub("%s+$", "") .. " " .. text)
+        local query = before == "" and sessions.spoken(text) or (before:gsub("%s+$", "") .. " " .. text)
         dictated = true
         chooser:choices({})
         local previous = currentSearchId
