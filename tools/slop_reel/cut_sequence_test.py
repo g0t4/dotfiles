@@ -190,3 +190,18 @@ def test_rendered_reverse_hold_keeps_click_separate_from_silence(tmp_path):
     edl, raw = playlist(tmp_path / "v11.mp4", (click, result), None, 90)
     assert not raw and ",147.716,1.000" in edl
     assert not read_spans(chapters[:1], 148.716)[0].hold_next_ms
+
+
+def test_approval_only_copies_one_range():
+    span = TakeSpan(7, 0, 10, 1, "Publish")
+    approved = Piece(span, Feedback(1000, 11000, True))
+    text = handoff("v05.mp4", [span], [approved])
+    assert text.endswith(" · 00:01.000–00:11.000 · as is ✓")
+    assert "→" not in text
+    for edit in (
+        replace(approved, hide_cursor=True),
+        replace(approved, hold_ms=600),
+        replace(approved, marks=Feedback(1100, 11000, True)),
+    ):
+        text = handoff("v05.mp4", [span], [edit])
+        assert "→" in text and "as is" not in text

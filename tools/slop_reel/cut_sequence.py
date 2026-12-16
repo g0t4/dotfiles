@@ -48,10 +48,14 @@ def handoff(name, original_spans, pieces):
     lines = [f"{name} · Playground · Source ranges in order, Out exclusive"]
     for span in original_spans:
         selected = [p for p in pieces if p.origin == span]
-        if selected == [Piece.from_span(span)]:
+        baseline = Piece.from_span(span)
+        if selected == [baseline]:
             continue
         before, after = original(span)
         target = f"{span.label} @ edit {format_timecode(span.start)} · {stamp(before)}–{stamp(after)}"
+        if selected == [replace(baseline, marks=replace(baseline.marks, approved=True))]:
+            lines.append(f"{target} · as is ✓")
+            continue
         ranges = [
             f"{stamp(p.marks.in_ms)}–{stamp(p.marks.out_ms)}"
             + (" [hide cursor]" if p.hide_cursor else "")
