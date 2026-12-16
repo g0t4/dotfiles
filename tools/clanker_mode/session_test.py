@@ -157,7 +157,7 @@ def test_extract_usage_prefers_normalized_then_provider_counts():
     }
 
 
-def test_run_agent_captures_usage_across_turns(shell, tmp_path):
+def test_run_agent_reports_latest_usage_not_cumulative(shell, tmp_path):
     from langchain_core.messages import AIMessage
 
     from clanker_mode import run_agent

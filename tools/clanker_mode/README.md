@@ -134,12 +134,16 @@ typed pairing stays available.
 
 ### Token counter
 
-The toolbar sums reported input and output tokens across model calls in this
-session, including tool rounds, adversarial reviews and compaction. Repeated
-prompt tokens count each time. This measures cumulative traffic, not context
-window occupancy. Clearing, restoring or rolling back conversation history
-keeps the counter. Pair mode has its own total and refreshes after each turn.
-Responses without usable counts are skipped.
+The toolbar shows the most recently reported total token usage, refreshed
+after each model call including tool rounds, adversarial reviews and
+compaction. Later reports replace earlier ones instead of accumulating.
+Clearing, restoring or rolling back conversation history keeps the counter.
+Pair mode has its own total and refreshes after each turn. Responses without
+usable counts are skipped.
+
+Note: this assumes OpenAI-compatible per-response usage figures. Anthropic's
+API reports cumulative `total_tokens` across a conversation instead, which
+would need different handling if Anthropic is ever supported.
 
 ### Manual private dictation
 

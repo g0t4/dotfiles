@@ -968,4 +968,5 @@ def test_trace_only_adversarial_review(shell, tmp_path, findings):
     assert run_agent("Review the simulation.", shell, model=Reviewer(), trace_dir=tmp_path) == "Reviewed."
     from clanker_session import get_session
 
-    assert get_session(shell, tmp_path).usage_line() == "25 tokens"
+    # Latest report wins: the review's 8 tokens replace the round's 17.
+    assert get_session(shell, tmp_path).usage_line() == "8 tokens"

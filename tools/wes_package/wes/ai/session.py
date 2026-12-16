@@ -128,7 +128,7 @@ class Session:
         self.sequence = 0
         self.turn = 0
         self.messages = []
-        # Cumulative provider token usage across this session, for a live status line.
+        # Latest reported provider token usage, for a live status line.
         self.token_usage = {}
         self._trace_tools = None
         self.active = False
@@ -188,7 +188,11 @@ class Session:
         return record
 
     def record_usage(self, message):
-        """Accumulate model usage for the live status line after each round."""
+        """Record the latest reported model usage for the live status line.
+
+        Providers report a per-response usage figure (input, output and
+        total), so later reports replace earlier ones instead of summing.
+        """
         usage = extract_usage(message)
         if usage is None:
             return
