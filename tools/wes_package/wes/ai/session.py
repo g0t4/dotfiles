@@ -65,6 +65,8 @@ def serialize_message(message):
 
 def extract_usage(message):
     """Use one complete usage report per response, preferring LangChain's."""
+    # TODO I would prefer this be located in langchain client's repo and reusable across all clients!
+    # TODO not this code specifically but the aggregation logic + an event "bus" or subscription that you can hook into to handle once the client has seen all usage stats to public a normalized projection regardless of backends
     response = getattr(message, "response_metadata", None) or {}
     for report, input_key, output_key in (
         (getattr(message, "usage_metadata", None), "input_tokens", "output_tokens"),
