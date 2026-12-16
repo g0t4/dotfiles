@@ -12,8 +12,11 @@ compromise an edit or translate their idea into a series of tool operations.
 
 For a rare, complex edit, describe the outcome. The agent can make the
 edit in code and render it for review. If the timing feels off, say what
-you noticed and watch the next version. Consider adding a control when
-the need recurs and direct manipulation would make iteration easier.
+you noticed and watch the next version.
+
+When repeating an edit becomes tedious, factor the recurring steps into
+reusable code. The review process can stay exactly the same. Add a control
+only if direct manipulation would make iteration easier for the reviewer.
 
 See [how we reviewed Take 030](SUFFICIENT_EDITS.md#review-the-render).
 
