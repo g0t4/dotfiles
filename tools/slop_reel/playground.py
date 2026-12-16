@@ -140,6 +140,7 @@ class Playground(QDialog):
                 ("Set Out", "O", lambda: self.mark("out")),
                 ("Step 1 frame", "K", self.precision),
                 ("Hold", "W", self.edit_hold),
+                ("Reverse hold", "⇧W", self.reverse_hold),
                 ("Split", "S", self.split),
                 ("Duplicate", "B", self.duplicate),
                 ("Remove", "X", self.remove),
@@ -156,7 +157,7 @@ class Playground(QDialog):
                 button.setAutoDefault(False)
                 button.clicked.connect(lambda checked=False, fn=action: fn())
                 row.addWidget(button)
-                if key != "⇧Z":
+                if not key.startswith("⇧"):
                     self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = (
                         action
                     )
@@ -402,12 +403,17 @@ class Playground(QDialog):
             self.row_words(p.origin.number, wave)
             self.update_row(i)
             if p.hold_ms:
+                frame = "Next first frame" if p.hold_next else "Last frame"
                 hold = QPushButton(
-                    f"Ⅱ   Silent hold   ·   {p.hold_ms} ms   ·   Click to adjust or remove"
+                    f"Ⅱ   Silent hold   ·   {frame}   ·   {p.hold_ms} ms   ·   Click to adjust or remove"
                 )
                 hold.setAutoDefault(False)
                 hold.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                hold.clicked.connect(lambda checked=False, i=i: self.edit_hold(i))
+                hold.clicked.connect(
+                    lambda checked=False, i=i: self.edit_hold(
+                        i, incoming=self.pieces[i].hold_next
+                    )
+                )
                 column.addWidget(hold)
                 self.hold_rows[i] = hold
         for r in slots.get(len(self.pieces), []):
@@ -586,6 +592,10 @@ class Playground(QDialog):
     def ready(self):
         if self.closed:
             return
+        # A queued file-loaded signal can belong to a superseded edit.
+        engine = self.player.engine
+        if engine.path != self.player.path or not engine.duration:
+            return
         self.loaded = True
         self.player.engine.aid = 2 if self.raw else "auto"
         # A paused cursor can be outside the selected range while media loads.
@@ -673,8 +683,8 @@ class Playground(QDialog):
         self.pieces, self.index, self.raw = pieces, index, raw
         self.loaded = False
         self.play_when_ready = False
-        if [(p.origin, p.hold_ms) for p in old] != [
-            (p.origin, p.hold_ms) for p in pieces
+        if [(p.origin, p.hold_ms, p.hold_next) for p in old] != [
+            (p.origin, p.hold_ms, p.hold_next) for p in pieces
         ]:
             self.draw_rows()
         else:
@@ -696,6 +706,7 @@ class Playground(QDialog):
         self.player.engine.af = "lavfi=[pan=stereo|c0=c0|c1=c0]" if raw else ""
         self.target = self.starts[index] + (self.piece.length - 1 if tail else 0)
         self.follow(self.target)
+        self.player.path = edl
         self.player.engine.play(edl)
 
     def approve(self):
@@ -731,15 +742,26 @@ class Playground(QDialog):
         )
         self.change(self.replacing(marks), self.index, tail=edge == "out")
 
-    def edit_hold(self, i=None):
+    def reverse_hold(self):
+        self.edit_hold(incoming=True)
+
+    def edit_hold(self, i=None, *, incoming=False):
         if i is None:
             i = self.index
+        if incoming and i + 1 == len(self.pieces):
+            self.status.setText("Reverse hold needs a following selection")
+            return
         self.player.engine.pause = True
         piece = self.pieces[i]
+        frame = (
+            f"first frame of the next row ({self.pieces[i + 1].origin.label})"
+            if incoming
+            else f"last frame of {piece.origin.label}"
+        )
         ms, ok = QInputDialog.getInt(
             self,
-            "Silent hold",
-            f"Freeze the last frame of {piece.origin.label} for how many ms? (0 removes)",
+            "Reverse hold" if incoming else "Silent hold",
+            f"Freeze the {frame} for how many ms? (0 removes)",
             piece.hold_ms or 500,
             0,
             60000,
@@ -747,7 +769,9 @@ class Playground(QDialog):
         )
         if ok:
             self.change(
-                self.pieces[:i] + (replace(piece, hold_ms=ms),) + self.pieces[i + 1 :],
+                self.pieces[:i]
+                + (replace(piece, hold_ms=ms, hold_next=incoming and ms > 0),)
+                + self.pieces[i + 1 :],
                 i,
                 tail=True,
             )
@@ -773,8 +797,14 @@ class Playground(QDialog):
 
     def remove(self):
         if len(self.pieces) > 1:
+            remaining = self.pieces[: self.index] + self.pieces[self.index + 1 :]
+            # Deleting the last row also removes a hold that depended on it.
+            if remaining[-1].hold_next:
+                remaining = remaining[:-1] + (
+                    replace(remaining[-1], hold_next=False, hold_ms=0),
+                )
             self.change(
-                self.pieces[: self.index] + self.pieces[self.index + 1 :],
+                remaining,
                 min(self.index, len(self.pieces) - 2),
             )
 
@@ -856,7 +886,11 @@ class Playground(QDialog):
             self.move_cursor(*movement)
             return
         if event.modifiers() == Qt.KeyboardModifier.ShiftModifier:
-            actions = {ord("Z"): self.forward, ord("X"): self.filters["Trash"][0].click}
+            actions = {
+                ord("W"): self.reverse_hold,
+                ord("Z"): self.forward,
+                ord("X"): self.filters["Trash"][0].click,
+            }
             if event.key() in actions:
                 if not event.isAutoRepeat():
                     actions[event.key()]()

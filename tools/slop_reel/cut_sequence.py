@@ -14,6 +14,7 @@ class Piece:
     origin: TakeSpan
     marks: Feedback
     hold_ms: int = 0
+    hold_next: bool = False
 
     @classmethod
     def from_span(cls, span):
@@ -28,7 +29,12 @@ class Piece:
             raise ValueError("Split inside the green selection.")
         return (
             Piece(self.origin, Feedback(self.marks.in_ms, at)),
-            Piece(self.origin, Feedback(at, self.marks.out_ms), self.hold_ms),
+            Piece(
+                self.origin,
+                Feedback(at, self.marks.out_ms),
+                self.hold_ms,
+                self.hold_next,
+            ),
         )
 
 
@@ -48,6 +54,7 @@ def handoff(name, original_spans, pieces):
             f"{stamp(p.marks.in_ms)}–{stamp(p.marks.out_ms)}"
             + (" ✓" if p.marks.approved else "")
             + (f" then silent freeze {p.hold_ms} ms" if p.hold_ms else "")
+            + (" (first frame of next selection)" if p.hold_next else "")
             for p in selected
         ]
         lines.append(f"{target} → " + (" then ".join(ranges) or "remove"))
@@ -61,14 +68,17 @@ def _entry(path, start, length):
     return f"%{len(text.encode())}%{text},{start / 1000:.3f},{length / 1000:.3f}"
 
 
-def freeze(directory, source, end, duration):
+def freeze(directory, source, boundary, duration, incoming=False):
     """Cache an edit-only still with a silent stereo track for mpv's EDL."""
-    dest = Path(directory) / f"{source.parent.name}-{source.name}-{end}-{duration}.mp4"
+    frame = max(0, round(boundary * 30 / 1000) - (0 if incoming else 1))
+    dest = (
+        Path(directory) / f"{source.parent.name}-{source.name}-{frame}-{duration}.mp4"
+    )
     if dest.is_file():
         return dest
     # Chapter times round to ms. E.g. 17.267 already includes the first
     # incoming frame at 17.266667. Seek to the previous 30 fps frame.
-    start = max(0, (round(end * 30 / 1000) - 1) / 30 - 0.001)
+    start = max(0, frame / 30 - 0.001)
     try:
         subprocess.run(
             [
@@ -114,7 +124,7 @@ def freeze(directory, source, end, duration):
         )
     except (OSError, subprocess.SubprocessError) as exc:
         dest.unlink(missing_ok=True)
-        raise ValueError(f"Could not create silent hold at {stamp(end)}") from exc
+        raise ValueError(f"Could not create silent hold at {stamp(boundary)}") from exc
     return dest
 
 
@@ -122,7 +132,7 @@ def playlist(path, pieces, raw_path, delay, hold_dir=None):
     """Reuse composited picture and sound. Extended pieces need original media."""
     video, audio = [], []
     extended = False
-    for piece in pieces:
+    for index, piece in enumerate(pieces):
         a, b = original(piece.origin)
         start = piece.marks.in_ms
         if start >= a and piece.marks.out_ms <= b:
@@ -148,13 +158,22 @@ def playlist(path, pieces, raw_path, delay, hold_dir=None):
                 video.append(_entry(raw, max(b, start), end - max(b, start)))
             audio.append(_entry(raw, start - delay, piece.length))
         if piece.hold_ms:
-            end = piece.marks.out_ms
-            if a < end <= b:
-                source = path
-                end = round(piece.origin.start * 1000) + end - a
+            if piece.hold_next and index + 1 == len(pieces):
+                raise ValueError("Reverse hold needs a following selection")
+            target = pieces[index + 1] if piece.hold_next else piece
+            a, b = original(target.origin)
+            if piece.hold_next:
+                boundary = target.marks.in_ms
+                framed = a <= boundary < b
             else:
-                source = raw_path(piece.origin.number)
-            still = freeze(hold_dir, source, end, piece.hold_ms)
+                boundary = target.marks.out_ms
+                framed = a < boundary <= b
+            if framed:
+                source = path
+                boundary += round(target.origin.start * 1000) - a
+            else:
+                source = raw_path(target.origin.number)
+            still = freeze(hold_dir, source, boundary, piece.hold_ms, piece.hold_next)
             entry = _entry(still, 0, piece.hold_ms)
             video.append(entry)
             audio.append(entry)

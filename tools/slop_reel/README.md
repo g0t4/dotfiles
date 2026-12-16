@@ -143,7 +143,8 @@ available. In framed playback only the extension uses the raw desktop.
 | S / B / X | Split at the cursor, duplicate after this row, remove this row |
 | G | Switch between framed playback and side-by-side sources |
 | F | Open Full Take for this piece. C applies. Esc cancels. |
-| W | Insert or change a silent hold after this selection |
+| W | Hold this selection’s last frame in silence |
+| ⇧W | Reverse hold using the next selection’s first frame in silence |
 | T | Toggle aligned words across the visible takes and references |
 | N / H / ⇧X | Show or hide production notes, other omitted takes, or trash independently |
 | V | Toggle a temporary approval |
@@ -159,9 +160,12 @@ At fit zoom, gold labels give priority to the first words after pauses.
 Repeated selections of a take share its source alignment.
 
 For a pause inside a take, split with **S**, return to the outgoing row
-with **[**, then press **W**. Enter milliseconds (500 by default). A blank
-row holds the last picture with silent audio. Click the hold to resize it
-or enter zero to remove it. **Y** includes the duration. Preview stills
+with **[**, then press **W** or **⇧W**. Both add time after the focused
+row. Enter milliseconds (500 by default). The next selection still plays
+from its In point. Reverse hold follows that In point when you trim it.
+Click a hold to resize it, use the other shortcut to switch pictures,
+or enter zero to remove it. **Y** includes the duration and marks reverse
+holds explicitly. Preview stills
 use the 30 fps edit clock and live in a temporary folder until close.
 
 These arrows also work in Full Take. Playground lets you move beyond the

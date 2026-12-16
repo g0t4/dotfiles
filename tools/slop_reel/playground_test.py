@@ -26,7 +26,11 @@ class Player(QWidget):
         super().__init__(parent)
         self.position=0
         self.speed=1
-        self.engine=SimpleNamespace(pause=True,play=lambda _:self.loaded.emit(),duration=8,track_list=[],eof_reached=False)
+        self.path=str(path)
+        def play(url):
+            self.engine.path=url
+            self.loaded.emit()
+        self.engine=SimpleNamespace(path=self.path,pause=True,play=play,duration=8,track_list=[],eof_reached=False)
     def seek(self,t):
         self.position=t
     def change_speed(self,d):
@@ -64,7 +68,12 @@ height=g.picture.height()
 g.open()
 assert g.isMaximized() and not g.isFullScreen() and g.isModal()
 assert g.picture.maximumHeight()==height
+g.player.engine.path="superseded"
 g.player.loaded.emit()
+assert not g.loaded
+g.player.engine.path=g.player.path
+g.player.loaded.emit()
+assert g.loaded
 def press(keys):
     for key in keys:
         QTest.keyClicks(g.wave,key)
@@ -190,6 +199,20 @@ shifted(Qt.Key.Key_Z)
 assert g.total==8500
 press('zv')
 assert not g.redo
+g.jump(-1)
+shifted(Qt.Key.Key_W)
+assert g.piece.hold_next and g.total==8500
+g.hold_rows[0].click()
+assert g.piece.hold_next
+press('w')
+assert not g.piece.hold_next and g.total==8500
+press('z]')
+shifted(Qt.Key.Key_W)
+assert 'following' in g.status.text()
+press('x')
+assert g.total==4000 and not g.piece.hold_next
+press('z')
+assert g.total==8500 and g.pieces[0].hold_next
 g.reject()
 app.processEvents()
 restored=playground.Playground(parent)

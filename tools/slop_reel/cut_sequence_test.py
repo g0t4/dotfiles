@@ -105,3 +105,40 @@ def test_hold_last_frame_with_rounded_out_and_silent_stereo(tmp_path):
     assert "silent freeze 500 ms" in handoff("demo", [span], [piece])
     left, right = piece.split(1100)
     assert left.hold_ms == 0 and right.hold_ms == 500
+
+    # Same rounded boundary and duration, but now the incoming white frame.
+    reverse = replace(piece, hold_next=True)
+    incoming = Piece.from_span(TakeSpan(2, 0.267, 1, 5, ""))
+    edl, raw = playlist(path, [reverse, incoming], None, 90, tmp_path)
+    assert not raw
+    pause = next(p for p in tmp_path.glob("*-500.mp4") if str(p) in edl)
+    frames = decode("-pix_fmt", "gray", "-f", "rawvideo")
+    assert len(frames) >= 160 * 90 * 15 and min(frames) > 250
+    assert not any(decode("-f", "s16le"))
+    assert "first frame of next selection" in handoff(
+        "demo", [span], [reverse, incoming]
+    )
+    left, right = reverse.split(1100)
+    assert not left.hold_next and right.hold_next
+    with pytest.raises(ValueError, match="following"):
+        playlist(path, [reverse], None, 90, tmp_path)
+
+
+def test_reverse_hold_tracks_following_trim_and_raw_extension(tmp_path, monkeypatch):
+    path = tmp_path / "edit.mp4"
+    raw = tmp_path / "take-002.mov"
+    raw.touch()
+    calls = []
+
+    def freeze(directory, source, boundary, duration, incoming):
+        calls.append((source, boundary, incoming))
+        return tmp_path / "hold.mp4"
+
+    monkeypatch.setattr("cut_sequence.freeze", freeze)
+    first = replace(
+        Piece.from_span(TakeSpan(1, 0, 1, 0, "")), hold_ms=400, hold_next=True
+    )
+    second = Piece(TakeSpan(2, 1, 3, 5, ""), Feedback(5300, 6900))
+    for row in [second, replace(second, marks=Feedback(4500, 6900))]:
+        playlist(path, [first, row], lambda n: raw, 90, tmp_path)
+    assert calls == [(path, 1300, True), (raw, 4500, True)]
