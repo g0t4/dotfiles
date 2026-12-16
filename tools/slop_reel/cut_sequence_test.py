@@ -171,3 +171,22 @@ def test_split_can_hide_pointer_on_one_range_including_reverse_hold(
     assert not raw and f"{path},0.000,2.000" in edl and f"{clean},2.000,3.000" in edl
     text = handoff("demo", [span], pieces)
     assert text.count("[hide cursor]") == 1 and text.endswith("00:08.000 [hide cursor]")
+
+
+def test_rendered_reverse_hold_keeps_click_separate_from_silence(tmp_path):
+    from take_chapters import read_spans
+
+    title = "Take 030 @ 00:15.495 · Click [hold-next=1000ms]"
+    chapters = [
+        {"time": 147.411, "title": title},
+        {"time": 148.716, "title": "Take 030 @ 00:29.033"},
+    ]
+    spans = read_spans(chapters, 155.283)
+    assert spans[0].chapter_title() == title
+    click, result = map(Piece.from_span, spans)
+    assert click.marks == Feedback(15495, 15800)
+    assert click.hold_next and click.hold_ms == 1000
+    assert "→" not in handoff("v11.mp4", spans, (click, result))
+    edl, raw = playlist(tmp_path / "v11.mp4", (click, result), None, 90)
+    assert not raw and ",147.716,1.000" in edl
+    assert not read_spans(chapters[:1], 148.716)[0].hold_next_ms

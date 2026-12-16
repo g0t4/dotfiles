@@ -177,6 +177,9 @@ For a pause inside a take, split with **S**, return to the outgoing row
 with **[**, then press **W** or **⇧W**. Both add time after the focused
 row. Enter milliseconds (500 by default). The next selection still plays
 from its In point. Reverse hold follows that In point when you trim it.
+When rendering a review, append ` [hold-next=1000ms]` to the chapter title
+for a one-second reverse hold included at the end of that chapter. Playground
+restores it separately from the source selection.
 Click a hold to resize it, use the other shortcut to switch pictures,
 or enter zero to remove it. **Y** includes the duration and marks reverse
 holds explicitly. Preview stills

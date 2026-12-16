@@ -19,12 +19,15 @@ class TakeSpan:
     end: float
     source: float
     title: str
+    hold_next_ms: int = 0
 
     @property
     def label(self):
         return f"Take {self.number:03d}"
 
     def source_at(self, position):
+        if self.hold_next_ms:
+            position = min(position, self.end - self.hold_next_ms / 1000)
         return self.source + max(0, position - self.start)
 
     def reference(self, position):
@@ -35,7 +38,11 @@ class TakeSpan:
 
     def chapter_title(self):
         name = f"{self.label} @ {format_timecode(self.source)}"
-        return f"{name} · {self.title}" if self.title else name
+        if self.title or self.hold_next_ms:
+            name += f" · {self.title}"
+        if self.hold_next_ms:
+            name += f" [hold-next={self.hold_next_ms}ms]"
+        return name
 
 
 _TITLE = re.compile(
@@ -55,8 +62,20 @@ def read_spans(chapters, duration):
         start = chapter["time"]
         end = chapters[i + 1]["time"] if i + 1 < len(chapters) else duration
         if 0 <= start < min(end, duration) and int(number) > 0:
+            hold = 0
+            suffix = re.search(r" \[hold-next=([0-9]{1,5})ms\]$", title or "")
+            if (
+                suffix
+                and end < duration
+                and _TITLE.fullmatch(chapters[i + 1].get("title") or "")
+                and 0 < int(suffix[1]) < round((end - start) * 1000)
+            ):
+                hold = int(suffix[1])
+                title = title[: suffix.start()]
             spans.append(
-                TakeSpan(int(number), start, min(end, duration), source, title or "")
+                TakeSpan(
+                    int(number), start, min(end, duration), source, title or "", hold
+                )
             )
     return spans
 

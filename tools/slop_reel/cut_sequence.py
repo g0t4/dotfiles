@@ -19,7 +19,9 @@ class Piece:
 
     @classmethod
     def from_span(cls, span):
-        return cls(span, Feedback(*original(span)))
+        return cls(
+            span, Feedback(*original(span)), span.hold_next_ms, bool(span.hold_next_ms)
+        )
 
     @property
     def length(self):
@@ -174,6 +176,17 @@ def playlist(path, pieces, raw_path, delay, hold_dir=None):
             a, b = original(target.origin)
             if piece.hold_next:
                 boundary = target.marks.in_ms
+                if (
+                    piece.hold_ms == piece.origin.hold_next_ms
+                    and target.origin.start == piece.origin.end
+                    and boundary == a
+                ):
+                    source = clean if target.hide_cursor else path
+                    offset = round(target.origin.start * 1000) - piece.hold_ms
+                    entry = _entry(source, offset, piece.hold_ms)
+                    video.append(entry)
+                    audio.append(entry)
+                    continue
                 framed = a <= boundary < b
             else:
                 boundary = target.marks.out_ms
