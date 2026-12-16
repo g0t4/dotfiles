@@ -2005,12 +2005,10 @@ local function onQueryChange(query)
         return
     end
 
-    local sessionQuery = query:match("^c (.*)") or query:match("^codex (.*)")
-    local clankerQuery = query:match("^clanker (.*)")
-    if sessionQuery or clankerQuery then
+    local kind, filter = sessions.parse(query)
+    if kind then
         chooser:choices({})
-        currentCancelFunc = sessions.search(sessionQuery and "codex" or "clanker",
-            sessionQuery or clankerQuery, thisSearchId, handleResults)
+        currentCancelFunc = sessions.search(kind, filter, thisSearchId, handleResults)
         return
     end
     local appQuery = query:match("^a (.*)") or query:match("^apps (.*)")
@@ -2495,6 +2493,12 @@ function M.dictate()
     local before = chooser:query() or ""
     voice.toggle(function(text)
         if not chooser or not chooser:isVisible() or chooser:query() ~= before then return end
+        local direct = before == "" and sessions.direct(text)
+        if direct then
+            chooser:cancel()
+            sessions.start(direct)
+            return
+        end
         local query = before == "" and sessions.spoken(text) or (before:gsub("%s+$", "") .. " " .. text)
         dictated = true
         chooser:choices({})

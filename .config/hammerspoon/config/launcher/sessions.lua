@@ -10,6 +10,25 @@ function M.spoken(text)
     return prefix .. rest
 end
 
+function M.direct(text)
+    local name = text:lower():match("^(%a+)[%s.,!?]*$")
+    if name == "codex" or name == "clanker" then return name end
+end
+
+function M.parse(text)
+    for _, name in ipairs({"codex", "clanker", "c"}) do
+        local query = text:match("^" .. name .. " (.*)")
+        if query or text == name and name ~= "c" then
+            return name == "c" and "codex" or name, query or ""
+        end
+    end
+end
+
+local function fresh(kind, cwd)
+    return {text = "New " .. (kind == "codex" and "Codex" or "Clanker") .. " session in " .. cwd:match("[^/]+$"),
+        subText = cwd .. " · ↩ Open in iTerm", sessionKind = kind, sessionDirectory = cwd}
+end
+
 local function run(action, kind, value, callback)
     local task
     task = hs.task.new(root .. "/.venv/bin/python", function(code, stdout, stderr)
@@ -23,20 +42,30 @@ end
 
 function M.search(kind, query, id, callback)
     local cancelled = false
-    local task = run("search", kind, query, function(code, stdout)
+    local repo = query:match("^[Ii][Nn]%s+(.*)") or (query:lower() == "in" and "")
+    local rows = {}
+    if query:match("^%s*$") then
+        rows[1] = fresh(kind, root)
+        callback(id, rows)
+    end
+    local task = run(repo and "repos" or "search", kind, repo or query, function(code, stdout)
         if cancelled then return end
         local ok, entries = pcall(hs.json.decode, stdout)
         if code ~= 0 or not ok or type(entries) ~= "table" then
-            callback(id, {{text = "Cannot read " .. kind .. " sessions", sessionInfo = true}})
+            table.insert(rows, {text = repo and "Cannot list repositories" or ("Cannot read " .. kind .. " sessions"), sessionInfo = true})
+            callback(id, rows)
             return
         end
-        local rows = {}
         for _, entry in ipairs(entries) do
-            table.insert(rows, {text = entry.title, sessionKind = kind, sessionID = entry.id,
-                subText = entry.updated .. " · " .. entry.cwd .. " · ↩ Resume in iTerm"})
+            if repo then
+                table.insert(rows, fresh(kind, entry.cwd))
+            else
+                table.insert(rows, {text = entry.title, sessionKind = kind, sessionID = entry.id,
+                    subText = entry.updated .. " · " .. entry.cwd .. " · ↩ Resume in iTerm"})
+            end
         end
         if #rows == 0 then
-            rows[1] = {text = "No matching " .. kind .. " sessions", subText = "Edit the filter", sessionInfo = true}
+            rows[1] = {text = repo and "No matching repository" or ("No matching " .. kind .. " sessions"), subText = "Edit the filter", sessionInfo = true}
         end
         callback(id, rows)
     end)
@@ -47,10 +76,11 @@ function M.search(kind, query, id, callback)
 end
 
 function M.open(choice)
-    run("open", choice.sessionKind, choice.sessionID, function(code, _, stderr)
+    run(choice.sessionDirectory and "new" or "open", choice.sessionKind, choice.sessionDirectory or choice.sessionID, function(code, _, stderr)
         if code ~= 0 then
-            hs.alert.show(stderr:match("Session directory unavailable") or "Could not resume " .. choice.sessionKind)
+            hs.alert.show(stderr:match("Session directory unavailable") or "Could not open " .. choice.sessionKind)
         end
     end)
 end
+function M.start(kind) M.open(fresh(kind, root)) end
 return M

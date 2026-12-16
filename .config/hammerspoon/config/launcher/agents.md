@@ -15,18 +15,23 @@ utilities.
 
 Press Option+Shift+Space to open and dictate, or to append to an open query.
 Press it again or Return to finish. Esc cancels. Recording stops at 20 seconds.
-Review the result and press Return to select. Clear the query to restore typed
+Saying exactly **Codex** or **Clanker** with an empty input opens a fresh
+iTerm tab in dotfiles immediately after transcription. Typing either name
+puts that action first, followed by existing sessions. Other queries wait for Return. Clear the query to restore typed
 prefix modes. Dictation skips launcher query history. The first word selects a mode. Pause
 after the first word if useful. Routing happens after recording ends.
 
 | Say | Type | Return |
 | --- | --- | --- |
+| Codex in wes bootstrap | `codex in wes-bootstrap` | Start Codex in the selected repository |
+| Clanker in ask openai | `clanker in ask-openai` | Start Clanker in the selected repository |
 | Codex trace review | `c trace review` | Resume the selected Codex session |
 | Clanker stream deck | `clanker stream deck` | Restore a saved conversation and enter Clanker |
 | Apps Safari | `a Safari` | Open the selected app |
 
 Other phrases stay editable in local search. Dictation never submits a prompt.
-Use a trailing space with an empty filter to browse. Full typed prefixes
+Repository search looks for Git checkouts up to four levels under ~/repos
+and stops at each checkout. Use an empty filter to browse. Full typed prefixes
 `codex ` and `apps ` also work. Session search uses Homebrew fzf on the title,
 directory, ID and date. The Python helper reads the local Codex state database
 read-only and Clanker's saved snapshots. A Codex schema change may require

@@ -66,6 +66,23 @@ def entries(kind):
     }
 
 
+def repositories(root):
+    paths = []
+    for directory, children, files in os.walk(root):
+        path = Path(directory)
+        if ".git" in children or ".git" in files:
+            paths.append(path)
+            children.clear()
+        elif len(path.relative_to(root).parts) >= 4:
+            children.clear()
+        else:
+            children[:] = [name for name in children if not name.startswith(".")]
+    return {
+        str(i): dict(id=str(i), title=p.name, cwd=str(p), updated="")
+        for i, p in enumerate(sorted(paths))
+    }
+
+
 def search(rows, query):
     if not query.strip():
         return list(rows.values())[:30]
@@ -128,16 +145,24 @@ def main():
         description=__doc__,
         epilog='Examples: search codex "trace review" or open clanker ID',
     )
-    parser.add_argument("action", choices=["search", "open"])
+    parser.add_argument("action", choices=["search", "open", "repos", "new"])
     parser.add_argument("kind", choices=["codex", "clanker"])
     parser.add_argument("value")
     args = parser.parse_args()
-    rows = entries(args.kind)
-    if args.action == "search":
+    if args.action in ("repos", "search"):
+        rows = (
+            repositories(HOME / "repos")
+            if args.action == "repos"
+            else entries(args.kind)
+        )
         print(json.dumps(search(rows, args.value)))
         return
-    line = command(args.kind, args.value)
-    cwd = rows[args.value]["cwd"]
+    if args.action == "new":
+        line = "codex --yolo --no-daemon" if args.kind == "codex" else "clanker"
+        cwd = args.value
+    else:
+        line = command(args.kind, args.value)
+        cwd = entries(args.kind)[args.value]["cwd"]
     if not Path(cwd).is_absolute() or not Path(cwd).is_dir():
         sys.exit("Session directory unavailable")
     import iterm2

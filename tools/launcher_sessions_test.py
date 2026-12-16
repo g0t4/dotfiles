@@ -59,3 +59,37 @@ def test_fuzzy():
     rows = {"1": dict(id="1", title="trace-reviews", cwd="/a b", updated="today")}
     assert sessions.search(rows, "Trace Review") == list(rows.values())
     assert sessions.search(rows, "unrelated") == []
+
+
+def test_repositories(tmp_path):
+    first = tmp_path / "owner" / "example project"
+    (first / ".git").mkdir(parents=True)
+    (first / "nested" / ".git").mkdir(parents=True)
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    (worktree / ".git").touch()
+    assert [r["cwd"] for r in sessions.repositories(tmp_path).values()] == [
+        str(first),
+        str(worktree),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind,line", [("codex", "codex --yolo --no-daemon"), ("clanker", "clanker")]
+)
+def test_new_session(monkeypatch, tmp_path, kind, line):
+    import asyncio
+    import iterm2
+    from unittest.mock import AsyncMock
+
+    create = AsyncMock()
+    monkeypatch.setattr(sessions, "new_tab", create)
+    monkeypatch.setattr(sessions.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        iterm2, "run_until_complete", lambda fn, **kw: asyncio.run(fn(None))
+    )
+    monkeypatch.setattr(
+        sessions.sys, "argv", ["launcher_sessions.py", "new", kind, "--", str(tmp_path)]
+    )
+    sessions.main()
+    create.assert_awaited_once_with(None, str(tmp_path), line)
