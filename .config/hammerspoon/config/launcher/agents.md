@@ -11,6 +11,18 @@ behaves like a *command palette* for macOS, offering fast access to files,
 applications, system settings, web searches, LLM completions, and many other
 utilities.
 
+## Local voice input
+
+Press Option+Shift+Space to open and dictate, or to append to an open query.
+Press it again or Return to finish. Esc cancels. Recording stops at 20 seconds.
+Review the result and press Return to select. Clear the query to restore typed
+prefix modes. Dictation uses local bookmark and file search and skips launcher
+query history. It does not submit prompts to an agent.
+
+Requires Homebrew ffmpeg and whisper-cli, microphone access for Hammerspoon,
+and ~/Library/Application Support/pywhispercpp/models/ggml-large-v3-turbo.bin.
+Run `lua .config/hammerspoon/config/launcher/voice_test.lua` from dotfiles.
+
 ## Core Architecture
 * **`hs.chooser`** – the UI component.  `onQueryChange` is the query‑changed
   callback; it cancels any previous async task, increments a global

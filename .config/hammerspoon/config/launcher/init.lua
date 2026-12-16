@@ -3,6 +3,8 @@ local casing = require("config.launcher.casing")
 local M = {}
 
 -- File launcher using shared usage history
+local voice = require("config.launcher.voice")
+local dictated = false
 local chooser = nil
 local currentCancelFunc = nil  -- Function to cancel current search
 local currentSearchId = 0  -- Track current search across all searchers
@@ -1622,7 +1624,8 @@ local function matchBookmarks(query)
     -- Match bookmarks
     for _, bookmark in ipairs(bookmarks) do
         for _, keyword in ipairs(bookmark.keywords) do
-            if keyword:find(queryLower, 1, true) then
+            if keyword:find(queryLower, 1, true)
+                or (dictated and keyword:gsub("[%s%-]", "") == queryLower:gsub("[%s%-]", "")) then
                 table.insert(matches, {
                     text = bookmark.text,
                     subText = bookmark.subText,
@@ -1929,8 +1932,33 @@ local function handleCalculator(expression, searchId, callback)
     return function() end  -- No-op cancel
 end
 
--- Search handler - cancels previous search on every keystroke
+local function searchDefault(query, thisSearchId)
+    -- Default to usage history, with bookmarks/prefix hints prepended
+    local bookmarkMatches = matchBookmarks(query)
+
+    -- Prepend bookmark matches to usage-history results
+    local function handleResultsWithBookmarks(searchId, results)
+        if searchId ~= currentSearchId then return end
+
+        local merged = {}
+        for _, item in ipairs(bookmarkMatches) do
+            table.insert(merged, item)
+        end
+        for _, item in ipairs(results) do
+            table.insert(merged, item)
+        end
+
+        if chooser then
+            chooser:choices(merged)
+        end
+    end
+
+    currentCancelFunc = searchFiles(query, thisSearchId, handleResultsWithBookmarks)
+end
+
 local function onQueryChange(query)
+    voice.cancel()
+    if not query or query == "" then dictated = false end
     -- Reset history browsing when user starts typing
     -- (unless the query change came from history navigation)
     if chooser and chooser:query() ~= query then
@@ -1945,7 +1973,7 @@ local function onQueryChange(query)
     end
 
     -- Close LLM webview when switching away from o-mode
-    if llmWebView and not (query and query:match("^o ")) then
+    if llmWebView and (dictated or not (query and query:match("^o "))) then
         closeLLMWebView()
     end
 
@@ -1969,6 +1997,11 @@ local function onQueryChange(query)
     -- Show recent files and z directories when query is empty
     if query == "" or query == nil then
         currentCancelFunc = searchFiles("", thisSearchId, handleResults)
+        return
+    end
+
+    if dictated then
+        searchDefault(query, thisSearchId)
         return
     end
 
@@ -2089,27 +2122,7 @@ local function onQueryChange(query)
         return
     end
 
-    -- Default to usage history, with bookmarks/prefix hints prepended
-    local bookmarkMatches = matchBookmarks(query)
-
-    -- Prepend bookmark matches to usage-history results
-    local function handleResultsWithBookmarks(searchId, results)
-        if searchId ~= currentSearchId then return end
-
-        local merged = {}
-        for _, item in ipairs(bookmarkMatches) do
-            table.insert(merged, item)
-        end
-        for _, item in ipairs(results) do
-            table.insert(merged, item)
-        end
-
-        if chooser then
-            chooser:choices(merged)
-        end
-    end
-
-    currentCancelFunc = searchFiles(query, thisSearchId, handleResultsWithBookmarks)
+    searchDefault(query, thisSearchId)
 end
 
 -- Active hotkeys (enabled while chooser is shown)
@@ -2123,6 +2136,8 @@ local selectionModifiers = nil
 
 -- Delete active hotkeys
 local function deleteActiveHotkeys()
+    voice.cancel()
+    dictated = false
     log:info("=== Deleting active hotkeys ===")
     if refreshHotkeyCmdR then
         refreshHotkeyCmdR:delete()
@@ -2205,6 +2220,7 @@ end
 
 -- Handle file selection
 local function onChoice(choice)
+    if voice.busy() then choice = nil end
     -- Close LLM webview (cancel func no longer does this)
     closeLLMWebView()
 
@@ -2216,7 +2232,7 @@ local function onChoice(choice)
 
     -- Save current query to history (whether selected or cancelled)
     local currentQuery = chooser and chooser:query() or ""
-    if currentQuery ~= "" then
+    if not dictated and currentQuery ~= "" then
         addToHistory(currentQuery)
     end
 
@@ -2384,6 +2400,7 @@ function M.show()
     if not chooser then
         chooser = hs.chooser.new(onChoice)
         chooser:queryChangedCallback(onQueryChange)
+        chooser:placeholderText("Search · ⌥⇧Space to dictate")
         chooser:searchSubText(true) -- Allow searching in subtext (directory path)
         chooser:choices({}) -- Start with empty choices
 
@@ -2430,6 +2447,10 @@ function M.show()
     -- Tab completion eventtap
     if not tabEventTap then
         tabEventTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
+            if voice.busy() and (event:getKeyCode() == 36 or event:getKeyCode() == 76) then
+                voice.stop()
+                return true
+            end
             if event:getKeyCode() == 48 then -- Tab
                 if handleTabCompletion() then
                     return true -- consume the event
@@ -2441,6 +2462,20 @@ function M.show()
     tabEventTap:start()
 
     chooser:show()
+end
+
+function M.dictate()
+    if not chooser or not chooser:isVisible() then M.show() end
+    local before = chooser:query() or ""
+    voice.toggle(function(text)
+        if not chooser or not chooser:isVisible() or chooser:query() ~= before then return end
+        local query = before == "" and text or (before:gsub("%s+$", "") .. " " .. text)
+        dictated = true
+        chooser:choices({})
+        local previous = currentSearchId
+        chooser:query(query)
+        if previous == currentSearchId then onQueryChange(query) end
+    end)
 end
 
 -- Hide the launcher
@@ -2486,6 +2521,7 @@ function M.init()
     -- Load history from disk
     loadHistory()
 
+    hs.hotkey.bind({"alt", "shift"}, "space", M.dictate)
     hs.hotkey.bind({"alt"}, "space", function()
         M.show()
     end)
