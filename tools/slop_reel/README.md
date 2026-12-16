@@ -4,6 +4,19 @@ A local video inspection workbench with libmpv playback and agent chat above
 a full-width waveform timeline. It shares LangChain connections and the
 append-only trace serializer with Clanker, but runs in its own process/venv.
 
+## What belongs in the Playground?
+
+**Build controls for edits people make repeatedly. Leave room for edits
+nobody anticipated.** A missing control should never force someone to
+compromise an edit or translate their idea into a series of tool operations.
+
+For a rare, complex edit, describe the outcome. The agent can make the
+edit in code and render it for review. If the timing feels off, say what
+you noticed and watch the next version. Consider adding a control when
+the need recurs and direct manipulation would make iteration easier.
+
+See [how we reviewed Take 030](SUFFICIENT_EDITS.md#review-the-render).
+
 ## Run
 
 Requires `uv`, `ffmpeg`/`ffprobe`, and libmpv. On this machine libmpv is supplied
