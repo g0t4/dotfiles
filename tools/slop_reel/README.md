@@ -18,8 +18,6 @@ When repeating an edit becomes tedious, factor the recurring steps into
 reusable code. The review process can stay exactly the same. Add a control
 only if direct manipulation would make iteration easier for the reviewer.
 
-See [how we reviewed Take 030](SUFFICIENT_EDITS.md#review-the-render).
-
 ## Run
 
 Requires `uv`, `ffmpeg`/`ffprobe`, and libmpv. On this machine libmpv is supplied
@@ -109,8 +107,10 @@ Right for individual frames, **M** for zoom, and **Esc** to return to the
 paused review. **⌘+ / ⌘−** change the popup speed in 0.5× steps and **⌘0**
 resets it to 1×. The edit keeps its own speed.
 
-Before making a first cut, read [Wes’s sufficient edits](SUFFICIENT_EDITS.md).
-After a confirmed editing decision, update the examples and counts there.
+Before making a first cut, read the private editing notes when available
+at `SUFFICIENT_EDITS.md` (ask wes where it lives).
+Record confirmed decisions, examples and rationale there. Keep course
+details and review material out of this repository.
 
 ### Hand the edit back at the moment that needs review
 

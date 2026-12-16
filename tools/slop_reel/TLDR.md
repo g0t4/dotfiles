@@ -1,7 +1,9 @@
 # Slop Reel editing experiments
 
-Before making a first cut, read [Wes’s sufficient edits](SUFFICIENT_EDITS.md).
-After a confirmed editing decision, update the examples and counts there.
+Before making a first cut, read the private editing notes when available
+at `SUFFICIENT_EDITS.md` (ask wes where it lives).
+Record confirmed decisions, examples and rationale there. Keep course
+details and review material out of this repository.
 
 - **Separate what to keep from where to cut.** On this A/B test, all five
   models found the definition and retake with a minimal prompt. All five also
