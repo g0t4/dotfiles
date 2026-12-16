@@ -1,7 +1,7 @@
 """In-memory dialogue selections. All intervals are half open, in milliseconds."""
 
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from take_chapters import TakeSpan
@@ -15,6 +15,7 @@ class Piece:
     marks: Feedback
     hold_ms: int = 0
     hold_next: bool = False
+    hide_cursor: bool = False
 
     @classmethod
     def from_span(cls, span):
@@ -28,13 +29,12 @@ class Piece:
         if not self.marks.in_ms < at < self.marks.out_ms:
             raise ValueError("Split inside the green selection.")
         return (
-            Piece(self.origin, Feedback(self.marks.in_ms, at)),
             Piece(
                 self.origin,
-                Feedback(at, self.marks.out_ms),
-                self.hold_ms,
-                self.hold_next,
+                Feedback(self.marks.in_ms, at),
+                hide_cursor=self.hide_cursor,
             ),
+            replace(self, marks=Feedback(at, self.marks.out_ms)),
         )
 
 
@@ -52,6 +52,7 @@ def handoff(name, original_spans, pieces):
         target = f"{span.label} @ edit {format_timecode(span.start)} · {stamp(before)}–{stamp(after)}"
         ranges = [
             f"{stamp(p.marks.in_ms)}–{stamp(p.marks.out_ms)}"
+            + (" [hide cursor]" if p.hide_cursor else "")
             + (" ✓" if p.marks.approved else "")
             + (f" then silent freeze {p.hold_ms} ms" if p.hold_ms else "")
             + (" (first frame of next selection)" if p.hold_next else "")
@@ -128,16 +129,25 @@ def freeze(directory, source, boundary, duration, incoming=False):
     return dest
 
 
+def cursorless_path(path):
+    path = Path(path)
+    return path.parent / ".slop-reel" / "nocursor" / path.name
+
+
 def playlist(path, pieces, raw_path, delay, hold_dir=None):
     """Reuse composited picture and sound. Extended pieces need original media."""
     video, audio = [], []
     extended = False
+    clean = cursorless_path(path)
+    if any(p.hide_cursor for p in pieces) and not clean.is_file():
+        raise ValueError("This review has no matching cursor-free render.")
     for index, piece in enumerate(pieces):
+        picture = clean if piece.hide_cursor else path
         a, b = original(piece.origin)
         start = piece.marks.in_ms
         if start >= a and piece.marks.out_ms <= b:
             offset = round(piece.origin.start * 1000) + start - a
-            entry = _entry(path, offset, piece.length)
+            entry = _entry(picture, offset, piece.length)
             video.append(entry)
             audio.append(entry)
         else:
@@ -153,7 +163,7 @@ def playlist(path, pieces, raw_path, delay, hold_dir=None):
             left, right = max(a, start), min(b, end)
             if right > left:
                 offset = round(piece.origin.start * 1000) + left - a
-                video.append(_entry(path, offset, right - left))
+                video.append(_entry(picture, offset, right - left))
             if end > b:
                 video.append(_entry(raw, max(b, start), end - max(b, start)))
             audio.append(_entry(raw, start - delay, piece.length))
@@ -169,7 +179,7 @@ def playlist(path, pieces, raw_path, delay, hold_dir=None):
                 boundary = target.marks.out_ms
                 framed = a < boundary <= b
             if framed:
-                source = path
+                source = clean if target.hide_cursor else path
                 boundary += round(target.origin.start * 1000) - a
             else:
                 source = raw_path(target.origin.number)

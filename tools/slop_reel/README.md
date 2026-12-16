@@ -142,6 +142,7 @@ available. In framed playback only the extension uses the raw desktop.
 | P / U | Play from two seconds before the incoming or outgoing join |
 | S / B / X | Split at the cursor, duplicate after this row, remove this row |
 | G | Switch between framed playback and side-by-side sources |
+| Q | Toggle the recorded cursor off or restore the rendered picture for this row |
 | F | Open Full Take for this piece. C applies. Esc cancels. |
 | W | Hold this selection’s last frame in silence |
 | ⇧W | Reverse hold using the next selection’s first frame in silence |
@@ -152,6 +153,19 @@ available. In framed playback only the extension uses the raw desktop.
 | R | Reset to the rendered sequence |
 | Y | Copy all changes grouped by original cut, in playback order |
 | Esc | Discard Playground and return to the paused review |
+
+To hide the pointer for part of a demo, split the selection at its boundaries
+and press **Q** on the middle row. Splits inherit the current setting. The
+two halves can then change independently. **Y** marks each hidden range
+with `[hide cursor]`. The original side-by-side sources already lack the
+rendered pointer. Use framed playback to compare.
+
+When rendering a private review with cursor overlays, also produce
+`.slop-reel/nocursor/<same filename>.mp4` beside it. Reuse the same framing,
+frame counts, audio packets and chapter timings, omitting the recorded
+pointer overlay. Verify the timelines match before handing off the review.
+Without this companion, **Q** leaves the selection unchanged and reports
+the missing render.
 
 During playback and navigation, the stack stays put until the active row
 would leave the viewport. Zoomed waveforms still follow the playhead

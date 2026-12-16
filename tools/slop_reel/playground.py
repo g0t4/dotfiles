@@ -132,6 +132,7 @@ class Playground(QDialog):
                 ("Hear In", "P", lambda: self.audition(False)),
                 ("Hear Out", "U", lambda: self.audition(True)),
                 ("Full take", "F", self.detail),
+                ("Hide cursor", "Q", self.toggle_cursor),
                 ("Good Job", "V", self.approve),
                 ("Copy changes", "Y", self.copy_changes),
             ],
@@ -160,6 +161,12 @@ class Playground(QDialog):
                 if not key.startswith("⇧"):
                     self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = (
                         action
+                    )
+                if key == "Q":
+                    self.cursor_button = button
+                    button.setCheckable(True)
+                    button.setToolTip(
+                        "Hide the recorded pointer on this selection only. Split to isolate a shorter range."
                     )
                 if key == "K":
                     self.precision_button = button
@@ -449,6 +456,8 @@ class Playground(QDialog):
         recording = self.catalog.get(p.origin.number)
         if recording and recording.label:
             text += f"\n{recording.label}"
+        if p.hide_cursor:
+            text += "  ·  Cursor off"
         if source is None:
             text += (
                 "\nSource unavailable"
@@ -492,6 +501,7 @@ class Playground(QDialog):
             self.highlight(previous)
             self.highlight(i)
             self.reveal()
+        self.cursor_button.setChecked(self.piece.hide_cursor)
         self.cursor = source_ms
         self.wave.set_position(source_ms / 1000)
         self.refresh_clock()
@@ -666,6 +676,14 @@ class Playground(QDialog):
             + self.pieces[self.index + 1 :]
         )
 
+    def toggle_cursor(self):
+        row = replace(self.piece, hide_cursor=not self.piece.hide_cursor)
+        self.change(
+            self.pieces[: self.index] + (row,) + self.pieces[self.index + 1 :],
+            self.index,
+        )
+        self.cursor_button.setChecked(self.piece.hide_cursor)
+
     def change(self, pieces, index, *, remember=True, tail=False):
         if self.pieces == pieces:
             return
@@ -674,6 +692,16 @@ class Playground(QDialog):
         except ValueError as error:
             self.status.setText(str(error))
             return
+        # A picture-only comparison should stay on the exact same frame.
+        same_time = (
+            index == self.index
+            and len(pieces) == len(self.pieces)
+            and all(
+                old == new or old == replace(new, hide_cursor=old.hide_cursor)
+                for old, new in zip(self.pieces, pieces)
+            )
+        )
+        resume = same_time and (not self.player.engine.pause or self.play_when_ready)
         if remember:
             self.redo.clear()
             self.undo.append((self.pieces, self.index))
@@ -682,7 +710,7 @@ class Playground(QDialog):
         old_index = self.index
         self.pieces, self.index, self.raw = pieces, index, raw
         self.loaded = False
-        self.play_when_ready = False
+        self.play_when_ready = resume
         if [(p.origin, p.hold_ms, p.hold_next) for p in old] != [
             (p.origin, p.hold_ms, p.hold_next) for p in pieces
         ]:
@@ -704,8 +732,12 @@ class Playground(QDialog):
                 else "Temporary changes · Y copies the sequence"
             )
         self.player.engine.af = "lavfi=[pan=stereo|c0=c0|c1=c0]" if raw else ""
-        self.target = self.starts[index] + (self.piece.length - 1 if tail else 0)
-        self.follow(self.target)
+        if same_time:
+            self.target = min(self.total - 1, self.position())
+            self.activate(index, self.cursor, self.hold_offset)
+        else:
+            self.target = self.starts[index] + (self.piece.length - 1 if tail else 0)
+            self.follow(self.target)
         self.player.path = edl
         self.player.engine.play(edl)
 

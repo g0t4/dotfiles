@@ -142,3 +142,32 @@ def test_reverse_hold_tracks_following_trim_and_raw_extension(tmp_path, monkeypa
     for row in [second, replace(second, marks=Feedback(4500, 6900))]:
         playlist(path, [first, row], lambda n: raw, 90, tmp_path)
     assert calls == [(path, 1300, True), (raw, 4500, True)]
+
+
+def test_split_can_hide_pointer_on_one_range_including_reverse_hold(
+    tmp_path, monkeypatch
+):
+    from cut_sequence import cursorless_path
+
+    path = tmp_path / "framed.mp4"
+    span = TakeSpan(2, 0, 5, 3, "")
+    hidden = replace(Piece.from_span(span), hide_cursor=True)
+    left, right = hidden.split(5000)
+    assert left.hide_cursor and right.hide_cursor
+    left = replace(left, hide_cursor=False, hold_ms=300, hold_next=True)
+    pieces = (left, right)
+    with pytest.raises(ValueError, match="cursor-free"):
+        playlist(path, pieces, None, 90, tmp_path)
+    clean = cursorless_path(path)
+    clean.parent.mkdir(parents=True)
+    clean.touch()
+
+    def freeze(directory, source, boundary, duration, incoming):
+        assert source == clean and boundary == 2000
+        return tmp_path / "pause.mp4"
+
+    monkeypatch.setattr("cut_sequence.freeze", freeze)
+    edl, raw = playlist(path, pieces, None, 90, tmp_path)
+    assert not raw and f"{path},0.000,2.000" in edl and f"{clean},2.000,3.000" in edl
+    text = handoff("demo", [span], pieces)
+    assert text.count("[hide cursor]") == 1 and text.endswith("00:08.000 [hide cursor]")

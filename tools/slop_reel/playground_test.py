@@ -79,6 +79,17 @@ def press(keys):
         QTest.keyClicks(g.wave,key)
 assert 'Maybe' in g.rows[0][0].text() and not g.extras
 before=g.pieces
+press('q')
+assert not g.cursor_button.isChecked() and not g.undo
+from cut_sequence import cursorless_path
+clean=cursorless_path(parent.path)
+clean.parent.mkdir(parents=True)
+clean.touch()
+press('q')
+assert g.cursor_button.isChecked() and g.cursor==1000 and g.piece.hide_cursor
+assert str(clean) in g.player.path and 'Cursor off' in g.rows[0][0].text()
+press('z')
+assert g.cursor==1000 and g.pieces==before and not g.cursor_button.isChecked()
 press('g')
 assert g.picture.currentWidget() is g.source_player and g.source_player.engine.mute
 assert g.source_player.engine.lavfi_complex==full_take.DUAL_PREVIEW
