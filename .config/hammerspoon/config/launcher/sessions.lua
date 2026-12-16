@@ -2,6 +2,7 @@ local M = {}
 local root = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles"
 local tasks = {}
 local modes = {codex = "c ", clanker = "clanker ", apps = "a "}
+modes.clinker = modes.clanker
 
 function M.spoken(text)
     local word, rest = text:match("^(%a+)[,.:!?%s%-]*(.*)$")
@@ -12,6 +13,7 @@ end
 
 function M.direct(text)
     local name = text:lower():match("^(%a+)[%s.,!?]*$")
+    if name == "clinker" then return "clanker" end
     if name == "codex" or name == "clanker" then return name end
 end
 
