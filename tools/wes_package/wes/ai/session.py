@@ -191,7 +191,7 @@ class Session:
         if usage is None:
             return
         for key, value in usage.items():
-            self.token_usage[key] = self.token_usage.get(key, 0) + value
+            self.token_usage[key] = value
 
     def usage_line(self):
         """Compact status text for the prompt toolbar, or None when unused."""

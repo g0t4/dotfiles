@@ -157,45 +157,34 @@ def test_extract_usage_prefers_normalized_then_provider_counts():
     }
 
 
-def test_session_accumulates_turn_usage_and_formats_status_line(tmp_path):
-    from langchain_core.messages import AIMessage
-
-    from clanker_session import Session
-
-    session = Session(tmp_path)
-    assert session.usage_line() is None
-    session.record_usage(AIMessage(content="", usage_metadata={
-        "input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
-    }))
-    assert session.usage_line() == "15 tokens"
-    session.record_usage(AIMessage(content="", usage_metadata={
-        "input_tokens": 2, "output_tokens": 3, "total_tokens": 5,
-    }))
-    assert session.usage_line() == "20 tokens"
-
-
-def test_run_agent_accumulates_usage_across_turns(shell, tmp_path):
+def test_run_agent_captures_usage_across_turns(shell, tmp_path):
     from langchain_core.messages import AIMessage
 
     from clanker_mode import run_agent
 
-    class Model(Reply):
-        def invoke(self, messages):
-            return AIMessage(
-                content="answer",
-                response_metadata={"finish_reason": "stop"},
-                usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
-            )
+    def fake_usage_reply(usage_metadata):
+        class Model(Reply):
+            def invoke(self, messages):
+                return AIMessage(
+                    content="",
+                    usage_metadata=usage_metadata,
+                    trace_dir=tmp_path
+                )
+        return Model("")
 
-    run_agent("first", shell, model=Model(""), trace_dir=tmp_path)
-    run_agent("second", shell, model=Model(""), trace_dir=tmp_path)
+    run_agent("first", shell, model=fake_usage_reply({
+        "input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
+    }), trace_dir=tmp_path)
+    run_agent("second", shell, model=fake_usage_reply({
+        "input_tokens": 14, "output_tokens": 6, "total_tokens": 35,
+    }), trace_dir=tmp_path)
 
     from xonsh.built_ins import XSH
 
     from clanker_session import get_session
 
     session = get_session(XSH, tmp_path)
-    assert session.usage_line() == "30 tokens"
+    assert session.usage_line() == "35 tokens"
 
 
 def test_clear_preserves_file_and_starts_a_fresh_context(shell, tmp_path, capsys):
@@ -621,6 +610,6 @@ def test_partial_usage_does_not_abort_answers_or_compaction(shell, tmp_path):
     model.usage = {"total_tokens": "unknown", "prompt_tokens": None}
     assert run_agent("next", shell, model=model, trace_dir=tmp_path) == "answer"
     assert session.usage_line() == "25 tokens"
-    model.usage = {"prompt_tokens": 10, "completion_tokens": 2}
+    model.usage = {"total_tokens": 37}
     compact_session(session, shell, model=model)
     assert session.usage_line() == "37 tokens"
