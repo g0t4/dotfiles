@@ -5,6 +5,7 @@ local M = {}
 -- File launcher using shared usage history
 local sessions = require("config.launcher.sessions")
 local voice = require("config.launcher.voice")
+local voicePreview
 local dictated = false
 local resetVoiceQuery = false
 local chooser = nil
@@ -1962,6 +1963,8 @@ local function searchDefault(query, thisSearchId)
 end
 
 local function onQueryChange(query)
+    if voice.busy() and voicePreview and query == voicePreview then return end
+    voicePreview = nil
     voice.cancel()
     if not query or query == "" then dictated = false end
     -- Reset history browsing when user starts typing
@@ -2147,6 +2150,7 @@ local selectionModifiers = nil
 -- Delete active hotkeys
 local function deleteActiveHotkeys()
     voice.cancel()
+    voicePreview = nil
     resetVoiceQuery = resetVoiceQuery or dictated
     dictated = false
     log:info("=== Deleting active hotkeys ===")
@@ -2491,8 +2495,12 @@ function M.dictate()
         M.show()
     end
     local before = chooser:query() or ""
+    local function unchanged()
+        return chooser and chooser:isVisible() and chooser:query() == (voicePreview or before)
+    end
     voice.toggle(function(text)
-        if not chooser or not chooser:isVisible() or chooser:query() ~= before then return end
+        if not unchanged() then return end
+        voicePreview = nil
         local direct = before == "" and sessions.direct(text)
         if direct then
             chooser:cancel()
@@ -2505,6 +2513,14 @@ function M.dictate()
         local previous = currentSearchId
         chooser:query(query)
         if previous == currentSearchId then onQueryChange(query) end
+    end, function(text)
+        if not unchanged() then return end
+        if currentCancelFunc then currentCancelFunc() currentCancelFunc = nil end
+        currentSearchId = currentSearchId + 1
+        dictated = true
+        voicePreview = before == "" and text or (before:gsub("%s+$", "") .. " " .. text)
+        chooser:choices({})
+        chooser:query(voicePreview)
     end)
 end
 

@@ -48,8 +48,13 @@ From dotfiles, inspect matches without opening a session.
 lua .config/hammerspoon/config/launcher/sessions_test.lua
 ```
 
-Requires Homebrew ffmpeg and whisper-cli, microphone access for Hammerspoon,
-and ~/Library/Application Support/pywhispercpp/models/ggml-large-v3-turbo.bin.
+For streaming, install the voiced login agent from ask-openai.nvim.
+Its private socket at ~/.local/state/ask-openai/voiced.sock provides revisable
+previews. Only final text triggers routing. The optional launcher worker
+configured on the agent receives audio during dictation. Without a socket
+the fallback uses Homebrew ffmpeg and whisper-cli, Hammerspoon microphone
+access, ggml-large-v3-turbo.bin and ggml-silero-v6.2.0.bin in
+~/Library/Application Support/pywhispercpp/models/.
 Run `lua .config/hammerspoon/config/launcher/voice_test.lua` from dotfiles.
 
 ## Core Architecture

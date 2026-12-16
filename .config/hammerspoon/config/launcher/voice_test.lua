@@ -45,3 +45,37 @@ assert(not voice.busy() and tasks[6].cancelled)
 assert(voice.clean(" [BLANK_AUDIO] ") == "")
 os.remove = remove
 print("Voice input, stop, cleanup, cancellation and timeout passed")
+
+local receive, preview, final
+local writes = {}
+hs.socket = {new = function(fn)
+    receive = fn
+    return {
+        connect = function(_, _, ready) ready() end,
+        write = function(_, line) table.insert(writes, line) end,
+        read = function() end,
+        disconnect = function() end,
+    }
+end}
+hs.json = {decode = function(event) return event end}
+local function start()
+    voice.toggle(function(text) final = text end, function(text) preview = text end)
+    receive({type = "hello", private_dictation = 1})
+    assert(writes[#writes]:find("dictation_start"))
+    receive({type = "status", state = "listening"})
+end
+start()
+receive({type = "transcription", text = "Codex.", final = false})
+assert(preview == "Codex" and not final)
+receive({type = "transcription", text = "Codex. Trace", final = false})
+assert(preview == "Codex. Trace" and not final)
+voice.stop()
+assert(writes[#writes]:find("dictation_stop"))
+receive({type = "transcription", text = "Codex. Trace review.", final = true})
+assert(final == "Codex. Trace review" and not voice.busy())
+final = nil
+start()
+voice.cancel()
+receive({type = "transcription", text = "Clanker.", final = true})
+assert(not final and not voice.busy())
+print("Private streaming previews, final routing and cancellation passed")
