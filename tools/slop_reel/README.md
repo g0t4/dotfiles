@@ -96,6 +96,21 @@ resets it to 1×. The edit keeps its own speed.
 Before making a first cut, read [Wes’s sufficient edits](SUFFICIENT_EDITS.md).
 After a confirmed editing decision, update the examples and counts there.
 
+### Hand the edit back at the moment that needs review
+
+Wes should be able to go through a whole editing session without knowing
+where any file lives. The handoff is a decision and a place in the comp.
+File layout can change without changing how we work together.
+
+1. Wes describes the outcome he wants or pastes **Y** from Playground.
+2. The agent locates the matching review and sources, preserves the prior
+   version, applies the change and verifies the result.
+3. The agent opens the new comp paused just before the change so Wes can
+   press Space and hear it in context. For a longer pass, return to where
+   he left off. Keep any live experiments intact.
+4. Wes reviews, adjusts and hands the next decision back. Track versions
+   and source times behind the scenes so the next pass stays unambiguous.
+
 ### Experiment with dialogue in Playground
 
 Press **C** on a review with consecutive take chapters to open a temporary
