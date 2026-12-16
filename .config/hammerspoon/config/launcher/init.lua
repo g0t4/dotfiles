@@ -1573,6 +1573,24 @@ for _, a in ipairs(prefixAliases) do
     table.insert(tabCompletions, {match = a[1], result = a[2]})
 end
 
+-- Optional per-machine bookmarks, kept outside the shared config.
+local localPath = hs.configdir .. "/local_bookmarks.lua"
+if hs.fs.attributes(localPath) then
+    local ok, entries = pcall(dofile, localPath)
+    if ok and type(entries) == "table" then
+        for _, entry in ipairs(entries) do
+            if type(entry) == "table" and type(entry.name) == "string"
+                and type(entry.keywords) == "table" and type(entry.show) == "function"
+                and not bookmarkActions[entry.name] then
+                table.insert(bookmarks, entry)
+                bookmarkActions[entry.name] = entry.show
+            end
+        end
+    else
+        log:error("Unable to load local bookmarks", entries)
+    end
+end
+
 -- Bookmark keywords (typing "tra" + Tab → "trash")
 for _, bookmark in ipairs(bookmarks) do
     for _, keyword in ipairs(bookmark.keywords) do
