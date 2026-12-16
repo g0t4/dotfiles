@@ -5,6 +5,7 @@ from dataclasses import replace
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -124,6 +125,10 @@ class Playground(QDialog):
         }
         self.actions[ord("T")] = self.words_button.click
         self.actions[ord("G")] = self.dual.click
+        location = QAction("Copy location", self)
+        location.setShortcut(QKeySequence("Ctrl+Alt+Shift+C"))
+        location.triggered.connect(self.copy_location)
+        self.addAction(location)
         for controls in [
             [
                 ("Play / pause", "Space", self.toggle),
@@ -134,6 +139,11 @@ class Playground(QDialog):
                 ("Full take", "F", self.detail),
                 ("Hide cursor", "Q", self.toggle_cursor),
                 ("Good Job", "V", self.approve),
+                (
+                    "Copy location",
+                    location.shortcut().toString(QKeySequence.NativeText),
+                    self.copy_location,
+                ),
                 ("Copy changes", "Y", self.copy_changes),
             ],
             [
@@ -158,7 +168,7 @@ class Playground(QDialog):
                 button.setAutoDefault(False)
                 button.clicked.connect(lambda checked=False, fn=action: fn())
                 row.addWidget(button)
-                if not key.startswith("⇧"):
+                if len(key) == 1 or key == "Space":
                     self.actions[ord(key) if key != "Space" else Qt.Key.Key_Space] = (
                         action
                     )
@@ -881,6 +891,23 @@ class Playground(QDialog):
 
         popup.accepted.connect(apply)
         popup.open()
+
+    def copy_location(self):
+        text = (
+            f"{self.path.name} · {self.index + 1:02} {self.piece.origin.label}"
+            f" @ {self.cursor / 1000:.3f}s"
+        )
+        QApplication.clipboard().setText(text)
+        self.status.setText(f"Copied {text}")
+        if self.history:
+            self.history.record(
+                self.piece.origin,
+                "copy_reference",
+                None,
+                view="playground",
+                row=self.index + 1,
+                position_ms=self.cursor,
+            )
 
     def copy_changes(self, marks=None):
         pieces = self.replacing(marks) if marks else self.pieces

@@ -167,6 +167,7 @@ available. In framed playback only the extension uses the raw desktop.
 | V | Toggle a temporary approval |
 | Z / ⇧Z | Undo or redo. Making a new edit clears redo |
 | R | Reset to the rendered sequence |
+| ⇧⌥⌘C | Copy the current row, take and source playhead in seconds for a spot edit without splitting |
 | Y | Copy all changes grouped by original cut, in playback order |
 | Esc | Discard Playground and return to the paused review |
 

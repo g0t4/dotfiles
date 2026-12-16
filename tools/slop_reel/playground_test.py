@@ -78,6 +78,10 @@ def press(keys):
     for key in keys:
         QTest.keyClicks(g.wave,key)
 assert 'Maybe' in g.rows[0][0].text() and not g.extras
+from PySide6.QtCore import Qt
+QApplication.processEvents()
+QTest.keyClick(g.wave, Qt.Key_C, Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier)
+assert QApplication.clipboard().text() == "cut.mp4 · 01 Take 001 @ 1.000s", QApplication.clipboard().text()
 before=g.pieces
 press('q')
 assert not g.cursor_button.isChecked() and not g.undo
