@@ -39,7 +39,7 @@ aliases['semantic_grep'] = _semantic_grep_alias
 
 from wes_abbreviations import abbr
 # other harnesses
-abbr('ay', 'claude --dangerously-skip-permissions')
+abbr('claude', 'claude --dangerously-skip-permissions')
 abbr('cy', 'codex --yolo --no-daemon')
 #
 # use `cl` for abbrs that don't use `manage` subcommand
