@@ -463,17 +463,27 @@ class Playground(QDialog):
         label, wave = self.rows[i]
         source = self.sources.get(p.origin.number)
         text = f"{i + 1:02}   {p.origin.label}    ·    {stamp(self.starts[i])}\n{stamp(p.marks.in_ms)} – {stamp(p.marks.out_ms)}"
+        metrics = label.fontMetrics()
+        width = label.width() - 18
+        title = " ".join(p.origin.title.split())
+        if title:
+            visible = metrics.elidedText(title, Qt.TextElideMode.ElideRight, width)
+            text += "\n" + visible.replace("&", "&&")
         recording = self.catalog.get(p.origin.number)
+        details = []
         if recording and recording.label:
-            text += f"\n{recording.label}"
+            details.append(recording.label)
         if p.hide_cursor:
-            text += "  ·  Cursor off"
+            details.append("Cursor off")
         if source is None:
-            text += (
-                "\nSource unavailable"
+            details.append(
+                "Source unavailable"
                 if p.origin.number in self.sources
-                else "\nLoading waveform…"
+                else "Loading waveform…"
             )
+        if details:
+            status = "  ·  ".join(details)
+            text += "\n" + metrics.elidedText(status, Qt.TextElideMode.ElideRight, width)
         if p.marks.approved:
             text = "✓ " + text
         label.setText(text)

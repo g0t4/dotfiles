@@ -54,7 +54,7 @@ parent.word_jobs=SimpleNamespace(submit=lambda fn,done:done([Word("Hello",.2,.4,
 parent.wave_jobs=SimpleNamespace(submit=lambda fn,done:done((8,[]),None))
 parent.player=SimpleNamespace(position=1)
 parent.wave=Waveform()
-parent.wave.takes=[TakeSpan(1,0,4,0,""),TakeSpan(1,4,8,4,"")]
+parent.wave.takes=[TakeSpan(1,0,4,0,"Human speed"),TakeSpan(1,4,8,4,"AI speed")]
 import json
 (parent.path.parent/'session.json').write_text(json.dumps({'takes':[
     {'index':1,'label':'maybe'}, {'index':2,'label':'production','durationSec':4},
@@ -78,6 +78,8 @@ def press(keys):
     for key in keys:
         QTest.keyClicks(g.wave,key)
 assert 'Maybe' in g.rows[0][0].text() and not g.extras
+assert 'Human speed' in g.rows[0][0].text()
+assert 'AI speed' in g.rows[1][0].text()
 from PySide6.QtCore import Qt
 QApplication.processEvents()
 QTest.keyClick(g.wave, Qt.Key_C, Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier)
