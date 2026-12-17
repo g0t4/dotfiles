@@ -1,11 +1,12 @@
 """Temporary dialogue selections on expanded source waveforms."""
 
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import replace
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -52,6 +53,7 @@ class Playground(QDialog):
         self.spans = tuple(parent.wave.takes)
         self.base = tuple(Piece.from_span(s) for s in self.spans)
         self.pieces = self.base
+        self.take_colors = {}
         self.holds = TemporaryDirectory(prefix="slop-reel-holds-")
         self.hold_offset = None
         self.undo = []
@@ -389,6 +391,12 @@ class Playground(QDialog):
         self.rows = []
         self.hold_rows = {}
         self.extras = {}
+        # Keep a take's color through splits, removals and undo.
+        self.take_counts = Counter(p.origin.number for p in self.pieces)
+        for number, count in self.take_counts.items():
+            if count > 1 and number not in self.take_colors:
+                hue = (330 + 137 * len(self.take_colors)) % 360
+                self.take_colors[number] = QColor.fromHsv(hue, 165, 255).name()
         slots = self.extra_rows()
         self.starts = []
         total = 0
@@ -464,7 +472,7 @@ class Playground(QDialog):
         source = self.sources.get(p.origin.number)
         text = f"{i + 1:02}   {p.origin.label}    ·    {stamp(self.starts[i])}\n{stamp(p.marks.in_ms)} – {stamp(p.marks.out_ms)}"
         metrics = label.fontMetrics()
-        width = label.width() - 18
+        width = label.width() - 32
         title = " ".join(p.origin.title.split())
         if title:
             visible = metrics.elidedText(title, Qt.TextElideMode.ElideRight, width)
@@ -494,11 +502,15 @@ class Playground(QDialog):
     def highlight(self, i):
         label, wave = self.rows[i]
         wave.show_playhead = i == self.index
-        label.setStyleSheet(
-            "background:#20544f;color:#cefff5;border:1px solid #67d7bd"
+        number = self.pieces[i].origin.number
+        style = (
+            "background:#20544f;color:#cefff5;border:1px solid #67d7bd;"
             if wave.show_playhead
             else ""
         )
+        if self.take_counts[number] > 1:
+            style += f"border-left: 7px solid {self.take_colors[number]};"
+        label.setStyleSheet(style)
         wave.update()
 
     def reveal(self):

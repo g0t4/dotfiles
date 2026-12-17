@@ -80,6 +80,8 @@ def press(keys):
 assert 'Maybe' in g.rows[0][0].text() and not g.extras
 assert 'Human speed' in g.rows[0][0].text()
 assert 'AI speed' in g.rows[1][0].text()
+stripe = 'border-left: 7px solid ' + g.take_colors[1]
+assert all(stripe in label.styleSheet() for label, wave in g.rows)
 from PySide6.QtCore import Qt
 QApplication.processEvents()
 QTest.keyClick(g.wave, Qt.Key_C, Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier)
@@ -230,6 +232,10 @@ press('x')
 assert g.total==4000 and not g.piece.hold_next
 press('z')
 assert g.total==8500 and g.pieces[0].hold_next
+press('x')
+assert len(g.rows)==1 and 'border-left' not in g.rows[0][0].styleSheet()
+press('z')
+assert all(stripe in label.styleSheet() for label, wave in g.rows)
 g.reject()
 app.processEvents()
 restored=playground.Playground(parent)
