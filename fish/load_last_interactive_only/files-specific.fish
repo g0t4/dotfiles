@@ -526,6 +526,18 @@ function treedX
     string replace --regex '^treed' "tree --type dir --max-depth " $argv
 end
 
+# *** tree --type, mirroring the `fdt*` family in files-search-specific.fish
+# (tree passes its flags to fd, so these are the same filters fd offers)
+abbr treetb 'tree --type block-device'
+abbr treetc 'tree --type char-device'
+abbr treetd 'tree --type dir'
+abbr treete 'tree --type empty'
+abbr treetf 'tree --type file'
+abbr treetl 'tree --type symlink'
+abbr treetp 'tree --type pipe'
+abbr treets 'tree --type socket'
+abbr treetx 'tree --type executable'
+
 # *** *z functions to combine z cmd w/ opening editor to the repo root
 function cz
     z $argv
