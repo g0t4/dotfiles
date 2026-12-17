@@ -71,6 +71,19 @@ tree --icons txt            # Nerd Font icons per filetype
 tree -0 txt | other         # NUL-separated output
 ```
 
+One deliberate departure from `fd`: a lone existing directory argument means
+that directory rather than a pattern matching its name.
+
+```sh
+tree ~/.local                # same as `tree . ~/.local` / `fd . ~/.local`
+```
+
+`fd` reads its first positional as a pattern, so `tree ~/.local` would search
+the current directory for entries *named* `~/.local`. Only the bare
+single-argument form is rewritten; anything else (flags, patterns, extra
+paths) keeps plain `fd` semantics — `tree txt`, `tree txt ~/project`, and
+`tree . ~/project` behave exactly like `fd`.
+
 When writing to a terminal, `tree` adds `--color always` to `fd` so file
 names stay colored; pass `--color never` (or any `--color` value) to choose
 otherwise. `--icons` prepends a Nerd Font icon to each entry based on its
