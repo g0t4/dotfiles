@@ -10,7 +10,8 @@ from wes.treeify.icons import FILE_ICONS, FOLDER_ICON
 from wes.treeify.tree import _strip_ansi
 from tools.tree.__main__ import (
     _add_fd_options,
-    _expand_sole_directory_argument,
+    _insert_match_all_pattern_for_sole_directory,
+    _positional_argument_indices,
     _split_args,
 )
 
@@ -53,37 +54,19 @@ def test_generated_fd_options_go_before_double_dash() -> None:
     assert fd_args == ["pattern", "--print0", "--", "--icons"]
 
 
-def test_sole_directory_argument_is_rewritten_to_fd_match_all() -> None:
-    """A lone existing directory means `fd . <directory>`."""
-    tools_directory = str(WES_PACKAGE_DIR / "tools")
-    assert _expand_sole_directory_argument([tools_directory]) == [".", tools_directory]
-
-
-def test_multiple_arguments_are_left_to_fd() -> None:
-    """Only the single-argument form is rewritten."""
-    tools_directory = str(WES_PACKAGE_DIR / "tools")
-    assert _expand_sole_directory_argument([tools_directory, "."]) == [
-        tools_directory,
-        ".",
+def test_positional_arguments_skip_flags_and_their_values() -> None:
+    """fd flags and their values are not pattern/path positionals."""
+    assert _positional_argument_indices(["txt", "--exclude", "node_modules", "."]) == [
+        0,
+        3,
     ]
-    assert _expand_sole_directory_argument(["-H", tools_directory]) == ["-H", tools_directory]
-    assert _expand_sole_directory_argument(["--ascii", tools_directory]) == [
-        "--ascii",
-        tools_directory,
-    ]
-
-
-def test_non_directory_and_current_directory_arguments_are_untouched() -> None:
-    """Patterns and the implicit current directory stay exactly as fd sees them."""
-    assert _expand_sole_directory_argument(["txt"]) == ["txt"]
-    assert _expand_sole_directory_argument(["./nope_zzz"]) == ["./nope_zzz"]
-    assert _expand_sole_directory_argument(["."]) == ["."]
-    assert _expand_sole_directory_argument([]) == []
-
-
-def test_trailing_slash_directory_is_rewritten() -> None:
-    """`tree ./` would be a pattern fd rejects, so it gets the match-all pattern."""
-    assert _expand_sole_directory_argument(["./"]) == [".", "./"]
+    assert _positional_argument_indices(["-e", "py", "src"]) == [2]
+    assert _positional_argument_indices(["--type", "f", "-t", "d", "src"]) == [4]
+    assert _positional_argument_indices(["--exclude=pyc", "src"]) == [1]
+    assert _positional_argument_indices(["-Hd", "src"]) == [1]
+    # everything after -- is a positional: fd would read it as pattern + path
+    assert _positional_argument_indices(["--", "--icons", "src"]) == [1, 2]
+    assert _positional_argument_indices(["-H"]) == []
 
 
 def run_tree(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -157,6 +140,60 @@ def test_tree_match_all(tmp_path: Path) -> None:
     )
 
 
+def test_tree_positional_indices_are_reported_for_directory_arguments() -> None:
+    """A directory positional is found whichever flags surround it."""
+    tools_directory = str(WES_PACKAGE_DIR / "tools")
+    assert _insert_match_all_pattern_for_sole_directory([tools_directory]) == [
+        ".",
+        tools_directory,
+    ]
+    assert _insert_match_all_pattern_for_sole_directory(["-H", tools_directory]) == [
+        "-H",
+        ".",
+        tools_directory,
+    ]
+    assert _insert_match_all_pattern_for_sole_directory(
+        ["--exclude", "node_modules", tools_directory]
+    ) == ["--exclude", "node_modules", ".", tools_directory]
+    with_extension_flag = _insert_match_all_pattern_for_sole_directory(
+        ["-e", "py", tools_directory]
+    )
+    assert with_extension_flag == ["-e", "py", ".", tools_directory]
+    assert _insert_match_all_pattern_for_sole_directory(["--", tools_directory]) == [
+        "--",
+        ".",
+        tools_directory,
+    ]
+    assert _insert_match_all_pattern_for_sole_directory(["./"]) == [".", "./"]
+
+
+def test_patterns_and_extra_paths_are_left_to_fd() -> None:
+    """Anything that is not a lone directory positional keeps fd semantics."""
+    tools_directory = str(WES_PACKAGE_DIR / "tools")
+    assert _insert_match_all_pattern_for_sole_directory(["txt"]) == ["txt"]
+    unknown_path = ["./nope_zzz"]
+    assert _insert_match_all_pattern_for_sole_directory(unknown_path) == unknown_path
+    assert _insert_match_all_pattern_for_sole_directory(["."]) == ["."]
+    assert _insert_match_all_pattern_for_sole_directory([]) == []
+    # pattern + path is fd's own reading, even when the pattern names a directory
+    assert _insert_match_all_pattern_for_sole_directory([tools_directory, "."]) == [
+        tools_directory,
+        ".",
+    ]
+
+
+def test_fd_options_that_redefine_positionals_are_left_alone() -> None:
+    """--exec/--search-path change what fd's positional means, so no rewrite."""
+    tools_directory = str(WES_PACKAGE_DIR / "tools")
+    with_exec = _insert_match_all_pattern_for_sole_directory(
+        ["-x", "ls", tools_directory]
+    )
+    assert with_exec == ["-x", "ls", tools_directory]
+    assert _insert_match_all_pattern_for_sole_directory(
+        ["--search-path", tools_directory]
+    ) == ["--search-path", tools_directory]
+
+
 def test_tree_sole_directory_argument_lists_that_directory(tmp_path: Path) -> None:
     """tree <directory> lists the directory instead of matching its name."""
     (tmp_path / "a.txt").write_text("")
@@ -171,7 +208,9 @@ def test_tree_sole_directory_argument_lists_that_directory(tmp_path: Path) -> No
     )
 
 
-def test_tree_sole_directory_argument_agrees_with_explicit_pattern(tmp_path: Path) -> None:
+def test_tree_directory_argument_agrees_with_explicit_pattern(
+    tmp_path: Path,
+) -> None:
     """tree <directory> is the same search as `tree . <directory>`."""
     (tmp_path / "a.txt").write_text("")
     (tmp_path / "subdir").mkdir()
@@ -182,8 +221,24 @@ def test_tree_sole_directory_argument_agrees_with_explicit_pattern(tmp_path: Pat
     assert implied.stdout == explicit.stdout
 
 
+def test_tree_directory_argument_with_flags_still_lists_that_directory(
+    tmp_path: Path,
+) -> None:
+    """Flags around the directory do not turn it back into a pattern."""
+    (tmp_path / "a.txt").write_text("")
+    (tmp_path / "subdir").mkdir()
+    (tmp_path / "subdir" / "c.txt").write_text("")
+
+    plain = run_tree(tmp_path, "subdir")
+    with_flag = run_tree(tmp_path, "-H", "subdir")
+    with_tree_flag = run_tree(tmp_path, "--ascii", "subdir")
+    assert with_flag.stdout == plain.stdout
+    assert with_flag.returncode == 0, with_flag.stderr
+    assert with_tree_flag.stdout == "subdir\n\\-- c.txt\n"
+
+
 def test_tree_pattern_matching_a_directory_name_still_uses_fd(tmp_path: Path) -> None:
-    """With any other argument present, fd's pattern semantics win."""
+    """fd's pattern semantics win whenever a path argument is present."""
     (tmp_path / "a.txt").write_text("")
     (tmp_path / "subdir").mkdir()
     (tmp_path / "subdir" / "c.txt").write_text("")
@@ -195,10 +250,6 @@ def test_tree_pattern_matching_a_directory_name_still_uses_fd(tmp_path: Path) ->
         ".\n"
         "└── subdir\n"
     )
-
-    with_flag = run_tree(tmp_path, "-H", "subdir")
-    # a flag counts as an argument too: no rewrite, so this is plain `fd -H subdir`
-    assert with_flag.stdout == "subdir\n"
 
 
 def test_tree_ascii(tmp_path: Path) -> None:

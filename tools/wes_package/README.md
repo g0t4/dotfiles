@@ -71,18 +71,20 @@ tree --icons txt            # Nerd Font icons per filetype
 tree -0 txt | other         # NUL-separated output
 ```
 
-One deliberate departure from `fd`: a lone existing directory argument means
-that directory rather than a pattern matching its name.
+One deliberate departure from `fd`: when the only positional argument names an
+existing directory, that directory is searched instead of matched by name.
 
 ```sh
-tree ~/.local                # same as `tree . ~/.local` / `fd . ~/.local`
+tree ~/.local                     # same as `tree . ~/.local` / `fd . ~/.local`
+tree -H --exclude .git ~/.local   # flags do not change that
 ```
 
 `fd` reads its first positional as a pattern, so `tree ~/.local` would search
-the current directory for entries *named* `~/.local`. Only the bare
-single-argument form is rewritten; anything else (flags, patterns, extra
-paths) keeps plain `fd` semantics — `tree txt`, `tree txt ~/project`, and
-`tree . ~/project` behave exactly like `fd`.
+the current directory for entries *named* `~/.local`. The rewrite keys off the
+argument being an existing directory, so everything else keeps plain `fd`
+semantics: `tree txt`, `tree txt ~/project`, and `tree src .` behave exactly
+like `fd`. `--exec` and `--search-path` opt out entirely, since `fd` redefines
+what its positionals mean there.
 
 When writing to a terminal, `tree` adds `--color always` to `fd` so file
 names stay colored; pass `--color never` (or any `--color` value) to choose

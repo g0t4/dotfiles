@@ -22,17 +22,19 @@ colored from the wes.syntax palette's ``fs_*`` roles — directories,
 symlinks, executables, and special files — while fd runs without color
 flags. Any ANSI codes in fd's output are stripped.
 
-One deliberate departure from ``fd``: a lone existing directory argument means
-that directory, not a search pattern for its own name.
+One deliberate departure from ``fd``: when the only positional argument names
+an existing directory, that directory is searched instead of matched by name.
 
-    tree ~/.local               # same as `fd . ~/.local`
+    tree ~/.local                    # same as `fd . ~/.local`
+    tree -H --exclude .git ~/.local  # flags do not change that
 
 ``fd`` would read ``~/.local`` as the *pattern* and search the current
 directory for entries named ``~/.local``, which is useless for the "show me
-what is in here" case. Anything beyond that single argument keeps plain ``fd``
-semantics — flags, patterns, and extra paths are untouched — so ``tree txt``,
-``tree txt ~/project``, and ``tree . ~/project`` all behave exactly like
-``fd``.
+what is in here" case. The rewrite keys off the argument being an existing
+directory, so anything that is not one keeps plain ``fd`` semantics: ``tree
+txt``, ``tree txt ~/project``, and ``tree src .`` all behave exactly like
+``fd``. ``--exec`` and ``--search-path`` opt out entirely, since fd redefines
+what its positional arguments mean there.
 """
 
 from __future__ import annotations
@@ -46,29 +48,128 @@ from wes.treeify.tree import treeify_paths
 
 _MATCH_ALL_PATTERN = "."
 
+# fd options that consume the next argument as their value, so that value is
+# not a positional. Long spellings; see `fd --help` under Options.
+_FD_OPTIONS_TAKING_A_VALUE = frozenset(
+    {
+        "--and",
+        "--base-directory",
+        "--batch-size",
+        "--changed-after",
+        "--changed-before",
+        "--changed-within",
+        "--change-newer-than",
+        "--change-older-than",
+        "--color",
+        "--exclude",
+        "--exec",
+        "--exec-batch",
+        "--extension",
+        "--format",
+        "--ignore-contain",
+        "--ignore-file",
+        "--max-depth",
+        "--max-results",
+        "--min-depth",
+        "--exact-depth",
+        "--newer",
+        "--older",
+        "--owner",
+        "--path-separator",
+        "--search-path",
+        "--size",
+        "--threads",
+        "--type",
+    }
+)
 
-def _expand_sole_directory_argument(argv: Sequence[str]) -> list[str]:
-    """Rewrite a lone directory argument into ``. <directory>``.
+# Same, for fd's single-letter options spelled with one dash ("-t f", "-E pyc").
+_FD_SHORT_OPTIONS_TAKING_A_VALUE = frozenset({"C", "E", "S", "d", "e", "j", "o", "t"})
+
+# fd redefines its positionals around these, so tree leaves the command alone.
+_FD_OPTIONS_THAT_REDEFINE_POSITIONALS = frozenset(
+    {"-X", "-x", "--exec", "--exec-batch", "--search-path"}
+)
+
+
+def _positional_argument_indices(fd_args: Sequence[str]) -> list[int]:
+    """Return the indices of fd's pattern/path arguments within fd_args.
+
+    Flags are skipped, along with the value of any flag that takes one, and
+    ``--`` ends option parsing so everything after it is positional. Combined
+    short flags ("-Hd") and "--flag=value" spellings carry their own value.
+    """
+    positional_indices: list[int] = []
+    index = 0
+    end_of_options = False
+
+    while index < len(fd_args):
+        argument = fd_args[index]
+        index += 1
+
+        if end_of_options:
+            positional_indices.append(index - 1)
+            continue
+        if argument == "--":
+            end_of_options = True
+            continue
+
+        is_option = argument.startswith("-") and argument != "-"
+        if not is_option:
+            positional_indices.append(index - 1)
+            continue
+
+        option_name = argument.partition("=")[0]
+        has_attached_value = "=" in argument
+        is_long_option = argument.startswith("--")
+        if is_long_option:
+            takes_a_value = option_name in _FD_OPTIONS_TAKING_A_VALUE
+        else:
+            # only a two character short flag ("-t") can take a separate value;
+            # anything longer ("-tf") carries it attached
+            takes_a_value = (
+                len(argument) == 2 and argument[1] in _FD_SHORT_OPTIONS_TAKING_A_VALUE
+            )
+        if takes_a_value and not has_attached_value:
+            index += 1  # skip the flag's value
+
+    return positional_indices
+
+
+def _insert_match_all_pattern_for_sole_directory(fd_args: Sequence[str]) -> list[str]:
+    """Insert fd's match-all pattern when the sole positional is a directory.
 
     ``fd`` treats its first positional as a pattern, so ``tree ~/.local`` would
-    search the current directory for entries *named* ``~/.local``. When the
-    whole command is one argument that names an existing directory, insert the
-    ``.`` pattern so the call means ``fd . <directory>``.
+    search the current directory for entries *named* ``~/.local``. When exactly
+    one positional names an existing directory, insert ``.`` ahead of it so the
+    call means ``fd . <directory>`` — flags around it do not matter.
 
-    Only the bare single-argument form is rewritten. ``.`` is already ``fd``'s
-    match-all pattern for the current directory, and any other argument list is
-    left exactly as ``fd`` expects.
+    ``.`` is left alone because it is already fd's match-all pattern for the
+    current directory, and a positional that is not a directory (``tree txt``,
+    ``tree src .``) is a pattern by fd's rules and stays one.
     """
-    if len(argv) != 1:
-        return list(argv)
+    fd_args = list(fd_args)
 
-    sole_argument = argv[0]
-    is_existing_directory = os.path.isdir(sole_argument)
-    is_match_all_pattern = sole_argument == _MATCH_ALL_PATTERN
-    if not (is_existing_directory and not is_match_all_pattern):
-        return list(argv)
+    option_names = [argument.partition("=")[0] for argument in fd_args]
+    redefines_positionals = any(
+        option_name in _FD_OPTIONS_THAT_REDEFINE_POSITIONALS
+        for option_name in option_names
+    )
+    if redefines_positionals:
+        return fd_args
 
-    return [".", sole_argument]
+    positional_indices = _positional_argument_indices(fd_args)
+    if len(positional_indices) != 1:
+        return fd_args
+
+    sole_positional = fd_args[positional_indices[0]]
+    is_match_all_pattern = sole_positional == _MATCH_ALL_PATTERN
+    is_existing_directory = os.path.isdir(sole_positional)
+    if is_match_all_pattern or not is_existing_directory:
+        return fd_args
+
+    fd_args.insert(positional_indices[0], _MATCH_ALL_PATTERN)
+    return fd_args
 
 
 def _split_args(argv: Sequence[str]) -> tuple[bool, bool, bool, str, list[str]]:
@@ -127,7 +228,6 @@ def run(argv: Sequence[str]) -> int:
     """Run fd with the given args and pipe the results through treeify."""
     import subprocess
 
-    argv = _expand_sole_directory_argument(argv)
     try:
         ascii_mode, null_mode, icons, color_option, fd_args = _split_args(argv)
         scheme = scheme_for_color_option(color_option, isatty=sys.stdout.isatty())
@@ -135,6 +235,7 @@ def run(argv: Sequence[str]) -> int:
         sys.stderr.write(f"tree: {error}\n")
         return 2
 
+    fd_args = _insert_match_all_pattern_for_sole_directory(fd_args)
     if null_mode:
         _add_fd_options(fd_args, "--print0")
 
