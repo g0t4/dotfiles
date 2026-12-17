@@ -18,11 +18,27 @@ VALUE_SUBSTITUTIONS = {
 }
 
 
+REMINDER_ABBR_PREFIX = "reminder_abbr "
+
+
 def generate() -> str:
     declarations = []
     for line in SOURCE.read_text().splitlines():
-        if line.startswith("abbr "):
-            declarations.append(declaration(*parse_abbreviation(line, VALUE_SUBSTITUTIONS)))
+        # fish's reminder_abbr is a thin `abbr` wrapper; keep the distinction so
+        # the generated module can mark those entries as reminders too
+        is_reminder = line.startswith(REMINDER_ABBR_PREFIX)
+        abbr_line = "abbr " + line[len(REMINDER_ABBR_PREFIX) :] if is_reminder else line
+        if not abbr_line.startswith("abbr "):
+            continue
+        factory = "reminder_abbr" if is_reminder else "abbr"
+        declarations.append(
+            declaration(
+                *parse_abbreviation(abbr_line, VALUE_SUBSTITUTIONS), factory=factory
+            )
+        )
+    uses_reminder_abbr = any(
+        entry.lstrip().startswith("reminder_abbr(") for entry in declarations
+    )
 
     header = '''\
 """Generated from fish/load_last_interactive_only/files-specific.fish."""
@@ -57,6 +73,11 @@ def _expand_zsh_equals(context, _match):
 
 def register_files_abbreviations():
 '''
+    if uses_reminder_abbr:
+        header = header.replace(
+            "from wes_abbreviations import abbr\n",
+            "from wes_abbreviations import abbr\nfrom wes_abbreviations import reminder_abbr\n",
+        )
     return header + "\n".join(declarations) + "\n"
 
 

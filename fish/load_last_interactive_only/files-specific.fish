@@ -538,6 +538,13 @@ abbr treetp 'tree --type pipe'
 abbr treets 'tree --type socket'
 abbr treetx 'tree --type executable'
 
+# *** tree filters worth remembering the flag name for
+abbr treeu 'tree --unrestricted' # hidden + ignored, i.e. everything
+abbr treeh 'tree --hidden' # dotfiles included (fd's default hides them)
+abbr treefp 'tree --full-path' # match the pattern against the whole path
+reminder_abbr treeo 'tree --owner $USER' # --owner takes user:group, either side optional
+reminder_abbr trees 'tree --size +100m' # pre-filled size to edit; + >=, - <=, none ==
+
 # *** *z functions to combine z cmd w/ opening editor to the repo root
 function cz
     z $argv

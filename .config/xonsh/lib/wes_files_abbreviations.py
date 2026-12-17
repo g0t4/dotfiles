@@ -7,6 +7,7 @@ import shlex
 import shutil
 
 from wes_abbreviations import abbr
+from wes_abbreviations import reminder_abbr
 from wes_fish_bridge import fish_function_capture_stdout
 from wes_fish_bridge import abbr_from_fish_function
 
@@ -73,6 +74,11 @@ def register_files_abbreviations():
     abbr('treetp', 'tree --type pipe')
     abbr('treets', 'tree --type socket')
     abbr('treetx', 'tree --type executable')
+    abbr('treeu', 'tree --unrestricted')
+    abbr('treeh', 'tree --hidden')
+    abbr('treefp', 'tree --full-path')
+    reminder_abbr('treeo', 'tree --owner $USER')
+    reminder_abbr('trees', 'tree --size +100m')
     abbr('nvim_start_server_attached', 'nvim --listen localhost:6666')
     abbr('nvim_start_server_not_attached', 'nvim --listen localhost:6666 --embed')
     abbr('nvim_client_attach_ui', 'nvim --server localhost:6666 --remote-ui')

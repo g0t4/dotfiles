@@ -246,7 +246,8 @@ _MIGRATION_REPLACEMENTS = {
 }
 
 
-def declaration(name, replacement, options):
+def declaration(name, replacement, options, factory: str = "abbr"):
+    """Render one Xonsh ``abbr(...)``/``reminder_abbr(...)`` declaration."""
     trigger = f"re.compile({options['regex']!r})" if "regex" in options else repr(name)
     unsupported = matching_rule(_UNSUPPORTED_ABBREVIATIONS, name, replacement, options)
     platform = matching_rule(_PLATFORM_REPLACEMENTS, name, replacement, options)
@@ -289,7 +290,7 @@ def declaration(name, replacement, options):
     # not in the declaration's literal replacement.
     if options.get("cursor") and (options.get("function") or replacement.count("%") == 1):
         arguments.append('cursor_marker="%"')
-    return f"    abbr({', '.join(arguments)})"
+    return f"    {factory}({', '.join(arguments)})"
 
 
 @dataclass(frozen=True)

@@ -35,10 +35,21 @@ def test_generated_module_is_in_sync_with_files_fish_source():
 def test_inventory_contains_static_regex_scoped_and_cursor_abbreviations():
     entries = registry().abbreviations
 
-    assert len(entries) == 55
+    assert len(entries) == 64
     assert any(isinstance(entry.trigger, re.Pattern) for entry in entries)
     assert any(entry.commands == ("dust",) for entry in entries)
     assert sum(entry.cursor_marker is not None for entry in entries) == 2
+
+
+def test_fish_reminder_abbrs_are_registered_as_reminders():
+    """fish's reminder_abbr lines become reminder_abbr(...) in the module."""
+    entries = registry().abbreviations
+    by_trigger = {entry.trigger: entry for entry in entries}
+
+    assert by_trigger["treeo"].reminder
+    assert by_trigger["trees"].reminder
+    assert by_trigger["treeu"].reminder is False
+    assert by_trigger["trees"].replacement == "tree --size +100m"
 
 
 def test_dot_abbreviations_are_native_and_preserve_anywhere_scope():
