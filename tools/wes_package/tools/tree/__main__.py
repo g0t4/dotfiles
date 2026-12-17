@@ -1,17 +1,29 @@
 """tree: list files with fd and render as a tree.
 
 A thin wrapper that runs ``fd`` and pipes its output through ``treeify``.
-It behaves like ``fd`` — the first positional argument is the search
-pattern (regex by default, glob with ``--glob``) and the second is the
-search path — but the results are rendered as a tree.
 
-    tree txt                    # regex search 'txt' in the current dir
-    tree txt ~/project          # regex search 'txt' rooted at ~/project
-    tree -g '*.py'              # glob search for python files
-    tree -H --exclude node_modules ~/project
-    tree --ascii txt            # ascii branch characters
-    tree --icons txt            # prepend Nerd Font icons per filetype
-    tree --color never          # disable color explicitly
+Its positionals are *paths*, like GNU tree. ``fd``'s "the first positional is a
+pattern" quirk is opt-in: passing one of fd's pattern-mode flags (``--regex``,
+``-g``/``--glob``, ``-F``/``--fixed-strings``, ``--exact``) hands argument order
+back to ``fd`` untouched.
+
+    tree                            # the current directory
+    tree ~/.local                   # that directory (`fd . ~/.local` underneath)
+    tree -H --exclude .git ~/project
+    tree --max-depth 2 src          # src, two levels deep
+    tree --regex txt                # entry names matching 'txt' here
+    tree --regex txt ~/project      # regex search 'txt' rooted at ~/project
+    tree -g '*.py' src              # glob search for python files under src
+    tree --ascii .                  # ascii branch characters
+    tree --icons                    # prepend Nerd Font icons per filetype
+    tree --color never              # disable color explicitly
+
+Every positional must name an existing directory. Something that isn't one is
+an error carrying a hint, so the old ``fd`` habit fails loudly instead of
+silently searching:
+
+    tree txt
+    tree: 'txt' is not a directory; to search entry names use tree --regex txt
 
 Everything except ``--ascii``, ``--icons``, and ``--color`` is passed
 straight to ``fd``. ``--null``/-0 is shared: it is forwarded to both ``fd``
@@ -21,20 +33,6 @@ terminal and NO_COLOR is unset) is treeify's, not fd's: entry names are
 colored from the wes.syntax palette's ``fs_*`` roles — directories,
 symlinks, executables, and special files — while fd runs without color
 flags. Any ANSI codes in fd's output are stripped.
-
-One deliberate departure from ``fd``: when the only positional argument names
-an existing directory, that directory is searched instead of matched by name.
-
-    tree ~/.local                    # same as `fd . ~/.local`
-    tree -H --exclude .git ~/.local  # flags do not change that
-
-``fd`` would read ``~/.local`` as the *pattern* and search the current
-directory for entries named ``~/.local``, which is useless for the "show me
-what is in here" case. The rewrite keys off the argument being an existing
-directory, so anything that is not one keeps plain ``fd`` semantics: ``tree
-txt``, ``tree txt ~/project``, and ``tree src .`` all behave exactly like
-``fd``. ``--exec`` and ``--search-path`` opt out entirely, since fd redefines
-what its positional arguments mean there.
 """
 
 from __future__ import annotations
@@ -42,6 +40,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from wes.treeify.color import scheme_for_color_option
 from wes.treeify.tree import treeify_paths
@@ -91,15 +90,32 @@ _FD_OPTIONS_THAT_REDEFINE_POSITIONALS = frozenset(
     {"-X", "-x", "--exec", "--exec-batch", "--search-path"}
 )
 
+# fd's pattern-mode flags. Present, they mean "the following positional is a
+# pattern", i.e. fd's own `[pattern] [path]...` reading applies as-is. Short
+# spellings are listed as bare letters so bundled flags ("-Hg") match too.
+_FD_PATTERN_MODE_OPTIONS = frozenset(
+    {"F", "g", "--exact", "--fixed-strings", "--glob", "--regex"}
+)
 
-def _positional_argument_indices(fd_args: Sequence[str]) -> list[int]:
-    """Return the indices of fd's pattern/path arguments within fd_args.
+
+class _ScannedFdArguments(NamedTuple):
+    """What tree needs to know about fd's argument list before touching it."""
+
+    positional_indices: list[int]
+    has_pattern_mode_option: bool
+    redefines_positionals: bool
+
+
+def _scan_fd_arguments(fd_args: Sequence[str]) -> _ScannedFdArguments:
+    """Classify fd_args into positionals and the flags that change their meaning.
 
     Flags are skipped, along with the value of any flag that takes one, and
     ``--`` ends option parsing so everything after it is positional. Combined
     short flags ("-Hd") and "--flag=value" spellings carry their own value.
     """
     positional_indices: list[int] = []
+    has_pattern_mode_option = False
+    redefines_positionals = False
     index = 0
     end_of_options = False
 
@@ -133,42 +149,64 @@ def _positional_argument_indices(fd_args: Sequence[str]) -> list[int]:
         if takes_a_value and not has_attached_value:
             index += 1  # skip the flag's value
 
-    return positional_indices
+        if is_long_option:
+            is_pattern_mode_option = option_name in _FD_PATTERN_MODE_OPTIONS
+        else:
+            # short flags may be bundled ("-Hg"), so every letter stands alone;
+            # long spellings are matched whole above to avoid matching substrings
+            is_pattern_mode_option = any(
+                character in _FD_PATTERN_MODE_OPTIONS for character in argument[1:]
+            )
+        if is_pattern_mode_option:
+            has_pattern_mode_option = True
+        if option_name in _FD_OPTIONS_THAT_REDEFINE_POSITIONALS:
+            redefines_positionals = True
+
+    return _ScannedFdArguments(
+        positional_indices=positional_indices,
+        has_pattern_mode_option=has_pattern_mode_option,
+        redefines_positionals=redefines_positionals,
+    )
 
 
-def _insert_match_all_pattern_for_sole_directory(fd_args: Sequence[str]) -> list[str]:
-    """Insert fd's match-all pattern when the sole positional is a directory.
+def _path_mode_fd_args(fd_args: Sequence[str]) -> list[str]:
+    """Turn tree's path positionals into fd's ``[pattern] [path]...`` form.
 
-    ``fd`` treats its first positional as a pattern, so ``tree ~/.local`` would
-    search the current directory for entries *named* ``~/.local``. When exactly
-    one positional names an existing directory, insert ``.`` ahead of it so the
-    call means ``fd . <directory>`` — flags around it do not matter.
+    Without a pattern-mode flag every positional is a directory, so fd's match-all
+    pattern is inserted ahead of the first one: ``tree ~/.local`` runs
+    ``fd . ~/.local``, and ``tree ~/a ~/b`` runs ``fd . ~/a ~/b``.
 
-    ``.`` is left alone because it is already fd's match-all pattern for the
-    current directory, and a positional that is not a directory (``tree txt``,
-    ``tree src .``) is a pattern by fd's rules and stays one.
+    Raises ValueError when a positional is not an existing directory, with a hint
+    for the ``fd`` habit of leaving the pattern bare.
     """
     fd_args = list(fd_args)
+    scanned = _scan_fd_arguments(fd_args)
 
-    option_names = [argument.partition("=")[0] for argument in fd_args]
-    redefines_positionals = any(
-        option_name in _FD_OPTIONS_THAT_REDEFINE_POSITIONALS
-        for option_name in option_names
-    )
-    if redefines_positionals:
+    # fd owns argument order here: a pattern was named explicitly, or the option
+    # redefines what the positionals mean (--exec, --search-path)
+    if scanned.has_pattern_mode_option or scanned.redefines_positionals:
         return fd_args
 
-    positional_indices = _positional_argument_indices(fd_args)
-    if len(positional_indices) != 1:
+    for positional_index in scanned.positional_indices:
+        path = fd_args[positional_index]
+        is_existing_directory = os.path.isdir(path)
+        if not is_existing_directory:
+            raise ValueError(
+                f"{path!r} is not a directory; "
+                f"to search entry names use tree --regex {path}"
+            )
+
+    if not scanned.positional_indices:
         return fd_args
 
-    sole_positional = fd_args[positional_indices[0]]
-    is_match_all_pattern = sole_positional == _MATCH_ALL_PATTERN
-    is_existing_directory = os.path.isdir(sole_positional)
-    if is_match_all_pattern or not is_existing_directory:
+    first_positional_index = scanned.positional_indices[0]
+    first_positional = fd_args[first_positional_index]
+    is_already_a_pattern = first_positional == _MATCH_ALL_PATTERN
+    if is_already_a_pattern:
+        # `tree .` / `tree . ~/x`: the "." already occupies fd's pattern slot
         return fd_args
 
-    fd_args.insert(positional_indices[0], _MATCH_ALL_PATTERN)
+    fd_args.insert(first_positional_index, _MATCH_ALL_PATTERN)
     return fd_args
 
 
@@ -231,11 +269,11 @@ def run(argv: Sequence[str]) -> int:
     try:
         ascii_mode, null_mode, icons, color_option, fd_args = _split_args(argv)
         scheme = scheme_for_color_option(color_option, isatty=sys.stdout.isatty())
+        fd_args = _path_mode_fd_args(fd_args)
     except ValueError as error:
         sys.stderr.write(f"tree: {error}\n")
         return 2
 
-    fd_args = _insert_match_all_pattern_for_sole_directory(fd_args)
     if null_mode:
         _add_fd_options(fd_args, "--print0")
 

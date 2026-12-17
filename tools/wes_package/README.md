@@ -56,35 +56,36 @@ plain = render_tree(roots[0], ascii_mode=True)
 ## wes.tree
 
 Combine `fd` + `treeify` into a single `tree` command. It is a thin wrapper
-that runs `fd` and pipes its output through `treeify`. It behaves like `fd`:
-the first positional argument is the search pattern (regex by default, glob
-with `--glob`) and the second is the search path. Everything except `--ascii`
-is passed straight to `fd`.
+that runs `fd` and pipes its output through `treeify`. Its positional arguments
+are **paths**, like GNU `tree`; `fd`'s "the first positional is a pattern"
+quirk is opt-in via `fd`'s pattern-mode flags (`--regex`, `-g`/`--glob`,
+`-F`/`--fixed-strings`, `--exact`), which hand argument order back to `fd`
+untouched. Everything except `--ascii` and `--icons` is passed straight to `fd`.
 
 ```sh
-tree txt                    # regex search 'txt' in the current dir
-tree txt ~/project          # regex search 'txt' rooted at ~/project
-tree -g '*.py'              # glob search for python files
+tree                            # the current directory
+tree ~/.local                   # that directory (`fd . ~/.local` underneath)
+tree ~/project ~/other          # several directories at once
+tree --max-depth 2 src          # src, two levels deep
 tree -H --exclude node_modules ~/project
-tree --ascii txt            # ascii branch characters
-tree --icons txt            # Nerd Font icons per filetype
-tree -0 txt | other         # NUL-separated output
+tree -g '*.py' src              # glob search for python files under src
+tree --regex txt ~/project      # regex search 'txt' rooted at ~/project
+tree --ascii .                  # ascii branch characters
+tree --icons                    # Nerd Font icons per filetype
+tree -0 . | other               # NUL-separated output
 ```
 
-One deliberate departure from `fd`: when the only positional argument names an
-existing directory, that directory is searched instead of matched by name.
+Every positional must name an existing directory. Something that is not one is
+an error carrying a hint, so the old `fd` habit fails loudly instead of
+silently searching:
 
 ```sh
-tree ~/.local                     # same as `tree . ~/.local` / `fd . ~/.local`
-tree -H --exclude .git ~/.local   # flags do not change that
+$ tree txt
+tree: 'txt' is not a directory; to search entry names use tree --regex txt
 ```
 
-`fd` reads its first positional as a pattern, so `tree ~/.local` would search
-the current directory for entries *named* `~/.local`. The rewrite keys off the
-argument being an existing directory, so everything else keeps plain `fd`
-semantics: `tree txt`, `tree txt ~/project`, and `tree src .` behave exactly
-like `fd`. `--exec` and `--search-path` opt out entirely, since `fd` redefines
-what its positionals mean there.
+`--exec`/`--exec-batch` and `--search-path` are passed through untouched: `fd`
+redefines what its positionals mean there, so `tree` does not interpret them.
 
 When writing to a terminal, `tree` adds `--color always` to `fd` so file
 names stay colored; pass `--color never` (or any `--color` value) to choose
