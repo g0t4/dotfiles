@@ -286,6 +286,7 @@ def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
 @pytest.mark.parametrize("value, title", [(True, "🖕 Clanker 🖕"), ("YES", "🖕 Clanker 🖕"), ("0", "✨ Clanker"), (None, "✨ Clanker")])
 def test_assistant_titles_follow_shell_vulgar_setting(shell, value, title):
     from langchain_core.messages import AIMessageChunk
+
     from clanker_display import partial_panel
 
     if value is None:
@@ -295,3 +296,88 @@ def test_assistant_titles_follow_shell_vulgar_setting(shell, value, title):
     assert assistant_panel("ok", 80).title == title
     preview = partial_panel(AIMessageChunk(content="ok"), Console(width=80))
     assert preview.title == f"{title} · streaming"
+
+
+@pytest.fixture
+def iterm_console(shell, monkeypatch):
+    from clanker_display import TerminalConsole
+
+    shell.env["WES_VULGAR"] = True
+    monkeypatch.setenv("TERM_PROGRAM", "iTerm.app")
+    monkeypatch.setenv("TERM_PROGRAM_VERSION", "3.7.11beta1")
+    monkeypatch.delenv("TMUX", raising=False)
+    monkeypatch.delenv("STY", raising=False)
+    return TerminalConsole(
+        file=io.StringIO(), force_terminal=True, color_system="truecolor",
+        no_color=False, width=80, height=24,
+    )
+
+
+def test_genmoji_upload_once_and_two_cell_panel_titles(iterm_console):
+    import base64
+    import re
+
+    from langchain_core.messages import AIMessageChunk
+    from prompt_toolkit.utils import get_cwidth
+    from rich.cells import cell_len
+    from rich.text import Text
+
+    from clanker_display import (
+        CLANKER_IMAGE,
+        CLANKER_IMAGE_ID,
+        IMAGE_CELLS,
+        assistant_title,
+        partial_panel,
+    )
+
+    console = iterm_console
+    title = assistant_title(console)
+    assert title.plain == IMAGE_CELLS + " Clanker"
+    assert cell_len(IMAGE_CELLS) == get_cwidth(IMAGE_CELLS) == 2
+    assert title.get_style_at_offset(console, 0).color.get_truecolor().hex == f"#{CLANKER_IMAGE_ID:06x}"
+    assert title.get_style_at_offset(console, 7).color is None
+    upload = console.file.getvalue()
+    assert assistant_title(console) == title
+    assert console.file.getvalue() == upload
+    packets = re.findall(r"\x1b_G([^;]+);([^\x1b]*)\x1b\\", upload)
+    assert f"a=T,U=1,f=100,i={CLANKER_IMAGE_ID},c=2,r=1," in packets[0][0]
+    assert all("q=2,m=1" in header for header, _ in packets[:-1])
+    assert packets[-1][0].endswith("q=2,m=0")
+    assert all(len(data) <= 4096 for _, data in packets)
+    assert base64.b64decode("".join(data for _, data in packets)) == CLANKER_IMAGE.read_bytes()
+
+    for width in (32, 50, 80, 160, 241):
+        console.width = width
+        for panel in (
+            assistant_panel("ok", width, title=title),
+            partial_panel(AIMessageChunk(content="ok"), console, title=title),
+        ):
+            with console.capture() as preview:
+                console.print(panel)
+            assert "\x1b_G" not in preview.get()
+            top, _, bottom = Text.from_ansi(preview.get()).plain.splitlines()
+            assert IMAGE_CELLS in top
+            assert cell_len(top.strip()) == cell_len(bottom.strip()) == min(width, 50)
+
+
+@pytest.mark.parametrize("fallback", ["plain", "pipe", "tmux", "older", "other", "missing"])
+def test_genmoji_is_optional_and_never_written_to_plain_output(
+    iterm_console, shell, monkeypatch, tmp_path, fallback
+):
+    from clanker_display import assistant_title
+
+    if fallback == "plain":
+        shell.env["WES_VULGAR"] = False
+    elif fallback == "pipe":
+        iterm_console = type(iterm_console)(file=io.StringIO(), force_terminal=False)
+    elif fallback == "tmux":
+        monkeypatch.setenv("TMUX", "mux")
+    elif fallback == "older":
+        monkeypatch.setenv("TERM_PROGRAM_VERSION", "3.4.0")
+    elif fallback == "other":
+        monkeypatch.setenv("TERM_PROGRAM", "Apple_Terminal")
+    elif fallback == "missing":
+        monkeypatch.setattr("clanker_display.CLANKER_IMAGE", tmp_path / "missing.png")
+
+    assert assistant_title(iterm_console) == ("✨ Clanker" if fallback == "plain" else "🖕 Clanker 🖕")
+    assert not iterm_console.file.getvalue()

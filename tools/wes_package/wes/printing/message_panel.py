@@ -10,7 +10,7 @@ from wes.printing.print import console
 @dataclass
 class MessagePanel:
     content: object
-    title: str | None
+    title: str | Text | None
     color: str
     width: int
     align: str = "left"
@@ -28,9 +28,10 @@ class MessagePanel:
         limit = min(lane, max(50, round(lane * 0.9)))
         natural = console.measure(self.content, options=options).maximum
         bubble_width = min(limit, max(50, natural + 4))
+        title = Text(self.title, style=self.color) if isinstance(self.title, str) else self.title
         panel = Panel(
             self.content,
-            title=Text(self.title, style=self.color) if self.title else None,
+            title=title,
             title_align=self.align,
             border_style=self.color,
             padding=(0, 1),

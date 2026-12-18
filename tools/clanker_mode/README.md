@@ -91,6 +91,24 @@ has completed. This pending input also survives leaving and re-entering `clank`
 within the same Xonsh process; it is local UI state and is not written to the
 conversation trace until submitted.
 
+### Clanker panel icon
+
+Try both titles in a fresh Xonsh session in iTerm2.
+
+```xonsh
+$WES_VULGAR = True
+clank! How many columns do you need?
+$WES_VULGAR = False
+clank! Give me the family-friendly version.
+```
+
+The first uses the two-hand Genmoji in a direct truecolor iTerm2 session
+(3.7 or newer). Clanker sends the PNG once per console and uses two
+[Kitty image placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders)
+in the border, including while streaming. No trigger or custom font is needed.
+Other terminals, multiplexers, and pair mode keep `🖕 Clanker 🖕`.
+The second uses `✨ Clanker` everywhere. Neither setting changes the shell prompt.
+
 ### Voice pairing with Neovim
 
 In the editor, run `:echo getpid()`. From the Git worktree you want edited,

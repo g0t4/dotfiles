@@ -746,9 +746,10 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             )
             return 0
         from prompt_toolkit.input import create_input
-        from prompt_toolkit.output import create_output
+        from prompt_toolkit.output import ColorDepth, create_output
+        from rich.text import Text
 
-        from clanker_display import TurnDisplay, assistant_panel
+        from clanker_display import TurnDisplay, assistant_panel, assistant_title
         from clanker_steering import TerminalSteering
 
         review_context = None
@@ -825,10 +826,17 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 prompt = expand_attachments(
                     prompt, on_error=lambda error: print(error, file=stderr or sys.stderr)
                 )
-            display = TurnDisplay(status_console) if status_console.is_terminal else None
+            title = assistant_title(status_console if status_console.is_terminal else console)
+            display = (
+                TurnDisplay(status_console, title=title) if status_console.is_terminal else None
+            )
+            # The preview's foreground RGB encodes the Kitty image ID.
+            steering_io = dict(prompt_io)
+            if isinstance(title, Text):
+                steering_io["color_depth"] = ColorDepth.TRUE_COLOR
             steering = (
                 TerminalSteering.for_session(
-                    session, on_queued=display.show_queued, **prompt_io
+                    session, on_queued=display.show_queued, **steering_io
                 )
                 if interactive
                 else None
@@ -851,7 +859,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                         session.pending_prompt = steering.unsent_text
                         steering.close()
             if console.is_terminal:
-                console.print(assistant_panel(answer, console.width))
+                console.print(assistant_panel(answer, console.width, title=title))
             else:
                 print(answer, file=stdout)
             return steering is not None and steering.exit_requested
