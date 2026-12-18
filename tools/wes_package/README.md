@@ -13,6 +13,21 @@ TODO:
 
 Basically customizations to `rich.print` (i.e. combine with my `wes.syntax` theme)
 
+## terminal-to-web
+
+Pipe ANSI-colored output into a self-contained HTML page. Force color on
+the producer if it normally drops color when stdout is a pipe.
+
+```sh
+wes-diff --side-by-side --width 125 --color always before.py after.py | terminal-to-web --open
+git log --color=always --oneline -10 | terminal-to-web > history.html
+git diff --color=always | terminal-to-web --fragment > changes.html
+```
+
+`--open` prints the temporary file path to stderr and leaves the file in the
+system temporary directory. The output is a static snapshot. It preserves
+spacing and text colors and ignores terminal hyperlinks and cursor movement.
+
 ## wes.spotlight
 
 Draw a colored frame (and optional label) around a region of the screen — handy for
