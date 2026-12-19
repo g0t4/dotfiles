@@ -1,3 +1,14 @@
+## Shared streaming client
+
+From this directory, refresh the client in the existing iTerm Python environment
+and run the offline trace test.
+
+```fish
+uv pip install --python .venv/bin/python --no-deps --editable ~/repos/github/g0t4/langchain-llama-server
+cd wes
+../.venv/bin/python -m unittest chat_stream_test
+```
+
 ## 2026-02-21 scripted the restore,
 
 ```fish

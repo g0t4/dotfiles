@@ -60,7 +60,7 @@ def build_trace_data(
         response_data = dict(generation_result.response_metadata)
 
     # Add model info that might not be in response_metadata
-    response_data["model"] = generation_result.model
+    response_data.setdefault("model", generation_result.model)
     response_data["service"] = generation_result.service_name
 
     trace_data: dict = {

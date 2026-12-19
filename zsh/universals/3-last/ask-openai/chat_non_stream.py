@@ -6,7 +6,7 @@ from typing import Any
 os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
 from langchain_core.language_models.chat_models import BaseChatModel
 
-from langchain_llama_server.chat_models import ChatLlamaServer
+from langchain_openai_compatible import ChatOpenAICompatible, calculate_stats
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from services import Service, get_selected_service
 
@@ -45,11 +45,11 @@ def get_model() -> tuple[BaseChatModel, Service]:
         return model, service
 
     if service.name == "ask_lan":
-        model = ChatLlamaServer(
+        model = ChatOpenAICompatible(
             model=service.model,
             base_url=service.base_url,
             timeout=TIMEOUT_SECONDS,
-            api_key="",
+            api_key=service.api_key or "local",
         )
         return model, service
 
@@ -88,13 +88,15 @@ def generate_non_streaming(passed_context: str, system_message: str, max_tokens:
         )
 
     try:
-        # NOTE: ChatLlamaServer supports reasoning_content via additional_kwargs
+        # NOTE: ChatOpenAICompatible supports reasoning_content via additional_kwargs
         # strip new lines to avoid submitting commands prematurely, is there an alternate char I could use to split the lines still w/o submitting (would have to check what the shell supports, if anything is possible)... one downside to not being a part of the line editor.. unless there is a workaround? not that I care much b/c multi line commands are not often necessary...
         sanitized = content.replace("\n", " ")  # PRN check if str before calling replace (i.e. can be list[str] or list[dict]... when is that the case and do I ever use it?)
         sanitized = re.sub(r'```', '', sanitized).lstrip()
 
         # Capture reasoning_content from additional_kwargs for trace only
         response_metadata: dict[str, Any] = dict(getattr(ai_message, "response_metadata", {}))
+        response_metadata.pop("headers", None)
+        response_metadata["stats"] = calculate_stats(ai_message).model_dump(mode="json", exclude_none=True)
         additional_kwargs = getattr(ai_message, "additional_kwargs", None)
         if additional_kwargs is not None:
             reasoning_content = additional_kwargs.get("reasoning_content", "")
