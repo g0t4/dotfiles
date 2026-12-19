@@ -262,3 +262,33 @@ def test_line_tint_and_context_dimming_are_independent(tmp_path, capsysbinary, m
             assert "\x1b[2;" not in row
         if columns or syntax or "--line-bg" in flags:
             assert all(word_bg in row for row in rows if "return" in row)
+
+
+@pytest.mark.parametrize("columns", [False, True])
+@pytest.mark.parametrize("syntax", [False, True])
+def test_dim_unchanged_only_dims_shared_parts_of_paired_edits(columns, syntax, capsys, monkeypatch):
+    from rich.console import Console
+    from rich.text import Text
+    from wes.diff.__main__ import main
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+    options = ["--color", "always", "--width", "160", "--replay", "line-contrast", "--line-bg"]
+    if columns:
+        options.append("-y")
+    if syntax:
+        options.append("--syntax")
+    assert main([*options, "--dim-unchanged"]) == 0
+    rendered = Text.from_ansi(capsys.readouterr().out)
+    console = Console(color_system="truecolor")
+
+    def style(token, offset=0):
+        return rendered.get_style_at_offset(console, rendered.plain.index(token) + offset)
+
+    for value in ("retries=2", "retries=5"):
+        assert style(value).dim
+        assert not style(value, -1 + len(value)).dim
+        assert style(value).bgcolor != style(value, len(value) - 1).bgcolor
+    for token in ("price", "debug", "send_receipt"):
+        assert not style(token).dim
+    assert main([*options, "--dim-unchanged", "--no-word-diff"]) == 0
+    assert "\x1b[2;" not in capsys.readouterr().out
