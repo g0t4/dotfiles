@@ -52,6 +52,7 @@ themes:
     diff_annotation: '#ff8faf'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
+    diff_delete_bg: '#382328'
     #
     # filesystem entry colors (wes.treeify): distinct roles for fs coloring
     # tasks; regular files stay uncolored (terminal default text).
@@ -104,6 +105,7 @@ themes:
     diff_annotation: '#ff8faf'
     diff_change_bg: '#333231'
     diff_text_bg: '#2d474f'
+    diff_delete_bg: '#382328'
     #
     # filesystem entry colors (wes.treeify): distinct roles for fs coloring
     # tasks; regular files stay uncolored (terminal default text).

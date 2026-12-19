@@ -555,7 +555,8 @@ background marks changed words.
 All four contrast options default to off. Try them independently or together.
 `--line-bg` adds a red or green tint beneath changed lines and keeps the
 stronger word background. Standalone additions use the same teal as the
-standard word highlight (`diff_text_bg`). `--changed-bg` tints standalone additions and
+standard word highlight (`diff_text_bg`). Standalone deletions use
+`diff_delete_bg` from the same palette. `--changed-bg` tints standalone additions and
 deletions the same way but limits the tint to changed words on paired edits.
 It takes precedence over `--line-bg` and falls back to whole lines with
 `--no-word-diff`. `--dim-context` asks the terminal to dim unchanged
