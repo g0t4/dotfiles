@@ -104,6 +104,10 @@ def fg(r, g, b):
     return "\x1b[38;2;{};{};{}m".format(r, g, b)
 
 
+def bg(r, g, b):
+    return "\x1b[48;2;{};{};{}m".format(r, g, b)
+
+
 def term_cols():
     return max(10, shutil.get_terminal_size((80, 24)).columns)
 
@@ -137,7 +141,7 @@ def read_key():
 def draw(colors, active, step):
     print(clear, end="")
     cols = term_cols()
-    title = trunc("Color Shifter  —  {} colors  (foreground color only)".format(len(colors)).strip(), cols - 1)
+    title = trunc("Color Shifter  —  {} colors  (fg + bg swatch)".format(len(colors)).strip(), cols - 1)
     emit(bold + " " + title + reset)
     emit_rich(f" [red]↑/↓[/] lightness [red]s[/] ±{step}%   [red]←/→[/] saturation ±{step}%   [red]Tab/t[/] cycle   [red][ ][/] +/-1 step:{step}   [red]r[/] reset   [red]q[/] quit")
     emit()
@@ -149,7 +153,14 @@ def draw(colors, active, step):
         plain = "{} {}  {}  H{} S{} L{}".format(
             marker, color.name, color.hex(), int(color.h), clamp(color.s), clamp(color.l)
         ).strip() + reset
-        label = fg(r, g, b) + trunc(plain, cols - 1)
+        text = trunc(plain, cols - 1)
+        label = fg(r, g, b) + text
+        # Render a 10-char background swatch right after the line contents.
+        swatch_width = 10
+        used = len(text)
+        swatch = " " * (swatch_width - (used % swatch_width or swatch_width))
+        swatch = bg(r, g, b) + swatch + reset
+        label = label + swatch
         emit(label)
     emit()
 
