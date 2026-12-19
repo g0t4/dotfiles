@@ -2,7 +2,7 @@
 set -eu
 source_dir=${0:A:h}
 binary="$HOME/Library/Caches/clanker-stage/stage"
-sources=("$source_dir"/{Hands,Lesson,Orbit,Easing,Diff,Algorithms,main}.swift)
+sources=("$source_dir"/{Hands,Lesson,Orbit,Easing,Diff,Algorithms,SeeGit,main}.swift)
 for source in "$sources[@]"; do
     if [[ -x $binary && ! $source -nt $binary ]]; then continue; fi
     mkdir -p "${binary:h}"

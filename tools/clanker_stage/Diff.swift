@@ -6,24 +6,16 @@ struct DiffLine: Decodable {
   let spans: [[Int]]
 }
 
-// One node per source line. The view can seek directly to any frame.
-final class DiffLesson {
+class LessonBoard {
   let stage = SCNNode()
-  private var tiles: [(DiffLine, SCNNode)] = []
   let header = SCNNode()
   let footer = SCNNode()
-  var previous = -1
   let mint = NSColor(srgbRed: 0.45, green: 1, blue: 0.77, alpha: 1)
   let rose = NSColor(srgbRed: 1, green: 0.51, blue: 0.65, alpha: 1)
   let amber = NSColor(srgbRed: 1, green: 0.78, blue: 0.31, alpha: 1)
   let muted = NSColor(srgbRed: 0.69, green: 0.71, blue: 0.86, alpha: 1)
 
-  private let samples: [Comparison]
-  var algorithms: AlgorithmData?
-  var chapters: Int { algorithms == nil ? max(1, samples.count) : 5 }
-  var duration: Double { 35 * Double(chapters) }
-  init(_ hands: Hands, lines: [DiffLine], samples: [Comparison] = []) {
-    self.samples = samples
+  init(_ hands: Hands) {
     let root = hands.scene.rootNode
     for child in root.childNodes where child.camera == nil && child.light == nil {
       child.isHidden = true
@@ -41,11 +33,6 @@ final class DiffLesson {
     for (node, y) in [(header, 210), (footer, -211)] {
       root.addChildNode(node)
       node.position.y = CGFloat(y)
-    }
-    for line in lines {
-      let tile = SCNNode()
-      stage.addChildNode(tile)
-      tiles.append((line, tile))
     }
   }
 
@@ -70,6 +57,26 @@ final class DiffLesson {
     n.pivot = SCNMatrix4MakeTranslation(centered ? (lo.x + hi.x) / 2 : 0, (lo.y + hi.y) / 2, 0)
     n.position = SCNVector3(x, y, 8)
     parent.addChildNode(n)
+  }
+
+}
+
+// One node per source line. The view can seek directly to any frame.
+final class DiffLesson: LessonBoard {
+  var previous = -1
+  private var tiles: [(DiffLine, SCNNode)] = []
+  private let samples: [Comparison]
+  var algorithms: AlgorithmData?
+  var chapters: Int { algorithms == nil ? max(1, samples.count) : 5 }
+  var duration: Double { 35 * Double(chapters) }
+  init(_ hands: Hands, lines: [DiffLine], samples: [Comparison] = []) {
+    self.samples = samples
+    super.init(hands)
+    for line in lines {
+      let tile = SCNNode()
+      stage.addChildNode(tile)
+      tiles.append((line, tile))
+    }
   }
 
   private func decorate(_ step: Int) {

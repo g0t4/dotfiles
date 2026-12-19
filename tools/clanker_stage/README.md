@@ -4,6 +4,24 @@ Run `./stage turntable` for a double barrel next to the pointer. The launcher
 compiles the Swift sources on first use with the macOS developer tools.
 Run `./stage --help` for live commands and frame export.
 
+## SeeGit
+
+Run `./stage seegit` to build a tiny Git history. Each new step runs Git in a
+temporary repository. **→** advances, **←** revisits a saved view, and **Space**
+plays or pauses. Replaying a step never rewrites the repo. Drag the caption,
+press **C** to center, or **Esc** to close and remove the temporary repo.
+
+Try **T** at the merge (6/7). Follow the colored blob IDs up from both parents
+to see which file came from each branch. Press **→** with the tree open.
+The empty commit changes the commit ID but reuses the entire tree.
+Press **T** again to return to the graph.
+
+To test the demo with real Git and synthetic key presses, run:
+
+```sh
+swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift SeeGit.swift SeeGit_test.swift -o /tmp/seegit-test && /tmp/seegit-test
+```
+
 ## How the hands move
 
 In [Hands.swift](Hands.swift), each hand has a root node. Rotate that and the

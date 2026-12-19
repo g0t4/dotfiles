@@ -1,0 +1,46 @@
+import SceneKit
+
+@main
+struct SeeGitTest {
+  static func main() throws {
+    _ = NSApplication.shared
+    let hands = Hands()
+    let lab = try SeeGitLab(hands: hands)
+    defer { lab.demo.cleanUp() }
+    func press(_ key: UInt16) {
+      let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+        isARepeat: false, keyCode: key)!
+      precondition(lab.handle(event))
+    }
+    for _ in 0..<5 { press(124) }
+    let steps = lab.demo.frames
+    precondition(steps.count == 6)
+    let start = steps[0], paint = steps[2], main = steps[4], merge = steps[5]
+    precondition(steps[1].head == start.head && steps[1].branch == "paint")
+    precondition(steps[3].head == start.head && steps[3].branch == "main")
+    precondition(paint.parents == [start.head] && main.parents == [start.head])
+    precondition(merge.parents == [main.head, paint.head])
+    precondition(merge.branches == ["main": merge.head, "paint": paint.head])
+    precondition(merge.blobs.count == 3)
+    precondition(merge.blobs["color.txt"] == paint.blobs["color.txt"])
+    precondition(merge.blobs["icon.txt"] == main.blobs["icon.txt"])
+    precondition(merge.blobs["title.txt"] == start.blobs["title.txt"])
+    precondition(merge.tree != main.tree && merge.tree != paint.tree)
+    precondition(lab.demo.contents[merge.blobs["icon.txt"]!] == "worm")
+    precondition(lab.demo.contents[merge.blobs["color.txt"]!] == "mint")
+    press(17)
+    precondition(lab.expanded)
+    press(124)
+    let encore = lab.demo.frames[6]
+    precondition(encore.tree == merge.tree && encore.head != merge.head)
+    press(123)
+    precondition(lab.index == 5)
+    press(124)
+    precondition(lab.index == 6 && lab.demo.frames.count == 7 && lab.demo.frames.last!.head == encore.head)
+    press(49)
+    precondition(lab.index == 0 && !lab.paused)
+    press(49)
+    precondition(lab.paused)
+  }
+}
