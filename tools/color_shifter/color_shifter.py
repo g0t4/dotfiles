@@ -158,7 +158,7 @@ def draw(colors, active, step):
         # Render a 10-char background swatch right after the line contents.
         swatch_width = 10
         used = len(text)
-        swatch = " " * (swatch_width - (used % swatch_width or swatch_width))
+        swatch = "   " + " " * (swatch_width - (used % swatch_width or swatch_width))
         swatch = bg(r, g, b) + swatch + reset
         label = label + swatch
         emit(label)
