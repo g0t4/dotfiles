@@ -19,9 +19,9 @@ def connect(
     base_url, model=None, api_key="none", setting="model override", *, timeout=120, client_class=None, **client_options
 ):
     if client_class is None:
-        from langchain_llama_server.chat_models import ChatLlamaServer
+        from langchain_openai_compatible import ChatOpenAICompatible
 
-        client_class = ChatLlamaServer
+        client_class = ChatOpenAICompatible
 
     if not model:
         response = httpx.get(

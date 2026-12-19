@@ -176,6 +176,8 @@ finish reason fail validation. Partial responses are trace-only.
 
 Read `completion` as an `AccumulatedCompletion` for completed streams or
 an `InterruptedCompletion` otherwise. Both carry parsed backend events,
-client wall times and per-event arrival offsets. Pass either to
-`calculate_stats()` from `langchain_openai_compatible` when displaying it.
+client wall times and per-event arrival offsets. New records also store a
+`stats` snapshot alongside `completion`. Read `completion.stats` on either
+validated trace to recalculate with the current client, including older records.
+An interrupted attempt can have partial stats.
 The existing `message` records remain the source for conversation replay.

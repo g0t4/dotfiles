@@ -64,32 +64,15 @@ def serialize_message(message):
 
 
 def extract_usage(message):
-    """Use one complete usage report per response, preferring LangChain's."""
-    # TODO I would prefer this be located in langchain client's repo and reusable across all clients!
-    # TODO not this code specifically but the aggregation logic + an event "bus" or subscription that you can hook into to handle once the client has seen all usage stats to public a normalized projection regardless of backends
-    response = getattr(message, "response_metadata", None) or {}
-    for report, input_key, output_key in (
-        (getattr(message, "usage_metadata", None), "input_tokens", "output_tokens"),
-        (response.get("usage"), "prompt_tokens", "completion_tokens"),
-        (response.get("token_usage"), "prompt_tokens", "completion_tokens"),
-    ):
-        if not isinstance(report, dict):
-            continue
-        counts = {}
-        for key, source in (
-            ("prompt_tokens", input_key),
-            ("completion_tokens", output_key),
-            ("total_tokens", "total_tokens"),
-        ):
-            value = report.get(source)
-            if type(value) is int and value >= 0:
-                counts[key] = value
-        if "total_tokens" in counts:
-            return counts
-        if len(counts) == 2:
-            counts["total_tokens"] = counts["prompt_tokens"] + counts["completion_tokens"]
-            return counts
-    return None
+    """Project the shared stats into the existing session counter names."""
+    from langchain_openai_compatible import calculate_stats
+
+    stats = calculate_stats(message)
+    if stats.total_tokens is None:
+        return None
+    counts = {"total_tokens": stats.total_tokens, "prompt_tokens": stats.input.tokens,
+              "completion_tokens": stats.output.tokens}
+    return {key: value for key, value in counts.items() if value is not None}
 
 
 def _create_trace_file(directory, local_start):

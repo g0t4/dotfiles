@@ -157,6 +157,15 @@ def test_extract_usage_prefers_normalized_then_provider_counts():
     }
 
 
+def test_session_usage_can_come_from_flat_timings_alone():
+    from clanker_session import extract_usage
+
+    message = AIMessage(content="ok", response_metadata={
+        "backend": "muse-inference", "timings": {"cache_n": 248, "prompt_n": 1, "predicted_n": 8},
+    })
+    assert extract_usage(message) == {"prompt_tokens": 249, "completion_tokens": 8, "total_tokens": 257}
+
+
 def test_run_agent_reports_latest_usage_not_cumulative(shell, tmp_path):
     from langchain_core.messages import AIMessage
 

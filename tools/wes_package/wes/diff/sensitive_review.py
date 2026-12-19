@@ -160,7 +160,6 @@ def _gitleaks(repo, commit, additions):
 
 def _model_findings(profile, additions, redacted, extras):
     import httpx
-    from langchain_openai_compatible import ChatOpenAICompatible
     from langsmith import tracing_context
 
     from wes.ai.models import connect
@@ -168,7 +167,7 @@ def _model_findings(profile, additions, redacted, extras):
     options = profile.client_options()
     with httpx.Client(trust_env=False) as transport, tracing_context(enabled=False):
         client = connect(
-            profile.base_url, profile.model, client_class=ChatOpenAICompatible,
+            profile.base_url, profile.model,
             http_client=transport, **options,
         ).bind(response_format={"type": "json_object"})
         yield from _review_batches(client, profile.model, additions, redacted, extras)

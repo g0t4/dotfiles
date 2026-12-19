@@ -10,14 +10,11 @@ from wes.printing.print import make_console
 
 
 def walk_of_shame(prompt: str, *, width: int = 80) -> MessagePanel:
-    from langchain_openai_compatible import ChatOpenAICompatible
-
     model = connect(
         os.getenv("CLANKER_BASE_URL", "http://ask.lan:8014/v1"),
         os.getenv("CLANKER_MODEL"),
         os.getenv("CLANKER_API_KEY", "none"),
         "CLANKER_MODEL",
-        client_class=ChatOpenAICompatible,
         timeout=4,
         reasoning_effort="none",
         temperature=1,

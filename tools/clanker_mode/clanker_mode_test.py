@@ -395,6 +395,7 @@ def test_provider_http_tool_roundtrip(shell, tmp_path):
         assert [(r["turn_id"], r["round"]) for r in rounds] == [(1, 1), (1, 2), (2, 1)]
         for record in rounds:
             completion = AccumulatedCompletion.model_validate(record["completion"])
+            assert record["stats"] == completion.stats.model_dump(mode="json")
             assert len(completion.raw_chunks) == len(completion.client_timing.event_offsets_ms) == 3
         assert "raw_chunks" not in json.dumps(requests)
         tool_records = [

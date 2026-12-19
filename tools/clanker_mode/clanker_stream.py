@@ -9,15 +9,12 @@ from langchain_openai_compatible import acapture_completion, capture_completion
 class _Preview:
     def __init__(self, on_partial):
         self.on_partial = on_partial
-        self.pending = []
-        self.message = None
         self.next_preview = 0
         self.phase = None
 
-    def add(self, chunk):
+    def add(self, chunk, stream):
         if not self.on_partial:
             return
-        self.pending.append(chunk.model_copy(update={"response_metadata": {}}))
         if getattr(chunk, "tool_call_chunks", None):
             phase = ("tool", chunk.tool_call_chunks[-1]["index"])
         elif chunk.text:
@@ -27,17 +24,9 @@ class _Preview:
         else:
             return
         if phase != self.phase or monotonic() >= self.next_preview:
-            self.merge()
-            self.on_partial(self.message)
+            self.on_partial(stream.preview())
             self.phase = phase
             self.next_preview = monotonic() + 0.09
-
-    def merge(self):
-        if self.message is None:
-            self.message = self.pending.pop(0)
-        if self.pending:
-            self.message = self.message + self.pending
-            self.pending.clear()
 
 
 def _validated_answer(completion):
@@ -55,16 +44,9 @@ def _validated_answer(completion):
             valid.append({"type": "tool_call", "name": name, "args": parsed, "id": identifier})
         except (ValueError, TypeError) as error:
             invalid.append({"type": "invalid_tool_call", "name": name, "args": args, "id": identifier, "error": str(error)})
-    # Existing JSONL readers use these fields on the assistant message.
-    metadata = dict(message.response_metadata)
-    for event in completion.raw_chunks:
-        for key in ("timings", "metrics", "sglext", "usage"):
-            if event.get(key) is not None:
-                metadata[key] = event[key]
-    updates = {"response_metadata": metadata}
-    if message.additional_kwargs.get("tool_calls"):
-        updates.update(tool_calls=valid, invalid_tool_calls=invalid)
-    return message.model_copy(update=updates)
+    if not message.additional_kwargs.get("tool_calls"):
+        return message
+    return message.model_copy(update={"tool_calls": valid, "invalid_tool_calls": invalid})
 
 
 class StreamingRound:
@@ -81,7 +63,7 @@ class StreamingRound:
         try:
             with capture_completion(self.model.stream(messages)) as stream:
                 for chunk in stream:
-                    preview.add(chunk)
+                    preview.add(chunk, stream)
         finally:
             if self.on_trace and stream is not None:
                 self.on_trace(stream.get_trace())
@@ -95,7 +77,7 @@ class StreamingRound:
         try:
             async with acapture_completion(self.model.astream(messages)) as stream:
                 async for chunk in stream:
-                    preview.add(chunk)
+                    preview.add(chunk, stream)
         finally:
             if self.on_trace and stream is not None:
                 self.on_trace(stream.get_trace())
