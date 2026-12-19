@@ -18,17 +18,17 @@ class DesiredLink:
 
 def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
     home_dotconfig = home / ".config"
-    configs = repo / ".config"
+    repo_configs = repo / ".config"
     links = [
-        DesiredLink(home_dotconfig / "xonsh", configs / "xonsh", target_is_directory=True),
-        DesiredLink(home / ".inputrc", configs / "inputrc/.inputrc", target_is_directory=False),
-        DesiredLink(home / ".editrc", configs / "editrc/.editrc", target_is_directory=False),
-        DesiredLink(home_dotconfig / "tree-sitter/config.json", configs / "tree-sitter/config.json", target_is_directory=False),
-        DesiredLink(home_dotconfig / "bat", configs / "bat", target_is_directory=True),
+        DesiredLink(home_dotconfig / "xonsh", repo_configs / "xonsh", target_is_directory=True),
+        DesiredLink(home / ".inputrc", repo_configs / "inputrc/.inputrc", target_is_directory=False),
+        DesiredLink(home / ".editrc", repo_configs / "editrc/.editrc", target_is_directory=False),
+        DesiredLink(home_dotconfig / "tree-sitter/config.json", repo_configs / "tree-sitter/config.json", target_is_directory=False),
+        DesiredLink(home_dotconfig / "bat", repo_configs / "bat", target_is_directory=True),
         DesiredLink(home / ".grc", repo / ".grc", target_is_directory=True),
-        DesiredLink(home_dotconfig / "git/attributes", configs / "git/attributes", target_is_directory=False),
-        DesiredLink(home_dotconfig / "git/ignore", configs / "git/ignore", target_is_directory=False),
-        DesiredLink(home_dotconfig / "git/hooks", configs / "git/hooks", target_is_directory=True),
+        DesiredLink(home_dotconfig / "git/attributes", repo_configs / "git/attributes", target_is_directory=False),
+        DesiredLink(home_dotconfig / "git/ignore", repo_configs / "git/ignore", target_is_directory=False),
+        DesiredLink(home_dotconfig / "git/hooks", repo_configs / "git/hooks", target_is_directory=True),
         DesiredLink(
             home / "bin/git-commit-with-function-context",
             repo / "git/git-commit-with-function-context",
@@ -40,14 +40,14 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             target_is_directory=False,
         ),
         DesiredLink(home / "bin/git-tail", repo / "git/git-tail", target_is_directory=False),
-        DesiredLink(home_dotconfig / "lesskey", configs / "lesskey", target_is_directory=False),
-        DesiredLink(home_dotconfig / "uv/uv.toml", configs / "uv/uv.toml", target_is_directory=False),
-        DesiredLink(home_dotconfig / "fd/ignore", configs / "fd/ignore", target_is_directory=False),
-        DesiredLink(home_dotconfig / "dust/config.toml", configs / "dust/config.toml", target_is_directory=False),
+        DesiredLink(home_dotconfig / "lesskey", repo_configs / "lesskey", target_is_directory=False),
+        DesiredLink(home_dotconfig / "uv/uv.toml", repo_configs / "uv/uv.toml", target_is_directory=False),
+        DesiredLink(home_dotconfig / "fd/ignore", repo_configs / "fd/ignore", target_is_directory=False),
+        DesiredLink(home_dotconfig / "dust/config.toml", repo_configs / "dust/config.toml", target_is_directory=False),
         DesiredLink(home / ".bashrc", repo / "bash/.bashrc", target_is_directory=False),
         DesiredLink(home / ".bash_profile", repo / "bash/.bash_profile", target_is_directory=False),
         DesiredLink(home / ".bash_logout", repo / "bash/.bash_logout", target_is_directory=False),
-        DesiredLink(home_dotconfig / "ask-openai", configs / "ask-openai", target_is_directory=True),
+        DesiredLink(home_dotconfig / "ask-openai", repo_configs / "ask-openai", target_is_directory=True),
         DesiredLink(
             home / ".agents/skills", ask_openai_checkout(repo) / ".agents/global/skills", target_is_directory=True
         ),
@@ -55,9 +55,9 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
     ]
     if sys.platform == "darwin":
         links.extend([
-            DesiredLink(home / ".hammerspoon/init.lua", configs / "hammerspoon/init.lua", target_is_directory=False),
-            DesiredLink(home / ".hammerspoon/config", configs / "hammerspoon/config", target_is_directory=True),
-            DesiredLink(home_dotconfig / "ghostty/config", configs / "ghostty/config", target_is_directory=False),
+            DesiredLink(home / ".hammerspoon/init.lua", repo_configs / "hammerspoon/init.lua", target_is_directory=False),
+            DesiredLink(home / ".hammerspoon/config", repo_configs / "hammerspoon/config", target_is_directory=True),
+            DesiredLink(home_dotconfig / "ghostty/config", repo_configs / "ghostty/config", target_is_directory=False),
         ])
         iterm = home / "Library/Application Support/iTerm2"
         if iterm.is_dir():
@@ -67,7 +67,7 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
 
     if shutil.which("nvim"):
         nvim = home_dotconfig / "nvim"
-        nvim_source = configs / "nvim"
+        nvim_source = repo_configs / "nvim"
         links.extend([
             DesiredLink(nvim / "init.lua", nvim_source / "init.lua", target_is_directory=False),
             DesiredLink(nvim / "colors/wes.lua", nvim_source / "colors/wes.lua", target_is_directory=False),
@@ -79,9 +79,9 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             DesiredLink(nvim / "UltiSnips", nvim_source / "UltiSnips", target_is_directory=True),
         ])
     if shutil.which("zed"):
-        links.append(DesiredLink(home_dotconfig / "zed/settings.json", configs / "zed/settings.json", target_is_directory=False))
+        links.append(DesiredLink(home_dotconfig / "zed/settings.json", repo_configs / "zed/settings.json", target_is_directory=False))
     if shutil.which("zellij"):
-        links.append(DesiredLink(home_dotconfig / "zellij/config.kdl", configs / "zellij/config.kdl", target_is_directory=False))
+        links.append(DesiredLink(home_dotconfig / "zellij/config.kdl", repo_configs / "zellij/config.kdl", target_is_directory=False))
     if (home_dotconfig / "fish").is_dir():
         links.append(DesiredLink(home_dotconfig / "fish/config.fish", repo / "fish/config/config.fish", target_is_directory=False))
     if (home / ".ipython").is_dir():
