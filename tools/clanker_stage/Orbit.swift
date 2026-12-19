@@ -39,7 +39,9 @@ private class VectorArrow {
   }
 }
 
-final class OrbitLab: NSView {
+final class OrbitLab: NSView, InteractiveLab {
+  let instruction = "Why does doubling spin matter?\nCompare 2 and 3 at the same speed."
+  var onChange: (() -> Void)?
   static let height: CGFloat = 146
   private let radius = NSSlider()
   private let spin = NSSlider()

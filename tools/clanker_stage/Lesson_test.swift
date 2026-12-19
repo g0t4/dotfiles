@@ -3,6 +3,13 @@ import SceneKit
 @main
 struct LessonTest {
   static func main() {
+    for curve in Easing.allCases {
+      precondition(curve.position(0) == 0 && curve.position(1) == 1)
+    }
+    precondition(Easing.easeIn.position(0.5) == 0.25)
+    precondition(Easing.smooth.position(0.5) == 0.5)
+    precondition(Easing.overshoot.position(0.5) == 1.125)
+
     var wide = Orbit(radius: 2, spin: 1)
     var fast = Orbit(radius: 1, spin: 2)
     precondition(wide.speed == fast.speed && fast.inward == 2 * wide.inward)

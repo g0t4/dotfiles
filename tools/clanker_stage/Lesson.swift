@@ -35,6 +35,14 @@ struct LessonClock {
   }
 }
 
+protocol InteractiveLab: NSView {
+  var instruction: String { get }
+  var paused: Bool { get }
+  var onChange: (() -> Void)? { get set }
+  func handle(_ event: NSEvent) -> Bool
+  func tick()
+}
+
 private final class LessonCaption: NSTextField {
   override func resetCursorRects() {
     addCursorRect(bounds, cursor: .openHand)
@@ -51,12 +59,12 @@ final class LessonPanel: NSPanel {
   private let time = NSTextField(labelWithString: "")
   private var grabOffset: NSPoint?
   private let scenePanel: NSPanel
-  private let lab: OrbitLab?
+  private let lab: (any InteractiveLab)?
   private let hands: Hands
   private var clock = LessonClock(now: ProcessInfo.processInfo.systemUptime)
   private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-  init(scenePanel: NSPanel, hands: Hands, lab: OrbitLab? = nil) {
+  init(scenePanel: NSPanel, hands: Hands, lab: (any InteractiveLab)? = nil) {
     self.lab = lab
     self.scenePanel = scenePanel
     let frame = NSRect(
@@ -103,7 +111,7 @@ final class LessonPanel: NSPanel {
       time.isHidden = true
       box.addSubview(lab)
       caption.frame.origin.y += lab.frame.height
-      caption.stringValue = "Why does doubling spin matter?\nCompare 2 and 3 at the same speed."
+      lab.onChange = { [weak self] in self?.updateHints() }
       updateHints()
     } else {
       render()
@@ -190,6 +198,7 @@ final class LessonPanel: NSPanel {
 
   private func updateHints() {
     if let lab {
+      if caption.stringValue != lab.instruction { caption.stringValue = lab.instruction }
       hints.stringValue =
         isKeyWindow
         ? "Space \(lab.paused ? "play" : "pause")     C center     Esc close"
@@ -211,6 +220,7 @@ final class LessonPanel: NSPanel {
   func tick() {
     if let lab {
       lab.tick()
+
       return
     }
     guard !clock.paused else { return }

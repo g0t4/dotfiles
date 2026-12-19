@@ -14,6 +14,11 @@ let help = """
     Drag the caption to move the lesson or press C to center it.
     Click the caption to reclaim the keyboard after switching apps.
 
+  Compare two chairs moving over the same two seconds
+    ./stage easing
+    1 ease in    2 ease in and out    3 overshoot
+    Space pause    ← → step 0.1 s    M midpoint    R replay    C center    Esc close
+
   Explore circular motion with the chair
     ./stage orbit
     1 baseline    2 double radius    3 double spin
@@ -132,7 +137,7 @@ class Stage {
     panel.setFrameOrigin(NSPoint(x: max(frame.minX, x), y: y))
   }
 
-  func teach(lab: OrbitLab? = nil) {
+  func teach(lab: (any InteractiveLab)? = nil) {
     let extra = lab?.frame.height ?? 0
     panel.setContentSize(NSSize(width: 320, height: 404 + extra))
     view.frame.origin.y = 84 + extra
@@ -200,16 +205,20 @@ let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
 } else if args.count == 1 || (args.count == 2 && args[0] == "coordinates"),
-  ["live", "lesson", "coordinates", "pivot", "orbit"].contains(args[0])
+  ["live", "lesson", "coordinates", "pivot", "orbit", "easing"].contains(args[0])
     || Clip(rawValue: args[0]) != nil
 {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
-  if ["lesson", "coordinates", "pivot", "orbit"].contains(args[0]) {
+  if ["lesson", "coordinates", "pivot", "orbit", "easing"].contains(args[0]) {
     if args[0] == "coordinates" { stage.hands.showCoordinates(label: args.dropFirst().first) }
     if args[0] == "pivot" { stage.hands.showPivot() }
-    stage.teach(lab: args[0] == "orbit" ? OrbitLab(hands: stage.hands) : nil)
+    switch args[0] {
+    case "orbit": stage.teach(lab: OrbitLab(hands: stage.hands))
+    case "easing": stage.teach(lab: EasingLab(hands: stage.hands))
+    default: stage.teach()
+    }
   } else if stage.live {
     print("Clanker Stage   flip | turntable | here | at X Y | note TEXT | hide | status | quit")
     DispatchQueue.global().async {

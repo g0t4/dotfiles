@@ -47,7 +47,7 @@ Click the caption to regain keyboard control after switching apps.
 Only the caption and timeline accept clicks.
 
 Run the playback and scene reset checks with
-`swiftc Hands.swift Lesson.swift Orbit.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
+`swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
 
 ## Local and world coordinates
 
@@ -85,3 +85,18 @@ one color across settings. For radius r and angular speed ω, speed is rω
 and inward acceleration is rω², equivalently speed squared divided by r.
 Each setting describes steady circular motion. Changing a slider sets a
 new orbit instantly, without simulating the transition.
+
+## Animation timing
+
+Run `./stage easing`. Both chairs start and finish together. The left
+chair moves linearly. Each dot marks a position sampled every 0.2 seconds.
+Wider gaps mean more distance covered in the same amount of time.
+
+Press **M** to freeze at one second. Switch between **1** (ease in),
+**2** (smoothstep) and **3** (overshoot) without advancing the clock.
+Use **← →** to step 0.1 seconds or drag the slider. **Space** toggles
+playback, **R** replays, **C** centers and **Esc** closes.
+
+In [Easing.swift](Easing.swift), `position(t)` maps elapsed time as a
+fraction of the duration to a fraction of the trip. Overshoot allows that
+fraction to exceed 1 before settling back at the destination.
