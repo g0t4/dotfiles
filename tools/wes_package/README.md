@@ -545,6 +545,43 @@ wes-diff --replay markdown-table-column
 wes-diff -y --replay indent-extract
 ```
 
+Use `--syntax` for source colors in unified or side-by-side output. The
+`wes.syntax` Pygments lexer reads each side of a hunk separately, using its
+filename. Syntax outside the hunk (for example, the start of a multiline
+string) may be missing. Unknown extensions keep the normal diff colors.
+The signs or numbered gutters indicate additions and deletions. The
+background marks changed words.
+
+### Export a comparison
+
+```sh
+wes-diff -y --syntax before.py after.py
+wes-diff --syntax --staged
+wes-diff --json --algorithm histogram before.py after.py > comparison.json
+git diff --no-color | wes-diff --json --no-syntax
+wes-diff --json --ref HEAD~3..HEAD | jq '.patches[].hunks[].aligned[] | select(.kind == "replace")'
+```
+
+`--json` writes one versioned document, including for revision ranges.
+It keeps the usual exit codes and ignores terminal width and color settings.
+Version 1 has `settings`, optional path labels and a `patches` array.
+The algorithm reflects the explicit option or Git configuration. It is
+`null` for an existing patch. Each patch includes its heading, UTF-8 patch
+text (invalid bytes become replacement characters), and parsed hunks.
+Metadata-only changes such as binary diffs are retained in the patch text.
+
+- `git_rows` records original patch order with one-based old and new line
+  numbers. A missing side is null. Context rows have both numbers.
+- `aligned` contains Wes pairs with kind `equal`, `insert`, `delete` or
+  `replace`. Each present side has its number, original text, zero-based
+  `patch_row`, `no_newline`, `word_spans` and `syntax`.
+- Word ranges are `[start, end]` pairs. Syntax ranges carry `start`, `end`,
+  token name and RGB hex color. Both use zero-based Unicode code points
+  with exclusive ends, before tab expansion. Use `--no-syntax` or
+  `--no-word-diff` to skip a layer. Both are included by default in JSON.
+
+### Terminal output
+
 Color defaults to terminal output, and `--color always` also works through a
 pager. Redirected unified output preserves the patch bytes. Unified color uses
 the same Neovim queries as `highlight` and displays the original patch if those

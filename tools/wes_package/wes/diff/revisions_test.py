@@ -137,3 +137,17 @@ def test_whole_function_context_for_staged_and_range_paths(history, capsysbinary
     output = capsysbinary.readouterr().out
     assert output.count(b"\n def review():\n") == 2
     assert b"two.py" not in output
+
+
+def test_json_range_is_one_document_with_configured_algorithm(history, capsysbinary):
+    import json
+
+    history("config", "diff.algorithm", "patience")
+    assert main(["--json", "--ref", "start..review"]) == 0
+    result = json.loads(capsysbinary.readouterr().out)
+    assert result["settings"]["algorithm"] == "patience"
+    first, second, net = result["patches"]
+    assert first["heading"].endswith(" intermediate")
+    assert second["heading"].endswith(" final")
+    assert net["heading"] == "Net diff start..review"
+    assert "+result" in net["patch"] and "temporary" not in net["patch"]

@@ -21,6 +21,15 @@ EXAMPLES = dedent("""
         diff_two_commands 'printf before' 'printf after'  # Xonsh
     ```
 
+      Inspect source and export both alignment passes
+    ```xonsh
+        wes-diff -y --syntax before.py after.py
+        wes-diff --syntax --staged
+        wes-diff --json --algorithm patience before.py after.py > comparison.json
+        wes-diff --json --ref HEAD~3..HEAD | jq '.patches[].hunks[].aligned'
+        git diff --no-color | wes-diff --json --no-syntax
+    ```
+
       View an existing patch
     ```xonsh
         wes-diff -y changes.patch
@@ -104,6 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
+    parser.add_argument("--json", action="store_true", help="export Git rows, Wes pairs, word and syntax spans")
+    parser.add_argument("--syntax", action=argparse.BooleanOptionalAction,
+                        help="highlight source by filename (default: on for JSON, off for terminal output)")
     parser.add_argument("--word-diff", action=argparse.BooleanOptionalAction, default=True,
                         help="emphasize changed words in paired lines (default: on)")
     parser.add_argument("--label-before", help="display label for the first path")
@@ -138,6 +150,8 @@ def main(argv=None):
     if args.examples:
         print(_format_examples(args.color))
         return 0
+    if (args.json or args.syntax) and (args.capture or args.color_only or args.compare_case_viewers or args.compare_ref):
+        parser.error("--json and --syntax require a Wes diff, not a capture, viewer comparison or Git filter")
     if args.color_only and (args.paths or args.side_by_side or args.algorithm):
         parser.error("--color-only takes a unified patch on stdin")
     if args.compact_headers and not args.color_only:
@@ -163,7 +177,7 @@ def main(argv=None):
 
     labels = None
     if args.label_before is not None or args.label_after is not None:
-        if not (compare and args.side_by_side):
+        if not (compare and (args.side_by_side or args.json)):
             parser.error("path labels require a two-path side-by-side comparison")
         labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
     if args.width is not None and args.width <= 0:
@@ -178,6 +192,16 @@ def main(argv=None):
     if args.function_context and not generates_patch:
         parser.error("--function-context requires a new comparison")
 
+    def export(patches):
+        from .structured import render_json
+
+        sys.stdout.buffer.write(render_json(
+            patches, algorithm=args.algorithm, generated=generates_patch,
+            syntax=args.syntax is not False, word_diff=args.word_diff,
+            function_context=args.function_context, labels=labels,
+        ))
+        sys.stdout.flush()
+
     colored = _use_color(args.color)
     width = args.width or shutil.get_terminal_size().columns
     try:
@@ -191,12 +215,14 @@ def main(argv=None):
         if ref is not None:
             from .revisions import revision_patches
 
-            for index, (heading, patch) in enumerate(
-                revision_patches(
-                    ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
-                    function_context=args.function_context,
-                )
-            ):
+            patches = revision_patches(
+                ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
+                function_context=args.function_context,
+            )
+            if args.json:
+                export(patches)
+                return 0
+            for index, (heading, patch) in enumerate(patches):
                 heading = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in heading)
                 if index:
                     sys.stdout.buffer.write(b"\n")
@@ -221,8 +247,11 @@ def main(argv=None):
         else:
             patch = _read_patch(next(iter(args.paths), None))
 
-        sys.stdout.buffer.write(_render(patch, args, width, colored, labels=labels))
-        sys.stdout.flush()
+        if args.json:
+            export([(None, patch)])
+        else:
+            sys.stdout.buffer.write(_render(patch, args, width, colored, labels=labels))
+            sys.stdout.flush()
     except BrokenPipeError:
         with open(os.devnull, "wb") as sink:
             os.dup2(sink.fileno(), sys.stdout.fileno())
@@ -245,7 +274,12 @@ def _render(patch, args, width, colored, *, labels=None):
     if args.side_by_side:
         from .side_by_side import render_side_by_side
 
-        return render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff, labels=labels)
+        return render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff,
+                                   labels=labels, syntax=args.syntax)
+    if args.syntax and colored:
+        from .side_by_side import render_unified_syntax
+
+        return render_unified_syntax(patch, word_diff=args.word_diff)
     return render_patch(patch) if colored else patch
 
 

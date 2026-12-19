@@ -120,3 +120,34 @@ def highlight_source(
             raise
         result.lexer_error = str(error)
     return result
+
+
+def source_spans(lines: list[str], filename: str, colors: dict[str, str]):
+    """Return per-line source ranges without normalizing tabs or line endings."""
+    from bisect import bisect_right
+    from pygments.util import ClassNotFound
+
+    result = [[] for _ in lines]
+    if not lines:
+        return result
+    try:
+        lexer = source_lexer(filename=filename)
+    except ClassNotFound:
+        return result
+    style = style_for_lexer(lexer, colors, make_style(colors))
+    source = "\n".join(lines) + "\n"
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+    for start, token, value in lexer.get_tokens_unprocessed(source):
+        end = start + len(value)
+        row = bisect_right(starts, start) - 1
+        color = style.style_for_token(token)["color"]
+        while row < len(lines) and starts[row] < end:
+            left = max(start - starts[row], 0)
+            right = min(end - starts[row], len(lines[row]))
+            if left < right:
+                result[row].append(dict(start=left, end=right, token=str(token),
+                                        color=f"#{color}" if color else colors["text"]))
+            row += 1
+    return result

@@ -28,6 +28,7 @@ class Line:
     text: str
     patch_row: int
     no_newline: bool = False
+    syntax: list[dict] | None = None
 
 
 @dataclass
@@ -35,6 +36,8 @@ class Hunk:
     header: str
     old: list[Line]
     new: list[Line]
+    old_path: str | None = None
+    new_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,18 +46,32 @@ class FileHeading:
     role: str = "diff_header"
 
 
-def patch_sections(patch: str):
+def patch_sections(patch: str, *, syntax=False):
     """Yield metadata and hunks. Counts keep file markers out of hunk bodies."""
     hunk = None
+    old_path = new_path = None
+    colors = load_palette() if syntax else None
+
+    def finish(section):
+        if syntax:
+            from wes.syntax.highlighting import source_spans
+
+            for lines, path in ((section.old, section.old_path), (section.new, section.new_path)):
+                if path and lines:
+                    ranges = source_spans([line.text for line in lines], path, colors)
+                    for line, spans in zip(lines, ranges):
+                        line.syntax = spans
+        return section
+
     for row, text in enumerate(patch.removesuffix("\n").split("\n")):
         match = _HUNK.match(text)
         if match:
             if hunk is not None:
-                yield hunk
+                yield finish(hunk)
             ranges = [value[1:].partition(",") for value in match.groups()]
             numbers = [int(start) for start, _, _ in ranges]
             remaining = [int(count or "1") for _, _, count in ranges]
-            hunk = Hunk(text, [], [])
+            hunk = Hunk(text, [], [], old_path, new_path)
             previous = ()
             continue
         if hunk is not None:
@@ -70,11 +87,18 @@ def patch_sections(patch: str):
                     remaining[side] -= 1
                     numbers[side] += 1
                 continue
-            yield hunk
+            yield finish(hunk)
             hunk = None
+        if text.startswith("diff --git ") or _COMMIT.match(text):
+            old_path = new_path = None
+        elif text.startswith("--- "):
+            old_path = _patch_path(text, "a/")
+            new_path = None
+        elif text.startswith("+++ "):
+            new_path = new_patch_path(text)
         yield text
     if hunk is not None:
-        yield hunk
+        yield finish(hunk)
 
 
 def _indent(text: str) -> str:
@@ -142,28 +166,50 @@ def _visible(text):
     return _CONTROLS.sub(lambda match: f"\\x{ord(match[0]):02x}", text)
 
 
-def _word_panels(old, new, colors):
-    texts = [Text(style=colors["text"]), Text(style=colors["text"])]
+def word_spans(old, new):
+    """Half-open character ranges for each side of a paired edit."""
     indents = (_indent(old), _indent(new))
     shared = commonprefix(indents)
     old_words, new_words = (_WORDS.findall(text[len(indent):]) for text, indent in zip((old, new), indents))
     matcher = SequenceMatcher(
         None, old_words, new_words, autojunk=len(old_words) * len(new_words) > 10_000,
     )
+    changes = [[], []]
+    offsets = [len(indent) for indent in indents]
+    for side, offset in enumerate(offsets):
+        if offset > len(shared):
+            changes[side].append((len(shared), offset))
+    for change, lo, hi, start, end in matcher.get_opcodes():
+        for side, words in enumerate((old_words[lo:hi], new_words[start:end])):
+            left = offsets[side]
+            offsets[side] += sum(map(len, words))
+            if change != "equal" and words:
+                changes[side].append((left, offsets[side]))
+    return changes
+
+
+def _word_panels(old, new, colors):
+    texts = [Text(old, style=colors["text"]), Text(new, style=colors["text"])]
     styles = [
         f'{colors["diff_delete"]} on {colors.get("diff_text_bg", "#2d474f")}',
         f'{colors["diff_add"]} on {colors.get("diff_text_bg", "#2d474f")}',
     ]
-    for text, indent, style in zip(texts, indents, styles):
-        text.append(shared)
-        text.append(indent[len(shared):], style)
-    for change, lo, hi, start, end in matcher.get_opcodes():
-        texts[0].append("".join(old_words[lo:hi]), styles[0] if change != "equal" else None)
-        texts[1].append("".join(new_words[start:end]), styles[1] if change != "equal" else None)
+    for text, spans, style in zip(texts, word_spans(old, new), styles):
+        for start, end in spans:
+            text.stylize(style, start, end)
     return texts
 
 
 def _panels(old, new, colors, word_diff):
+    panels = _diff_panels(old, new, colors, word_diff)
+    for line, panel in zip((old, new), panels):
+        if line and line.syntax and panel.plain == line.text:
+            for span in line.syntax:
+                panel.stylize(span["color"], span["start"], span["end"])
+    return panels
+
+
+def _diff_panels(old, new, colors, word_diff):
     old_text = _visible(old.text) if old is not None else ""
     new_text = _visible(new.text) if new is not None else ""
     if old is not None and new is not None and old_text == new_text:
@@ -254,7 +300,11 @@ def _file_header(lines: list[str], labels: tuple[str, str] | None):
 
 
 def new_patch_path(header):
-    path = header.removeprefix("+++ ").split("\t", 1)[0]
+    return _patch_path(header, "b/")
+
+
+def _patch_path(header, prefix):
+    path = header[4:].split("\t", 1)[0]
     if path.startswith('"'):
         import ast
         try:
@@ -262,7 +312,7 @@ def new_patch_path(header):
             path = path.encode("latin-1").decode("utf-8")
         except (SyntaxError, ValueError):
             pass
-    return path.removeprefix("b/")
+    return path.removeprefix(prefix)
 
 
 def added_lines(patch):
@@ -287,17 +337,20 @@ def render_side_by_side(
     word_diff: bool = True,
     labels: tuple[str, str] | None = None,
     annotations: dict[tuple[str, int], list[str]] | None = None,
+    syntax: bool = False,
 ) -> bytes:
     if not patch:
         return patch
     rendered = _render_sections(
-        patch_sections(patch.decode("utf-8", errors="replace")),
+        patch_sections(patch.decode("utf-8", errors="replace"), syntax=syntax and colored),
         width=width, colored=colored, word_diff=word_diff, line_numbers=True, labels=labels, annotations=annotations,
     )
     if rendered is not None:
         return rendered
     from . import render_patch
 
+    if syntax and colored:
+        return render_unified_syntax(patch, word_diff=word_diff)
     return render_patch(patch) if colored else patch
 
 
@@ -447,3 +500,33 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
     append_file_metadata(metadata)
     console.print(output, end="", soft_wrap=True)
     return stream.getvalue().encode("utf-8")
+
+
+def render_unified_syntax(patch: bytes, *, word_diff: bool) -> bytes:
+    """Keep unified order, even when the second pass pairs nonadjacent rows."""
+    from . import render_patch
+
+    try:
+        source = patch.decode("utf-8")
+    except UnicodeDecodeError:
+        return patch
+    rows = source.split("\n")
+    output = render_patch(patch).decode().split("\n")
+    colors = _diff_colors()
+    console = Console(color_system="truecolor")
+    for hunk in patch_sections(source, syntax=True):
+        if not isinstance(hunk, Hunk):
+            continue
+        for pair in aligned_lines(hunk):
+            for line, panel in zip(pair, _panels(*pair, colors, word_diff)):
+                if not line or not line.syntax or panel.plain != line.text:
+                    continue
+                marker = rows[line.patch_row][0]
+                role = {"-": "diff_delete", "+": "diff_add", " ": "text"}[marker]
+                text = Text(marker, style=colors[role])
+                text.append(panel)
+                output[line.patch_row] = "".join(
+                    part.style.render(part.text) if part.style else part.text
+                    for part in text.render(console)
+                )
+    return "\n".join(output).encode()
