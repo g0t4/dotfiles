@@ -5,6 +5,8 @@ let help = """
 
   Learn how the hands work in seven short scenes
     ./stage lesson
+    ./stage compare              (compare Git matches before wes-diff realigns them)
+    1 repeated lines    2 equal edit counts    3 rn indentation    4 split hunks
     ./stage diff                 (trace wes-diff -y from files to tokens)
     ./stage coordinates    (local and world positions)
     ./stage coordinates ':wes:'    (counter-rotation with the falling-chair Genmoji)
@@ -207,22 +209,29 @@ class Stage {
 let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
-} else if args.count == 1 || (args.count == 2 && ["coordinates", "diff"].contains(args[0])),
-  ["live", "lesson", "coordinates", "pivot", "orbit", "easing", "diff"].contains(args[0])
+} else if args.count == 1
+  || (args.count == 2 && ["coordinates", "diff", "compare"].contains(args[0])),
+  ["live", "lesson", "coordinates", "pivot", "orbit", "easing", "diff", "compare"].contains(args[0])
     || Clip(rawValue: args[0]) != nil
 {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
-  if ["lesson", "coordinates", "pivot", "orbit", "easing", "diff"].contains(args[0]) {
+  if ["lesson", "coordinates", "pivot", "orbit", "easing", "diff", "compare"].contains(args[0]) {
     if args[0] == "coordinates" { stage.hands.showCoordinates(label: args.dropFirst().first) }
-    if args[0] == "diff" {
+    if ["diff", "compare"].contains(args[0]) {
       guard args.count == 2 else {
-        print("Run ./stage diff")
+        print("Run ./stage \(args[0])")
         exit(1)
       }
-      let lines = try JSONDecoder().decode([DiffLine].self, from: Data(args[1].utf8))
-      stage.hands.diffLesson = DiffLesson(stage.hands, lines: lines)
+      let data = Data(args[1].utf8)
+      if args[0] == "compare" {
+        let samples = try JSONDecoder().decode([Comparison].self, from: data)
+        stage.hands.diffLesson = DiffLesson(stage.hands, lines: [], samples: samples)
+      } else {
+        let lines = try JSONDecoder().decode([DiffLine].self, from: data)
+        stage.hands.diffLesson = DiffLesson(stage.hands, lines: lines)
+      }
     }
     if args[0] == "pivot" { stage.hands.showPivot() }
     switch args[0] {

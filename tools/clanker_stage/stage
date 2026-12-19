@@ -7,8 +7,8 @@ if [[ ! -x $binary || $source_dir/Hands.swift -nt $binary || $source_dir/Lesson.
     swiftc "$source_dir/Hands.swift" "$source_dir/Lesson.swift" "$source_dir/Orbit.swift" "$source_dir/Easing.swift" "$source_dir/Diff.swift" "$source_dir/main.swift" -o "$binary.$$"
     mv "$binary.$$" "$binary"
 fi
-if [[ ${1:-} == diff && $# == 1 ]]; then
-    tiles=$("$source_dir/../../.venv/bin/python" "$source_dir/diff_lesson.py")
-    exec "$binary" diff "$tiles"
+if [[ $# == 1 && ( $1 == diff || $1 == compare ) ]]; then
+    tiles=$("$source_dir/../../.venv/bin/python" "$source_dir/diff_lesson.py" "$1")
+    exec "$binary" "$1" "$tiles"
 fi
 exec "$binary" "$@"

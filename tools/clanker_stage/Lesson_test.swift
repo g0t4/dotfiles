@@ -19,6 +19,13 @@ struct LessonTest {
     fast.advance(.pi / 2)
     precondition(fast.angle == 0)
 
+    var chapters = LessonClock(now: 0, length: 140)
+    chapters.seek(105, now: 1)
+    chapters.step(-1, now: 1)
+    precondition(chapters.position == 100)
+    chapters.tick(42)
+    precondition(chapters.paused && chapters.position == 140)
+
     var clock = LessonClock(now: 0)
     clock.tick(12)
     clock.step(-1, now: 12)

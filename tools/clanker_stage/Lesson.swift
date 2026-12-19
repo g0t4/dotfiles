@@ -1,35 +1,38 @@
 import AppKit
 
 struct LessonClock {
-  static let length = 35.0
+  let length: Double
   private(set) var position = 0.0
   private(set) var paused = false
   private var last: Double
 
-  init(now: Double) { last = now }
+  init(now: Double, length: Double = 35) {
+    last = now
+    self.length = length
+  }
 
   mutating func tick(_ now: Double) {
     if !paused {
-      position = min(Self.length, position + now - last)
-      paused = position >= Self.length
+      position = min(length, position + now - last)
+      paused = position >= length
     }
     last = now
   }
 
   mutating func toggle(_ now: Double) {
     last = now
-    if position >= Self.length { position = 0 }
+    if position >= length { position = 0 }
     paused.toggle()
   }
 
   mutating func seek(_ seconds: Double, now: Double) {
-    position = min(Self.length, max(0, seconds))
-    if position == Self.length { paused = true }
+    position = min(length, max(0, seconds))
+    if position == length { paused = true }
     last = now
   }
 
   mutating func step(_ direction: Int, now: Double) {
-    let start = floor(min(position, Self.length.nextDown) / 5) * 5
+    let start = floor(min(position, length.nextDown) / 5) * 5
     let replay = direction < 0 && position - start >= 0.8
     seek(replay ? start : start + Double(direction) * 5, now: now)
   }
@@ -55,16 +58,19 @@ final class LessonPanel: NSPanel {
   private let caption = LessonCaption(labelWithString: "")
   private let hints = NSTextField(labelWithString: "")
   private let slider = NSSlider(
-    value: 0, minValue: 0, maxValue: LessonClock.length, target: nil, action: nil)
+    value: 0, minValue: 0, maxValue: 35, target: nil, action: nil)
   private let time = NSTextField(labelWithString: "")
   private var grabOffset: NSPoint?
   private let scenePanel: NSPanel
   private let lab: (any InteractiveLab)?
   private let hands: Hands
-  private var clock = LessonClock(now: ProcessInfo.processInfo.systemUptime)
+  private var clock: LessonClock
   private var now: Double { ProcessInfo.processInfo.systemUptime }
 
   init(scenePanel: NSPanel, hands: Hands, lab: (any InteractiveLab)? = nil) {
+    self.clock = LessonClock(
+      now: ProcessInfo.processInfo.systemUptime,
+      length: hands.diffLesson?.duration ?? 35)
     self.lab = lab
     self.scenePanel = scenePanel
     let width = scenePanel.frame.width
@@ -100,6 +106,7 @@ final class LessonPanel: NSPanel {
     time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
     time.frame = NSRect(x: width - 80, y: 4, width: 78, height: 18)
     slider.frame = NSRect(x: 10, y: 3, width: width - 94, height: 22)
+    slider.maxValue = clock.length
     slider.isContinuous = true
     slider.target = self
     slider.action = #selector(scrub)
@@ -172,6 +179,12 @@ final class LessonPanel: NSPanel {
               y: bounds.midY - scenePanel.frame.height / 2), on: screen)
         }
         return
+      case 18, 19, 20, 21:
+        guard clock.length > 35 else {
+          super.sendEvent(event)
+          return
+        }
+        clock.seek(35 * Double(event.keyCode - 18), now: now)
       case 53:
         NSApp.terminate(nil)
         return
@@ -206,10 +219,11 @@ final class LessonPanel: NSPanel {
         : "Click the title for keyboard controls"
       return
     }
-    let action = clock.position == LessonClock.length ? "replay" : clock.paused ? "play" : "pause"
+    let chapters = clock.length > 35 ? "1–4 sample    " : ""
+    let action = clock.position == clock.length ? "replay" : clock.paused ? "play" : "pause"
     hints.stringValue =
       isKeyWindow
-      ? "← back   → next   Space \(action)   C center   Esc close"
+      ? "\(chapters)← back   → next   Space \(action)   C center   Esc close"
       : "Click here for keyboard controls"
   }
 
@@ -230,7 +244,11 @@ final class LessonPanel: NSPanel {
   }
 
   private func render() {
-    let text = hands.lessonFrame(min(clock.position, LessonClock.length.nextDown))!
+    // A paused step should show all links immediately, before any animation.
+    let position =
+      clock.paused && clock.length > 35 && clock.position.truncatingRemainder(dividingBy: 5) == 0
+        && clock.position < clock.length ? clock.position + 1.4 : clock.position
+    let text = hands.lessonFrame(min(position, clock.length.nextDown))!
     if caption.stringValue != text { caption.stringValue = text }
     let offset: CGFloat = clock.paused ? 26 : 0
     if frame.height != 76 + offset {
@@ -244,7 +262,7 @@ final class LessonPanel: NSPanel {
     time.isHidden = !clock.paused
     if clock.paused {
       slider.doubleValue = clock.position
-      time.stringValue = String(format: "%.1f / 35 s", clock.position)
+      time.stringValue = String(format: "%.1f / %.0f s", clock.position, clock.length)
     }
     updateHints()
   }

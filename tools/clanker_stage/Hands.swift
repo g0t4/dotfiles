@@ -159,7 +159,7 @@ class Hands {
 extension Hands {
   func lessonFrame(_ time: Double) -> String? {
     let step = Int(time / 5)
-    guard step < 7 else { return nil }
+    guard step < 7 || diffLesson != nil else { return nil }
     let phase = (time - Double(step) * 5) / 5
     let wave = (1 - cos(phase * 2 * .pi)) / 2
     SCNTransaction.begin()

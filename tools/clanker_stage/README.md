@@ -125,3 +125,28 @@ printf 'def run():\n    log()\n    load()\n    retries = 5\n    send()\n    clos
 .venv/bin/wes-diff "$sample/old.py" "$sample/new.py"
 .venv/bin/wes-diff -y "$sample/old.py" "$sample/new.py"
 ```
+
+## Compare Git algorithms
+
+Run `./stage compare` to replay all four examples. Press **1–4** to jump
+to a sample, **Space** to pause and scrub, and **← →** to step. Each
+chapter shows the inputs, Git's three choices, an overlay, a closer look
+at the disagreement and the alignment after `wes-diff -y`.
+
+A colored link joins an old line to the new line Git kept. In the overlay,
+blue is Myers, mint is Patience and orange is Histogram. A single algorithm's
+links preserve order, so crossing links represent competing interpretations.
+The final view shows which lines the renderer paired after ignoring leading
+indentation. The lesson compares actual rendered bytes at 120 columns.
+
+1. Repeated calls. Keeping the two ticks or the unique save gives different edit counts.
+2. Five letters. All three patches have the same size and keep different subsequences.
+3. The built-in `indent-grouped` fixture uses the body of the Xonsh rn command
+   with four extra spaces. The diagram selects six rows from the 59-line inputs.
+   The counts use all rows. The suffix sp counts leading spaces.
+4. Seven ticks. With Git's default three context lines, Myers leaves one
+   unchanged tick between hunks. A renderer working hunk by hunk never sees it.
+
+The examples were verified with Git 2.54.0 and three context lines.
+To inspect the line pairs and hunk counts from this checkout, run
+`../../.venv/bin/python diff_lesson.py compare | jq '.[] | {runs, same}'`.

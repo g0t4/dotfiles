@@ -1,4 +1,4 @@
-from diff_lesson import example
+from diff_lesson import comparison, comparisons, example
 
 
 def test_lesson_matches_the_edit_it_narrates():
@@ -10,3 +10,20 @@ def test_lesson_matches_the_edit_it_narrates():
     assert rows[2, 0]["patch"] == rows[2, 1]["patch"]
     assert rows[2, 0]["text"].strip() == "load()"
     assert [t["text"][a:b] for t in tiles for a, b in t["spans"]] == ["2", "5"]
+
+
+def test_gits_choices_match_the_walkthrough():
+    calls, letters, rn, split = comparisons()
+    assert [run["pairs"] for run in calls["runs"]] == [[[2, 1], [3, 2]], [[1, 3]], [[1, 3]]]
+    assert ["".join(letters["old"][a-1] for a, _ in run["pairs"])
+            for run in letters["runs"]] == ["ACA", "ACD", "ABD"]
+    myers, patience, histogram = rn["runs"]
+    assert [46, 56] in myers["pairs"] and [46, 56] in patience["pairs"]
+    assert [27, 43] in patience["pairs"] and [46, 37] in histogram["pairs"]
+    assert all(run["aligned"] == [[i, i] for i in range(1, 60)] for run in rn["runs"])
+    assert calls["same"] and letters["same"] and rn["same"]
+    assert not split["same"]
+    assert [run["hunks"] for run in split["runs"]] == [2, 1, 1]
+    assert [[5, 4] in run["aligned"] for run in split["runs"]] == [False, True, True]
+    six = comparison(["save()"] + ["tick()"] * 6, ["tick()"] * 6 + ["save()"])
+    assert six["same"] and all(run["hunks"] == 1 for run in six["runs"])
