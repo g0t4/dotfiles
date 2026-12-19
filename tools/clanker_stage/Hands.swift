@@ -152,3 +152,57 @@ class Hands {
     SCNTransaction.commit()
   }
 }
+
+// A lesson owns its scene for the entire run, so it can dissect the real rig.
+extension Hands {
+  func lessonFrame(_ time: Double) -> String? {
+    let step = Int(time / 5)
+    guard step < 7 else { return nil }
+    let phase = (time - Double(step) * 5) / 5
+    let wave = (1 - cos(phase * 2 * .pi)) / 2
+    SCNTransaction.begin()
+    SCNTransaction.disableActions = true
+    defer { SCNTransaction.commit() }
+    pose(step == 6 ? phase * 2.55 : 1.3)
+    let hand = hands[0]
+    let finger = hand.fingers[2]
+    let colors = [gold, NSColor.systemPink, mint]
+    for (i, joint) in finger.enumerated() {
+      let shape = joint.childNodes.first { $0.geometry != nil }!
+      shape.scale = step < 4 && i == 2 ? SCNVector3(0.975, 0.975, 0.975) : SCNVector3(1, 1, 1)
+      shape.geometry!.firstMaterial!.diffuse.contents = step < 4 ? colors[i] : gold
+      shape.position.z = step == 0 ? CGFloat(i - 1) * 0.84 * (1 - min(phase * 1.35, 1)) : 0
+    }
+    hands[1].root.isHidden = step < 5
+    for node in hand.root.childNodes { node.isHidden = step < 3 && node !== finger[0] }
+    camera.camera!.orthographicScale = step < 3 ? 1.58 : 2.76
+    if step < 3 {
+      hand.root.position = SCNVector3(step == 2 ? 0.40 : -0.2, -1.23, 0)
+      hand.root.eulerAngles = SCNVector3(0, -1.2, 0)
+      if step == 1 { finger[2].eulerAngles.x = 1.65 * wave }
+      if step == 2 { finger[0].eulerAngles.x = 1.15 * wave }
+    } else if step < 5 {
+      hand.root.position.x = 0
+      if step == 3 { hand.root.eulerAngles.y += wave * .pi * 2 }
+    }
+    if step == 4 {
+      let light = scene.rootNode.childNodes.first { $0.light?.type == .directional }!
+      light.position = SCNVector3(-4 + 8 * wave, 7 - 11 * wave, 5)
+      light.look(at: SCNVector3Zero)
+    }
+    if step >= 5 {
+      let angle = step == 5 ? wave * 1.24 : 0
+      camera.position = SCNVector3(10 * sin(angle), 0.18, 10 * cos(angle))
+      camera.look(at: SCNVector3(0, 0.18, 0))
+    }
+    return [
+      "1   Geometry\nThree capsules make one finger.",
+      "2   Rotate the last joint\nOnly the mint tip moves.",
+      "3   Rotate the first joint\nIt carries both children with it.",
+      "4   Rotate the hand\nEvery finger comes along.",
+      "5   Move one light\nWatch the shadows on the palm.",
+      "6   Orbit the camera\nBoth hands stay put in the scene.",
+      "7   Animation\nChange those angles over time.",
+    ][step]
+  }
+}

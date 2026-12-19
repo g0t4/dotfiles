@@ -25,3 +25,15 @@ Use `status` to inspect the panel, `hide` to dismiss it or `quit` to exit.
 The floating panel ignores clicks. It stays at a screen location across Spaces,
 including when you switch apps. It samples pointer position at launch and on
 `here`. It has no knowledge of the underlying window, selection or caret.
+
+## See the scene graph in motion
+
+Run `./stage lesson` for a 35-second walkthrough beside the pointer.
+It takes apart the actual middle finger, then changes one thing at a time.
+Watch the mint tip when the gold base rotates. The tip keeps its position
+relative to the pink segment even as it moves across the screen. That is
+the central idea of a scene graph. Each node lives in its parent's space.
+
+The last scenes move the light and the camera separately. SceneKit renders
+the view through that camera. AppKit places the resulting view on the desktop
+and draws the captions.

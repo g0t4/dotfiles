@@ -3,6 +3,9 @@ import SceneKit
 let help = """
   Run from tools/clanker_stage
 
+  Learn how the hands work in seven short scenes
+    ./stage lesson
+
   Show a reaction by the pointer
     ./stage flip
     ./stage turntable
@@ -116,6 +119,22 @@ class Stage {
     panel.setFrameOrigin(NSPoint(x: max(frame.minX, x), y: y))
   }
 
+  func teach() {
+    note.isHidden = false
+    note.stringValue = hands.lessonFrame(0)!
+    panel.orderFrontRegardless()
+    let start = ProcessInfo.processInfo.systemUptime
+    timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [self] timer in
+      guard let caption = hands.lessonFrame(ProcessInfo.processInfo.systemUptime - start) else {
+        timer.invalidate()
+        NSApp.terminate(nil)
+        return
+      }
+      if caption != note.stringValue { note.stringValue = caption }
+      view.needsDisplay = true
+    }
+  }
+
   func play(_ clip: Clip) {
     timer?.invalidate()
     clip.draw(hands, 0)
@@ -171,11 +190,13 @@ class Stage {
 let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
-} else if args.count == 1, args[0] == "live" || Clip(rawValue: args[0]) != nil {
+} else if args.count == 1, ["live", "lesson"].contains(args[0]) || Clip(rawValue: args[0]) != nil {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
-  if stage.live {
+  if args[0] == "lesson" {
+    stage.teach()
+  } else if stage.live {
     print("Clanker Stage   flip | turntable | here | at X Y | note TEXT | hide | status | quit")
     DispatchQueue.global().async {
       while let line = readLine() { DispatchQueue.main.async { stage.command(line) } }
