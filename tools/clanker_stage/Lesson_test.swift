@@ -34,15 +34,29 @@ struct LessonTest {
 
     let tagged = Hands()
     tagged.showCoordinates(label: ":wes:")
-    let text = tagged.scene.rootNode.childNodes(passingTest: { node, _ in
-      node.geometry is SCNText
+    let sticker = tagged.scene.rootNode.childNodes(passingTest: { node, _ in
+      node.geometry is SCNPlane
     }).first!
     for (time, expected) in [(7.5, -1.0), (22.5, 0.0), (32.5, 1.0), (22.5, 0.0)] {
       _ = tagged.lessonFrame(time)
-      let right = text.convertVector(SCNVector3(1, 0, 0), to: nil)
+      let right = sticker.convertVector(SCNVector3(1, 0, 0), to: nil)
       let angle = atan2(right.y, right.x)
       precondition(abs(angle - expected * .pi / 2) < 0.001)
     }
+
+    let pivot = Hands()
+    pivot.showPivot()
+    let chair = pivot.scene.rootNode.childNodes(passingTest: { node, _ in
+      node.geometry is SCNPlane
+    }).first!
+    precondition(chair.geometry?.firstMaterial?.diffuse.contents is NSImage)
+    _ = pivot.lessonFrame(15)
+    let wheel = chair.parent!.worldPosition
+    let center = chair.worldPosition
+    _ = pivot.lessonFrame(17.5)
+    precondition(
+      chair.parent!.worldPosition.x == wheel.x && chair.parent!.worldPosition.y == wheel.y)
+    precondition(chair.worldPosition.x > center.x + 1)
 
     let hands = Hands()
     let camera = hands.camera.transform

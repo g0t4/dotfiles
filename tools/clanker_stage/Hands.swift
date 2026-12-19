@@ -164,7 +164,7 @@ extension Hands {
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
     defer { SCNTransaction.commit() }
-    if let coordinates { return coordinates.draw(step, wave: wave) }
+    if let coordinates { return coordinates.draw(step, wave: wave, phase: phase) }
     pose(step == 6 ? phase * 2.55 : 1.3)
     let hand = hands[0]
     let finger = hand.fingers[2]
@@ -210,6 +210,10 @@ extension Hands {
 }
 
 extension Hands {
+  func showPivot() {
+    showCoordinates()
+    coordinates?.showChair()
+  }
   func showCoordinates(label: String? = nil) {
     for hand in hands { hand.root.isHidden = true }
     camera.position = SCNVector3(0, 0, 10)
@@ -267,11 +271,23 @@ private final class CoordinateLesson {
     attached = ring(tip, 0.28, mint)
   }
 
+  private var chair: ChairLesson?
+  func showChair() {
+    pivot.isHidden = true
+    fixed.isHidden = true
+    chair = ChairLesson(pivot.parent!)
+  }
+
   private var badge: SCNNode?
 
   func attach(_ label: String) {
     let anchor = tip.part()
     badge = anchor
+    if [":wes:", ":person-falling-off-chair-laughing:"].contains(label) {
+      pivot.scale = SCNVector3(0.8, 0.8, 0.8)
+      _ = anchor.wesSticker(size: 2, height: 0.65)
+      return
+    }
     let text = SCNText(string: label, extrusionDepth: 0)
     text.font = .monospacedSystemFont(ofSize: 24, weight: .heavy)
     text.flatness = 0.1
@@ -287,7 +303,8 @@ private final class CoordinateLesson {
     for node in [letters, plate, pin] { node.geometry?.firstMaterial?.lightingModel = .constant }
   }
 
-  func draw(_ step: Int, wave: Double) -> String {
+  func draw(_ step: Int, wave: Double, phase: Double) -> String {
+    if let chair { return chair.draw(step, wave: wave, phase: phase) }
     if let badge {
       fixed.isHidden = true
       attached.isHidden = true
@@ -300,7 +317,7 @@ private final class CoordinateLesson {
       let correction = Int((undo * 90).rounded())
       return [
         "1   Move the parent\nSlide the finger. The tag follows.",
-        "2   It inherits rotation too\nWatch the letters tilt with the tip.",
+        "2   It inherits rotation too\nWatch the tag tilt with the tip.",
         "3   Hold a quarter turn\nFinger −90°    Local 0°    Result −90°",
         "4   Turn just the tag back\nFinger −90°    Local +\(correction)°    Result \(correction-90)°",
         "5   Cancel the turn as it happens\nFinger −\(degrees)°    Local +\(correction)°    Result 0°",
@@ -326,6 +343,67 @@ private final class CoordinateLesson {
       "5   Pin orange to the world\nThe finger leaves the ring behind.",
       "6   Pin mint to the fingertip\nThe ring rides along.",
       "7   Same start. Different parents.\nOrange stays. Mint follows the tip.",
+    ][step]
+  }
+}
+
+extension SCNNode {
+  fileprivate func wesSticker(size: CGFloat, height: CGFloat) -> SCNNode {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .appendingPathComponent("../clanker_mode/assets/person-falling-off-chair-laughing.png")
+    let sticker = part(SCNPlane(width: size, height: size), 0, height, 0.58)
+    let material = sticker.geometry!.firstMaterial!
+    material.diffuse.contents = NSImage(contentsOf: url)
+    material.lightingModel = .constant
+    return sticker
+  }
+}
+
+private final class ChairLesson {
+  let hinge: SCNNode
+  let chair: SCNNode
+  let center: SCNNode
+  var trail = [SCNNode]()
+  init(_ world: SCNNode) {
+    hinge = world.part()
+    chair = hinge.wesSticker(size: 2.75, height: 0)
+    chair.eulerAngles.z = .pi / 2
+    func dot(_ node: SCNNode, _ radius: CGFloat, _ color: NSColor) -> SCNNode {
+      let n = node.part(SCNSphere(radius: radius), 0, 0, 1, color)
+      n.geometry!.firstMaterial!.lightingModel = .constant
+      return n
+    }
+    _ = dot(hinge, 0.112, mint)
+    center = dot(chair, 0.084, .systemOrange)
+    for i in 0...18 {
+      let a = CGFloat(i) * .pi / 36
+      let n = dot(world, 0.032, .systemOrange)
+      n.position = SCNVector3(
+        0.06 - 0.71 * cos(a) + 1.09 * sin(a), -1.04 + 0.71 * sin(a) + 1.09 * cos(a), 0.88)
+      trail.append(n)
+    }
+  }
+
+  func draw(_ step: Int, wave: Double, phase: Double) -> String {
+    let ease = (1 - cos(phase * .pi)) / 2
+    let progress = step == 2 ? ease : step > 2 ? 1.0 : 0
+    let turn = step == 0 || step == 2 ? 0 : step == 6 ? 1 - ease : step == 5 ? ease : wave
+    let x = 0.71 * progress
+    let y = -1.09 * progress
+    hinge.position = SCNVector3(-0.65 + x, 0.05 + y, 0)
+    chair.position = SCNVector3(-x, -y, 0.58)
+    hinge.eulerAngles.z = -turn * .pi / 2
+    center.isHidden = step < 4
+    for (i, n) in trail.enumerated() { n.isHidden = step < 4 || Double(i) > turn * 18 }
+    let angle = Int((turn * 90).rounded())
+    return [
+      "1   Meet the pivot\nMint marks the center of rotation.",
+      "2   Spin around the center\nClockwise \(angle)°   ·   Watch the wheels.",
+      "3   Move the pivot to a wheel\nOnly the mint dot moves.",
+      "4   Same turn, new pivot\nClockwise \(angle)°   ·   Wheel fixed.",
+      "5   Track the orange center\nIt travels in a circular arc.",
+      "6   A quarter turn is π/2 radians\n\(angle)°   ≈   \(String(format:"%.2f",turn * .pi/2)) radians",
+      "7   Undo the fall\n\(angle)° from upright   ·   Same pivot.",
     ][step]
   }
 }
