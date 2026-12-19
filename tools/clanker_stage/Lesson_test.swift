@@ -23,6 +23,14 @@ struct LessonTest {
     clock.toggle(101)
     precondition(!clock.paused && clock.position == 0)
 
+    let coordinates = Hands()
+    coordinates.showCoordinates()
+    let shifted = coordinates.lessonFrame(12.5)
+    precondition(shifted?.contains("Local (0, 2)    World (2.0, 2.0)") == true)
+    precondition(coordinates.lessonFrame(17.5)?.contains("Local (0, 2)    World (2.0, 0.0)") == true)
+    _ = coordinates.lessonFrame(32.5)
+    precondition(coordinates.lessonFrame(12.5) == shifted)
+
     let hands = Hands()
     let camera = hands.camera.transform
     let lights = hands.scene.rootNode.childNodes.filter { $0.light != nil }

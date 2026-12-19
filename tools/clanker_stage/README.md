@@ -48,3 +48,11 @@ Only the caption and timeline accept clicks.
 
 Run the playback and scene reset checks with
 `swiftc Hands.swift Lesson.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
+
+## Local and world coordinates
+
+Run `./stage coordinates` for the next lesson. Pause halfway through the
+quarter turn in scene 4. The white tip is always two units along the
+finger's own Y axis. Its position in the grid changes as the base rotates.
+In scene 7, the orange ring belongs to the world and the mint ring belongs
+to the tip. Their parents determine which motion they inherit.

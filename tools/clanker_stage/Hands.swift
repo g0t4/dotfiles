@@ -117,6 +117,7 @@ class Hands {
   let scene = SCNScene()
   let camera = SCNNode()
   private var hands = [Hand]()
+  private var coordinates: CoordinateLesson?
   init() {
     camera.camera = SCNCamera()
     camera.camera!.usesOrthographicProjection = true
@@ -163,6 +164,7 @@ extension Hands {
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
     defer { SCNTransaction.commit() }
+    if let coordinates { return coordinates.draw(step, wave: wave) }
     pose(step == 6 ? phase * 2.55 : 1.3)
     let hand = hands[0]
     let finger = hand.fingers[2]
@@ -203,6 +205,86 @@ extension Hands {
       "5   Move one light\nWatch the shadows on the palm.",
       "6   Orbit the camera\nBoth hands stay put in the scene.",
       "7   Animation\nChange those angles over time.",
+    ][step]
+  }
+}
+
+extension Hands {
+  func showCoordinates() {
+    for hand in hands { hand.root.isHidden = true }
+    camera.position = SCNVector3(0, 0, 10)
+    camera.camera!.orthographicScale = 3.1
+    coordinates = CoordinateLesson(scene.rootNode, finger: hands[0].fingers[2])
+  }
+}
+
+private final class CoordinateLesson {
+  let pivot: SCNNode
+  let tip: SCNNode
+  let fixed: SCNNode
+  let attached: SCNNode
+
+  init(_ world: SCNNode, finger: [SCNNode]) {
+    func flat(_ node: SCNNode) {
+      node.geometry?.firstMaterial?.lightingModel = .constant
+    }
+    flat(world.part(SCNBox(width: 6, height: 6, length: 0.4, chamferRadius: 0.2), 0, 0, -0.7, ink))
+    for i in -2...2 {
+      let color = NSColor.white.withAlphaComponent(i == 0 ? 0.5 : 0.17)
+      flat(
+        world.part(
+          SCNBox(width: 5.8, height: 0.019, length: 0.01, chamferRadius: 0), 0, CGFloat(i), -0.43,
+          color))
+      flat(
+        world.part(
+          SCNBox(width: 0.019, height: 5.8, length: 0.01, chamferRadius: 0), CGFloat(i), 0, -0.42,
+          color))
+    }
+    pivot = world.part()
+    let base = finger[0]
+    pivot.addChildNode(base)
+    base.transform = SCNMatrix4Identity
+    for (i, joint) in finger.enumerated() {
+      joint.eulerAngles = SCNVector3Zero
+      joint.childNodes.first { $0.geometry != nil }?.geometry?.firstMaterial?.diffuse.contents =
+        [gold, NSColor.systemPink, mint][i]
+    }
+    // Normalize the length from the base pivot to the tip to two grid units.
+    let length = finger[2].convertPosition(SCNVector3(0, 0.36 * 1.08 + 0.218, 0), to: base).y
+    base.scale = SCNVector3(2 / length, 2 / length, 2 / length)
+    flat(pivot.part(SCNSphere(radius: 0.105), 0, 0, 0.28, .white))
+    tip = pivot.part(nil, 0, 2, 0)
+    flat(tip.part(SCNSphere(radius: 0.075), 0, 0, 0.27, .white))
+    func ring(_ parent: SCNNode, _ radius: CGFloat, _ color: NSColor) -> SCNNode {
+      let node = parent.part(SCNTorus(ringRadius: radius, pipeRadius: 0.044), 0, 0, 0.4, color)
+      node.eulerAngles.x = .pi / 2
+      flat(node)
+      return node
+    }
+    fixed = ring(world, 0.37, .systemOrange)
+    fixed.position.y = 2
+    attached = ring(tip, 0.28, mint)
+  }
+
+  func draw(_ step: Int, wave: Double) -> String {
+    let shift = step == 0 ? -2 * wave : step == 2 || step == 4 || step == 5 ? 2 * wave : 0
+    pivot.position.x = shift
+    pivot.eulerAngles.z = step == 3 || step == 6 ? -.pi / 2 * wave : 0
+    fixed.isHidden = step < 4 || step == 5
+    attached.isHidden = step < 5 && step != 1
+    attached.scale = SCNVector3(1, 1, 1)
+    if step == 1 { attached.scale = SCNVector3(1 + wave, 1, 1 + wave) }
+    let point = tip.worldPosition
+    let readout = String(
+      format: "Local (0, 2)    World (%.1f, %.1f)", max(0, point.x), max(0, point.y))
+    return [
+      "1   World space\nEach square is one unit wide.",
+      "2   Local space\nThe tip is 2 units above its base.",
+      "3   Slide the base to the right\n" + readout,
+      "4   Turn the base 90°\n" + readout,
+      "5   Pin orange to the world\nThe finger leaves the ring behind.",
+      "6   Pin mint to the fingertip\nThe ring rides along.",
+      "7   Same start. Different parents.\nOrange stays. Mint follows the tip.",
     ][step]
   }
 }
