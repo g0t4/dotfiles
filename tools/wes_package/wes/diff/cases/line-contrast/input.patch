@@ -1,0 +1,16 @@
+diff --git a/orders.py b/orders.py
+--- a/orders.py
++++ b/orders.py
+@@ -1,10 +1,10 @@
+ def checkout(cart):
+     user = cart.owner
+-    log.debug(user)
+     items = cart.items
+     total = price(items)
+     if total > 0:
+-        charge(user, total, retries=2)
++        charge(user, total, retries=5)
+         save(cart)
++        send_receipt(user)
+     cart.clear()
+     return total

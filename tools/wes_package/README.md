@@ -567,6 +567,29 @@ wes-diff -y --syntax --line-bg --dim-context --ref HEAD
 If a language is missing, check the filename mapping in `wes.syntax` first.
 A future `--language` override could handle inputs without a useful filename.
 
+### Compare display options in the playground
+
+```sh
+wes-diff --playground --syntax --replay line-contrast
+wes-diff --playground --syntax --ref HEAD --variant=--line-bg
+wes-diff --playground --staged --variant=base --variant='--syntax --dim-context'
+git diff --no-color | wes-diff --playground --syntax
+```
+
+The default grid compares the baseline, line backgrounds, dimmed context,
+and both. **↑/↓** or **k/j** scroll all views, **Space/b** page, and **q**
+or **Esc** exits. Resizing reflows the same patch. Redirect output for a
+static comparison. Color follows the normal `--color` setting.
+
+Shared arguments apply to all panes. One `--variant` adds a comparison to
+the base. With two to four, each defines one pane. Use `base` for unchanged
+options or quote a list of `--syntax`, `--word-diff`, `--line-bg`, and
+`--dim-context` flags or their `--no-` forms. The playground interprets
+only rendering flags. Git inputs and the algorithm stay fixed.
+
+In Xonsh, `diff_two_commands 'printf before' 'printf after' --playground`
+captures each command once and compares its output in all panes.
+
 ### Export a comparison
 
 ```sh

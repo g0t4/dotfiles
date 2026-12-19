@@ -1,0 +1,4 @@
+tool: wes-diff
+command: wes-diff --playground --syntax --replay line-contrast
+problem: Standalone additions and deletions can be hard to spot among syntax colors.
+expect: Compare the removed log call, added receipt, and changed retry count.

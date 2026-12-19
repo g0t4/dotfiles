@@ -33,6 +33,14 @@ EXAMPLES = dedent("""
         git diff --no-color | wes-diff --json --no-syntax
     ```
 
+      Compare display settings on the same patch
+    ```xonsh
+        wes-diff --playground --syntax --replay line-contrast
+        wes-diff --playground --syntax --ref HEAD --variant=--line-bg
+        wes-diff --playground --staged --variant=base --variant='--syntax --dim-context'
+        diff_two_commands 'printf before' 'printf after' --playground
+    ```
+
       View an existing patch
     ```xonsh
         wes-diff -y changes.patch
@@ -116,6 +124,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
+    parser.add_argument("--playground", action="store_true", help="compare display variants with synchronized scrolling")
+    parser.add_argument("--variant", action="append", metavar="FLAGS",
+                        help="pane overrides such as --variant='--syntax --line-bg' or --variant=base")
     parser.add_argument("--json", action="store_true", help="export Git rows, Wes pairs, word and syntax spans")
     parser.add_argument("--syntax", action=argparse.BooleanOptionalAction,
                         help="highlight source by filename (default: on for JSON, off for terminal output)")
@@ -155,10 +166,16 @@ def main(argv=None):
     if args.examples:
         print(_format_examples(args.color))
         return 0
-    if (args.json or args.syntax or args.line_bg or args.dim_context) and (
+    if args.variant and not args.playground:
+        parser.error("--variant requires --playground")
+    if args.playground:
+        if args.json:
+            parser.error("--playground and --json are separate outputs")
+        args.side_by_side = True
+    if (args.playground or args.json or args.syntax or args.line_bg or args.dim_context) and (
         args.capture or args.color_only or args.compare_case_viewers or args.compare_ref
     ):
-        parser.error("--json, --syntax, --line-bg and --dim-context require a Wes diff")
+        parser.error("--playground, --json, --syntax, --line-bg and --dim-context require a Wes diff")
     if args.color_only and (args.paths or args.side_by_side or args.algorithm):
         parser.error("--color-only takes a unified patch on stdin")
     if args.compact_headers and not args.color_only:
@@ -200,6 +217,10 @@ def main(argv=None):
         parser.error("--function-context requires a new comparison")
 
     def export(patches):
+        if args.playground:
+            from .playground import show
+
+            return show(patches, args, width, colored, labels)
         from .structured import render_json
 
         sys.stdout.buffer.write(render_json(
@@ -226,7 +247,7 @@ def main(argv=None):
                 ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
                 function_context=args.function_context,
             )
-            if args.json:
+            if args.json or args.playground:
                 export(patches)
                 return 0
             for index, (heading, patch) in enumerate(patches):
@@ -254,7 +275,7 @@ def main(argv=None):
         else:
             patch = _read_patch(next(iter(args.paths), None))
 
-        if args.json:
+        if args.json or args.playground:
             export([(None, patch)])
         else:
             sys.stdout.buffer.write(_render(patch, args, width, colored, labels=labels))
