@@ -8,6 +8,16 @@ struct DiffLine: Decodable {
 
 class LessonBoard {
   let stage = SCNNode()
+  private let camera: SCNCamera
+  let background = NSColor(srgbRed: 0.065, green: 0.058, blue: 0.135, alpha: 1)
+  private let back = SCNBox(width: 518, height: 488, length: 24, chamferRadius: 12)
+
+  func resize(to size: CGSize) {
+    camera.orthographicScale = size.height / 2
+    back.width = size.width - 2
+    back.height = size.height - 32
+  }
+
   let header = SCNNode()
   let footer = SCNNode()
   let mint = NSColor(srgbRed: 0.45, green: 1, blue: 0.77, alpha: 1)
@@ -16,6 +26,7 @@ class LessonBoard {
   let muted = NSColor(srgbRed: 0.69, green: 0.71, blue: 0.86, alpha: 1)
 
   init(_ hands: Hands) {
+    camera = hands.camera.camera!
     let root = hands.scene.rootNode
     for child in root.childNodes where child.camera == nil && child.light == nil {
       child.isHidden = true
@@ -25,8 +36,7 @@ class LessonBoard {
     hands.camera.camera!.zFar = 1100
     hands.camera.camera!.orthographicScale = 260
     hands.camera.camera!.screenSpaceAmbientOcclusionIntensity = 0
-    let back = SCNBox(width: 518, height: 488, length: 24, chamferRadius: 12)
-    back.firstMaterial = material(NSColor(srgbRed: 0.065, green: 0.058, blue: 0.135, alpha: 1))
+    back.firstMaterial = material(background)
     let board = SCNNode(geometry: back)
     board.position.z = -65
     root.addChildNode(board)

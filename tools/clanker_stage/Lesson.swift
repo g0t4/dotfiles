@@ -126,6 +126,23 @@ final class LessonPanel: NSPanel {
     }
   }
 
+  // Keep the draggable caption and its click-through child on the same display.
+  func resizeScene(to size: CGSize, view: NSView) {
+    guard let screen = screen ?? NSScreen.main else { return }
+    let bounds = screen.visibleFrame
+    let scale = min(1, bounds.width / size.width, (bounds.height - 84) / size.height)
+    let canvas = NSSize(width: size.width * scale, height: size.height * scale)
+    let center = NSPoint(x: frame.midX, y: scenePanel.frame.midY)
+    scenePanel.setContentSize(NSSize(width: canvas.width, height: canvas.height + 84))
+    view.frame = NSRect(origin: NSPoint(x: 0, y: 84), size: canvas)
+    setContentSize(NSSize(width: canvas.width, height: frame.height))
+    caption.frame.size.width = canvas.width
+    hints.frame.size.width = canvas.width
+    scenePanel.setFrameOrigin(frame.origin)
+    moveLesson(to: NSPoint(x: center.x - canvas.width / 2,
+                           y: center.y - scenePanel.frame.height / 2), on: screen)
+  }
+
   private func moveLesson(to origin: NSPoint, on screen: NSScreen) {
     let bounds = screen.visibleFrame
     let size = scenePanel.frame.size

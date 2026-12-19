@@ -11,10 +11,11 @@ temporary repository. **→** advances, **←** revisits a saved view, and **Spa
 plays or pauses. Replaying a step never rewrites the repo. Drag the caption,
 press **C** to center, or **Esc** to close and remove the temporary repo.
 
-Try **T** at the merge (6/7). Follow the colored blob IDs up from both parents
-to see which file came from each branch. Press **→** with the tree open.
-The empty commit changes the commit ID but reuses the entire tree.
-Press **T** again to return to the graph.
+Press **T** to expand the graph. Lines between commits show their ancestry.
+Each downward arrow points to the tree that commit records. Read across a row
+to compare the same file in different trees. At the merge (6/7), trace the
+mint color and worm icon back to different parents. Press **→** and look for
+two arrows landing on the same tree. Press **T** again to collapse the panel.
 
 To test the demo with real Git and synthetic key presses, run:
 

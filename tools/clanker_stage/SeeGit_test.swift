@@ -7,6 +7,20 @@ struct SeeGitTest {
     let hands = Hands()
     let lab = try SeeGitLab(hands: hands)
     defer { lab.demo.cleanUp() }
+    let scene = NSPanel(contentRect: NSRect(x: 30, y: 30, width: 520, height: 604),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    let view = SCNView(frame: NSRect(x: 0, y: 84, width: 520, height: 520))
+    scene.contentView!.addSubview(view)
+    let controls = LessonPanel(scenePanel: scene, hands: hands, lab: lab)
+    lab.onResize = { [weak controls] size in controls?.resizeScene(to: size, view: view) }
+    func checkLayout(arrows: Int, trees: Int) {
+      let nodes = lab.board.stage.childNodes.first { !$0.childNodes.isEmpty }!.childNodes
+      precondition(nodes.filter { $0.name == "commit-arrow" }.count == arrows)
+      precondition(nodes.filter { $0.name?.hasPrefix("tree-") == true }.count == trees)
+      precondition(controls.frame.origin == scene.frame.origin)
+      precondition(view.frame.width == controls.frame.width)
+      precondition(view.frame.maxY == scene.frame.height)
+    }
     func press(_ key: UInt16) {
       let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
         timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
@@ -30,8 +44,10 @@ struct SeeGitTest {
     precondition(lab.demo.contents[merge.blobs["icon.txt"]!] == "worm")
     precondition(lab.demo.contents[merge.blobs["color.txt"]!] == "mint")
     press(17)
-    precondition(lab.expanded)
+    precondition(lab.expanded && view.frame.width > 520)
+    checkLayout(arrows: 4, trees: 4)
     press(124)
+    checkLayout(arrows: 5, trees: 4)
     let encore = lab.demo.frames[6]
     precondition(encore.tree == merge.tree && encore.head != merge.head)
     press(123)
@@ -42,5 +58,9 @@ struct SeeGitTest {
     precondition(lab.index == 0 && !lab.paused)
     press(49)
     precondition(lab.paused)
+    checkLayout(arrows: 1, trees: 1)
+    press(17)
+    precondition(!lab.expanded && view.frame.width == 520)
+    checkLayout(arrows: 0, trees: 0)
   }
 }

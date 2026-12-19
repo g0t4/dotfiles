@@ -112,6 +112,10 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
   private(set) var paused = true
   private(set) var index = 0
   private(set) var expanded = false
+  var onResize: ((CGSize) -> Void)?
+  var canvas: CGSize {
+    expanded ? CGSize(width: 1280, height: 740) : CGSize(width: 520, height: 520)
+  }
   private var nextTime = 0.0
   private weak var entering: SCNNode?
   private var enteredAt = 0.0
@@ -133,7 +137,7 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     case 2: note = "Mint from paint, worm from main. Both kept the title."
     default:
       note = index == demo.last ? "Same tree ID as Blend. Only the history changed."
-        : "Pink changed. The other two blobs are shared."
+        : "Follow the arrow to the files. Matching IDs mean identical contents."
     }
     return frame.command + "\n" + note
   }
@@ -155,7 +159,13 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     case 123: paused = true; move(-1)
     case 124: paused = true; move(1)
     case 17:
-      if !event.isARepeat { expanded.toggle(); paused = true; draw() }
+      if !event.isARepeat {
+        expanded.toggle()
+        paused = true
+        board.resize(to: canvas)
+        onResize?(canvas)
+        draw()
+      }
     case 49:
       if !event.isARepeat {
         if index == demo.last { index = 0; draw() }
@@ -203,21 +213,23 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     let frame = demo.frames[index]
     let b = board
     b.stage.childNodes.forEach { $0.removeFromParentNode() }
-    b.label("SeeGit    \(index + 1)/\(demo.last + 1)      HEAD → \(frame.branch)", b.stage, 0, 211,
+    let margin = canvas.height / 2 - 49
+    b.label("SeeGit    \(index + 1)/\(demo.last + 1)      HEAD → \(frame.branch)", b.stage, 0, margin,
       b.mint, size: 19, centered: true)
-    b.label("← back    → next    T " + (expanded ? "graph" : "files"), b.stage, 0, -213,
+    b.label("← back    → next    T " + (expanded ? "collapse" : "files"), b.stage, 0, -margin,
       b.muted, size: 16, centered: true)
     let body = SCNNode()
     b.stage.addChildNode(body)
-    if expanded { tree(frame, body) } else { graph(frame, body) }
+    graph(frame, body)
   }
 
-  private func line(_ a: CGPoint, _ z: CGPoint, _ root: SCNNode, _ color: NSColor) {
+  private func line(_ a: CGPoint, _ z: CGPoint, _ root: SCNNode, _ color: NSColor,
+                    width: CGFloat = 3, depth: CGFloat = -18) {
     let dx = z.x - a.x, dy = z.y - a.y
-    let shape = SCNBox(width: hypot(dx, dy), height: 3, length: 2, chamferRadius: 1)
+    let shape = SCNBox(width: hypot(dx, dy), height: width, length: 2, chamferRadius: 1)
     shape.firstMaterial = board.material(color)
     let edge = SCNNode(geometry: shape)
-    edge.position = SCNVector3((a.x + z.x) / 2, (a.y + z.y) / 2, -18)
+    edge.position = SCNVector3((a.x + z.x) / 2, (a.y + z.y) / 2, depth)
     edge.eulerAngles.z = atan2(dy, dx)
     root.addChildNode(edge)
   }
@@ -235,26 +247,42 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
   private func graph(_ frame: GitFrame, _ root: SCNNode) {
     let b = board
     var positions = [String: CGPoint]()
-    for i in 0...index {
+    let commits = (0...index).filter { i in
+      !demo.frames[..<i].contains { $0.head == demo.frames[i].head }
+    }
+    var trees = [String: CGFloat]()
+    let treeCount = Set(commits.map { demo.frames[$0].tree }).count
+    let files = Set(commits.flatMap { demo.frames[$0].blobs.keys }).sorted()
+    for i in commits {
       let commit = demo.frames[i]
-      guard positions[commit.head] == nil else { continue }
-      let p = slots[i]
+      let selected = commit.head == frame.head
+      var p = slots[i]
+      if expanded {
+        // A tree gets one column even if several commits point at it.
+        let x = trees[commit.tree] ?? (CGFloat(trees.count) - CGFloat(treeCount - 1) / 2) * 312
+        let shared = commits.filter { demo.frames[$0].tree == commit.tree }
+        let offset: CGFloat = shared.count == 1 ? 0 : i == shared.first ? -90 : 90
+        p = CGPoint(x: x + offset, y: i == 2 ? 120 : 226)
+        if trees[commit.tree] == nil {
+          tree(commit, files: files, x: x, active: commit.tree == frame.tree, root: root)
+          trees[commit.tree] = x
+        }
+        arrow(from: p, to: CGPoint(x: x + offset / 3, y: 32),
+              color: selected ? b.mint : b.muted, root: root)
+      }
       positions[commit.head] = p
       for parent in commit.parents {
         if let end = positions[parent] { line(p, end, root, b.muted) }
       }
-      let selected = commit.head == frame.head
       let node = card(p, width: 144, height: 54, color: selected ? b.mint : b.muted, in: root)
       let ink = NSColor(srgbRed: 0.06, green: 0.04, blue: 0.17, alpha: 1)
       b.label(names[i], node, 0, 10, ink, size: 18, centered: true)
       b.label(String(commit.head.prefix(7)), node, 0, -11, ink, size: 14, centered: true)
       let refs = frame.branches.keys.filter { frame.branches[$0] == commit.head }.sorted()
       if !refs.isEmpty {
-        if p.y > 0 {
-          b.label(refs.joined(separator: " · "), root, p.x - 122, p.y, b.amber, centered: true)
-        } else {
-          b.label(refs.joined(separator: " · "), root, p.x, p.y - 44, b.amber, centered: true)
-        }
+        let side = !expanded && p.y > 0
+        b.label(refs.joined(separator: " · "), root, side ? p.x - 122 : p.x,
+          side ? p.y : p.y + (expanded ? 46 : -44), b.amber, centered: true)
       }
       if selected {
         entering = node
@@ -264,42 +292,46 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     }
   }
 
-  private func tree(_ frame: GitFrame, _ root: SCNNode) {
+  private func arrow(from start: CGPoint, to end: CGPoint, color: NSColor, root: SCNNode) {
+    let arrow = SCNNode()
+    arrow.name = "commit-arrow"
+    root.addChildNode(arrow)
+    let tail = CGPoint(x: start.x, y: start.y - 27)
+    let angle = atan2(end.x - tail.x, tail.y - end.y)
+    let base = CGPoint(x: end.x - 14 * sin(angle), y: end.y + 14 * cos(angle))
+    // Leave a small gap where a parent edge passes under a tree arrow.
+    line(tail, base, arrow, board.background, width: 13, depth: -14)
+    line(tail, base, arrow, color, depth: -10)
+    let tip = SCNCone(topRadius: 0, bottomRadius: 8, height: 16)
+    tip.firstMaterial = board.material(color)
+    let head = SCNNode(geometry: tip)
+    head.position = SCNVector3(end.x - 8 * sin(angle), end.y + 8 * cos(angle), -10)
+    head.eulerAngles.z = .pi + angle
+    arrow.addChildNode(head)
+  }
+
+  private func tree(_ commit: GitFrame, files: [String], x: CGFloat, active: Bool, root: SCNNode) {
     let b = board
-    let files = frame.blobs.keys.sorted()
-    let parents = frame.parents.compactMap { id in demo.frames.first { $0.head == id } }
-    func text(_ value: String, _ x: CGFloat, _ y: CGFloat, _ color: NSColor, _ size: CGFloat = 16) {
-      b.label(value, root, x, y, color, size: size, centered: true)
-    }
-    let treeID = String(frame.tree.prefix(7))
-    text("\(names[index])  \(frame.head.prefix(7))", 0, 162, .white, 20)
-    line(CGPoint(x: 0, y: 145), CGPoint(x: 0, y: 125), root, b.mint)
-    text("tree  " + treeID, 0, 108, b.mint, 18)
+    let panel = card(CGPoint(x: x, y: -124), width: 286, height: 300,
+      color: NSColor(srgbRed: 0.12, green: 0.105, blue: 0.23, alpha: 1), in: root)
+    panel.name = "tree-" + commit.tree
+    b.label("tree  " + commit.tree.prefix(7), panel, 0, 121, active ? b.mint : b.muted,
+      size: 19, centered: true)
     for (i, file) in files.enumerated() {
-      let x = CGFloat(i - 1) * 160
-      line(CGPoint(x: 0, y: 90), CGPoint(x: x, y: 55), root, b.muted)
-      text(file, x, 39, .white)
-      let blob = frame.blobs[file]!
-      let match = parents.map { $0.blobs[file] == blob }
-      let color = match.allSatisfy { $0 } ? b.mint : match.first == true ? b.amber : b.rose
-      text(demo.contents[blob]!, x, 11, color, 19)
-      text(String(blob.prefix(7)), x, -12, color, 15)
-      for (j, parent) in parents.enumerated() {
-        let y = -76 - CGFloat(j) * 83
-        let old = parent.blobs[file]!
-        let tint = match[j] ? color : b.muted
-        text(demo.contents[old]!, x, y, tint)
-        text(String(old.prefix(7)), x, y - 21, tint, 14)
+      let y = CGFloat(54 - i * 78)
+      guard let blob = commit.blobs[file] else { continue }
+      let value = demo.contents[blob]!
+      let tint: NSColor
+      switch value {
+      case "mint": tint = b.mint
+      case "worm": tint = b.amber
+      case "apple": tint = b.rose
+      case "indigo": tint = NSColor(srgbRed: 0.58, green: 0.66, blue: 1, alpha: 1)
+      default: tint = .white
       }
-    }
-    if parents.isEmpty {
-      text("Each ID names a blob of file contents.", 0, -82, b.muted)
-      text("Branches can share those blobs.", 0, -116, b.mint)
-    }
-    for (j, parent) in parents.enumerated() {
-      let y = -48 - CGFloat(j) * 83
-      let name = names[demo.frames.firstIndex { $0.head == parent.head }!]
-      text("Parent   \(name)   ·   tree \(parent.tree.prefix(7))", 0, y, .white, 14)
+      b.label(file, panel, -118, y + 13, b.muted, size: 16)
+      b.label(value, panel, -118, y - 13, tint, size: 20)
+      b.label(String(blob.prefix(7)), panel, 22, y - 13, tint, size: 17)
     }
   }
 }

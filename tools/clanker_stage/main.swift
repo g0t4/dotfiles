@@ -5,7 +5,7 @@ let help = """
 
   Watch Git build a history in a disposable repository
     ./stage seegit
-    → run next command    ← previous view    T files    Space play/pause    Esc close
+    → run next command    ← previous view    T expand/collapse trees    Space play/pause    Esc close
 
   Learn how the hands work in seven short scenes
     ./stage lesson
@@ -155,6 +155,9 @@ class Stage {
     view.frame.origin.y = 84 + extra
     move(to: NSEvent.mouseLocation)
     let controls = LessonPanel(scenePanel: panel, hands: hands, lab: lab)
+    if let git = lab as? SeeGitLab {
+      git.onResize = { [weak controls, view] size in controls?.resizeScene(to: size, view: view) }
+    }
     controls.makeKeyAndOrderFront(nil)
     let playback = Timer(timeInterval: 1 / 60, repeats: true) { _ in controls.tick() }
     RunLoop.main.add(playback, forMode: .common)
