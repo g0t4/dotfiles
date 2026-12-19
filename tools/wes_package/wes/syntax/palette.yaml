@@ -104,7 +104,7 @@ themes:
     diff_hunk: '#8ecbbb'
     diff_annotation: '#ff8faf'
     diff_change_bg: '#333231'
-    diff_text_bg: '#2d474f'
+    diff_text_bg: '#2d474f' # `colorcode 2d474f` gives good darker shades for this color, I tried a few sucessfully but I wanna keep this as-is for now (i.e. #1B2B2F worked)
     diff_delete_bg: '#382328'
     #
     # filesystem entry colors (wes.treeify): distinct roles for fs coloring
