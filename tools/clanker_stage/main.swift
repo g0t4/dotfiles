@@ -16,6 +16,7 @@ let help = """
     ./stage diff                 (trace wes-diff -y from files to tokens)
     ./stage coordinates    (local and world positions)
     ./stage coordinates ':wes:'    (counter-rotation with the falling-chair emoji)
+    ./stage coordinates ':wes-floor:'    (after the fall)
     ./stage pivot                (move the chair’s hinge and compare angles)
     ./stage coordinates 'tip'      (use a text label)
     ← replay scene or step back within its first 0.8s    → next scene

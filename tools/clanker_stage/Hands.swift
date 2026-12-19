@@ -285,9 +285,9 @@ private final class CoordinateLesson {
   func attach(_ label: String) {
     let anchor = tip.part()
     badge = anchor
-    if [":wes:", ":person-falling-off-chair-laughing:"].contains(label) {
+    if [":wes:", ":wes-floor:", ":person-falling-off-chair-laughing:"].contains(label) {
       pivot.scale = SCNVector3(0.8, 0.8, 0.8)
-      _ = anchor.wesSticker(size: 2, height: 0.65)
+      _ = anchor.wesSticker(size: 2, height: 0.65, floor: label == ":wes-floor:")
       return
     }
     let text = SCNText(string: label, extrusionDepth: 0)
@@ -350,9 +350,10 @@ private final class CoordinateLesson {
 }
 
 extension SCNNode {
-  func wesSticker(size: CGFloat, height: CGFloat) -> SCNNode {
+  func wesSticker(size: CGFloat, height: CGFloat, floor: Bool = false) -> SCNNode {
     let url = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent(".local/sync/emoji/person-falling-off-chair-laughing.png")
+      .appendingPathComponent(".local/sync/emoji")
+      .appendingPathComponent(floor ? "wes-floor.png" : "person-falling-off-chair-laughing.png")
     let sticker = part(SCNPlane(width: size, height: size), 0, height, 0.58)
     let material = sticker.geometry!.firstMaterial!
     material.diffuse.contents = NSImage(contentsOf: url) ?? fallbackChair()

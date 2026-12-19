@@ -79,6 +79,7 @@ to the tip. Their parents determine which motion they inherit.
 
 Run `./stage coordinates ':wes:'` to attach the falling-chair emoji to the fingertip.
 It loads `~/.local/sync/emoji/person-falling-off-chair-laughing.png` when available.
+Run `./stage coordinates ':wes-floor:'` for the sequel from `wes-floor.png`.
 A drawn chair stands in if the file is missing. Try another short label in the quotes. In scene 5 the tag rotates locally
 by the opposite angle to its parent. Since both turns use the same axis,
 their angles add to zero. The tag still travels with the fingertip.
