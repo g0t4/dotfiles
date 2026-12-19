@@ -188,13 +188,11 @@ def word_spans(old, new):
     return changes
 
 
-def _word_panels(old, new, colors, dim_unchanged=False):
+def _word_panels(old, new, colors, dim_unchanged=False, changed_bg=False):
     texts = [Text(old, style=colors["text"]), Text(new, style=colors["text"])]
-    styles = [
-        f'{colors["diff_delete"]} on {colors.get("diff_text_bg", "#2d474f")}',
-        f'{colors["diff_add"]} on {colors.get("diff_text_bg", "#2d474f")}',
-    ]
-    for text, spans, style in zip(texts, word_spans(old, new), styles):
+    for text, spans, role in zip(texts, word_spans(old, new), ("diff_delete", "diff_add")):
+        bg = _tint(colors, role, 0.32) if changed_bg else colors.get("diff_text_bg", "#2d474f")
+        style = f"{colors[role]} on {bg}"
         cursor = 0
         for start, end in spans:
             if dim_unchanged and cursor < start:
@@ -206,8 +204,8 @@ def _word_panels(old, new, colors, dim_unchanged=False):
     return texts
 
 
-def _panels(old, new, colors, word_diff, dim_unchanged=False):
-    panels = _diff_panels(old, new, colors, word_diff, dim_unchanged)
+def _panels(old, new, colors, word_diff, dim_unchanged=False, changed_bg=False):
+    panels = _diff_panels(old, new, colors, word_diff, dim_unchanged, changed_bg)
     for line, panel in zip((old, new), panels):
         if line and line.syntax and panel.plain == line.text:
             for span in line.syntax:
@@ -215,13 +213,13 @@ def _panels(old, new, colors, word_diff, dim_unchanged=False):
     return panels
 
 
-def _diff_panels(old, new, colors, word_diff, dim_unchanged):
+def _diff_panels(old, new, colors, word_diff, dim_unchanged, changed_bg):
     old_text = _visible(old.text) if old is not None else ""
     new_text = _visible(new.text) if new is not None else ""
     if old is not None and new is not None and old_text == new_text:
         return Text(old_text, style=colors["text"]), Text(new_text, style=colors["text"])
     if word_diff and old is not None and new is not None:
-        return _word_panels(old_text, new_text, colors, dim_unchanged)
+        return _word_panels(old_text, new_text, colors, dim_unchanged, changed_bg)
     return Text(old_text, style=colors["diff_delete"]), Text(new_text, style=colors["diff_add"])
 
 
@@ -335,14 +333,18 @@ def added_lines(patch):
                     yield path, line
 
 
+def _tint(colors, role, amount):
+    background = bytes.fromhex(colors["background"][1:])
+    accent = bytes.fromhex(colors[role][1:])
+    tint = bytes(round(base + (rgb - base) * amount) for base, rgb in zip(background, accent))
+    return "#" + tint.hex()
+
+
 def _row_styles(colors, line_bg, dim_context):
     styles = {" ": "dim"} if dim_context else {}
     if line_bg:
-        background = bytes.fromhex(colors["background"][1:])
         for marker, role in (("-", "diff_delete"), ("+", "diff_add")):
-            accent = bytes.fromhex(colors[role][1:])
-            tint = bytes(round(base * 0.86 + rgb * 0.14) for base, rgb in zip(background, accent))
-            styles[marker] = "on #" + tint.hex()
+            styles[marker] = "on " + _tint(colors, role, 0.14)
     return styles
 
 
@@ -356,6 +358,7 @@ def render_side_by_side(
     annotations: dict[tuple[str, int], list[str]] | None = None,
     syntax: bool = False,
     line_bg: bool = False,
+    changed_bg: bool = False,
     dim_context: bool = False,
     dim_unchanged: bool = False,
 ) -> bytes:
@@ -364,20 +367,20 @@ def render_side_by_side(
     rendered = _render_sections(
         patch_sections(patch.decode("utf-8", errors="replace"), syntax=syntax and colored),
         width=width, colored=colored, word_diff=word_diff, line_numbers=True, labels=labels, annotations=annotations,
-        line_bg=line_bg, dim_context=dim_context, dim_unchanged=dim_unchanged,
+        line_bg=line_bg, changed_bg=changed_bg, dim_context=dim_context, dim_unchanged=dim_unchanged,
     )
     if rendered is not None:
         return rendered
     from . import render_patch
 
-    if colored and (syntax or line_bg or dim_context or dim_unchanged):
-        return render_unified(patch, word_diff=word_diff, syntax=syntax, line_bg=line_bg,
+    if colored and (syntax or line_bg or changed_bg or dim_context or dim_unchanged):
+        return render_unified(patch, word_diff=word_diff, syntax=syntax, line_bg=line_bg, changed_bg=changed_bg,
                               dim_context=dim_context, dim_unchanged=dim_unchanged)
     return render_patch(patch) if colored else patch
 
 
 def _render_sections(sections, *, width, colored, word_diff, line_numbers, labels=None, annotations=None,
-                     line_bg=False, dim_context=False, dim_unchanged=False):
+                     line_bg=False, changed_bg=False, dim_context=False, dim_unchanged=False):
     if width < MIN_WIDTH:
         return None
 
@@ -391,7 +394,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
     separate = False
     file_indent = "  " if line_numbers else ""
     hunk_indent = "    " if line_numbers else "  "
-    styles = _row_styles(colors, line_bg, dim_context) if colored else {}
+    styles = _row_styles(colors, line_bg or changed_bg, dim_context) if colored else {}
     row_colors = {"-": colors["diff_delete"], "+": colors["diff_add"], " ": colors["comment"]}
     left_rail_indent = hunk_indent if line_numbers or colored else ""
     rail_text = (f"{left_rail_indent}│ ", "   │ " if colored else " │ ")
@@ -437,6 +440,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
             separate = not before_hunk
 
     def append_row(line_pair, panels, number_width, markers, notes=()):
+        words_only = changed_bg and word_diff and all(line_pair) and markers[0] == "-"
         gutter_width = number_width + number_spacing
         fragments = [
             panel.wrap(console, pane_width - gutter_width, overflow="fold", tab_size=4)
@@ -463,7 +467,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
                     render.append(" " * gutter_width)
                 if fragment is not None:
                     render.append(fragment)
-                styled = line is not None and marker in styles and (fragment is not None or not index)
+                styled = not words_only and line is not None and marker in styles and (fragment is not None or not index)
                 if not side or len(pair) == 3 and pair[2] is not None or (styled and marker != " "):
                     render.pad_right(max(0, pane_width - render.cell_len))
                 if styled:
@@ -519,7 +523,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
             same = old is not None and new is not None and old.text == new.text
             markers = (" ", " ") if same else ("-", "+")
             notes = annotations.get((path, new.number), ()) if annotations and new is not None else ()
-            panels = _panels(old, new, colors, word_diff, dim_unchanged and colored)
+            panels = _panels(old, new, colors, word_diff, dim_unchanged and colored, changed_bg and colored)
             append_row((old, new), panels, number_width, markers, notes)
             if any(line is not None and line.no_newline for line in (old, new)):
                 notes = tuple(Text(_NO_NEWLINE, style=colors["comment"]) if line is not None and line.no_newline else Text()
@@ -531,7 +535,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
 
 
 def render_unified(patch: bytes, *, word_diff: bool, syntax: bool, line_bg: bool,
-                   dim_context: bool, dim_unchanged: bool) -> bytes:
+                   changed_bg: bool, dim_context: bool, dim_unchanged: bool) -> bytes:
     """Keep unified order, even when the second pass pairs nonadjacent rows."""
     from . import render_patch
 
@@ -543,22 +547,22 @@ def render_unified(patch: bytes, *, word_diff: bool, syntax: bool, line_bg: bool
     output = render_patch(patch).decode().split("\n")
     colors = _diff_colors()
     console = Console(color_system="truecolor")
-    styles = _row_styles(colors, line_bg, dim_context)
+    styles = _row_styles(colors, line_bg or changed_bg, dim_context)
     for hunk in patch_sections(source, syntax=syntax):
         if not isinstance(hunk, Hunk):
             continue
         for pair in aligned_lines(hunk):
-            paired = dim_unchanged and word_diff and all(pair) and pair[0].text != pair[1].text
-            for line, panel in zip(pair, _panels(*pair, colors, word_diff, dim_unchanged)):
+            paired = word_diff and all(pair) and pair[0].text != pair[1].text
+            for line, panel in zip(pair, _panels(*pair, colors, word_diff, dim_unchanged, changed_bg)):
                 if not line or panel.plain != line.text:
                     continue
                 marker = rows[line.patch_row][0]
-                if not line.syntax and marker not in styles and not (paired and marker != " "):
+                if not line.syntax and marker not in styles and not (paired and dim_unchanged and marker != " "):
                     continue
                 role = {"-": "diff_delete", "+": "diff_add", " ": "text"}[marker]
                 text = Text(marker, style=colors[role])
                 text.append(panel)
-                if marker in styles:
+                if marker in styles and not (changed_bg and paired and marker != " "):
                     text.stylize_before(styles[marker])
                 output[line.patch_row] = "".join(
                     part.style.render(part.text) if part.style else part.text

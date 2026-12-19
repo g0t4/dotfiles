@@ -552,17 +552,21 @@ string) may be missing. Unknown extensions keep the normal diff colors.
 The signs or numbered gutters indicate additions and deletions. The
 background marks changed words.
 
-All three contrast options default to off. Try them independently or together.
+All four contrast options default to off. Try them independently or together.
 `--line-bg` adds a red or green tint beneath changed lines and keeps the
-stronger word background. `--dim-context` asks the terminal to dim unchanged
+stronger word background. `--changed-bg` tints standalone additions and
+deletions the same way but limits the tint to changed words on paired edits.
+It takes precedence over `--line-bg` and falls back to whole lines with
+`--no-word-diff`. `--dim-context` asks the terminal to dim unchanged
 lines. `--dim-unchanged` dims the unchanged parts of a paired edit, leaving
 changed words bright. It leaves standalone insertions and deletions alone
-and has no effect with `--no-word-diff`. All three work with or without
+and has no effect with `--no-word-diff`. All four work with or without
 `--syntax` in unified and side-by-side views.
 
 ```sh
 wes-diff -y --syntax --ref HEAD
 wes-diff -y --syntax --line-bg --ref HEAD
+wes-diff -y --syntax --changed-bg --ref HEAD
 wes-diff -y --syntax --dim-context --ref HEAD
 wes-diff -y --syntax --line-bg --dim-context --ref HEAD
 wes-diff -y --syntax --line-bg --dim-context --dim-unchanged --ref HEAD
@@ -576,6 +580,7 @@ A future `--language` override could handle inputs without a useful filename.
 ```sh
 wes-diff --playground --syntax --replay line-contrast
 wes-diff --playground --syntax --ref HEAD --variant=--line-bg
+wes-diff --playground --syntax --replay line-contrast --variant=--line-bg --variant=--changed-bg
 wes-diff --playground --syntax --dim-context --replay line-contrast --variant=--dim-unchanged
 wes-diff --playground --staged --variant=base --variant='--syntax --dim-context'
 git diff --no-color | wes-diff --playground --syntax
@@ -588,7 +593,7 @@ static comparison. Color follows the normal `--color` setting.
 
 Shared arguments apply to all panes. One `--variant` adds a comparison to
 the base. With two to four, each defines one pane. Use `base` for unchanged
-options or quote a list of `--syntax`, `--word-diff`, `--line-bg`, and
+options or quote a list of `--syntax`, `--word-diff`, `--line-bg`, `--changed-bg`,
 `--dim-context`, `--dim-unchanged` flags or their `--no-` forms. The playground interprets
 only rendering flags. Git inputs and the algorithm stay fixed.
 

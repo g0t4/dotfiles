@@ -292,3 +292,36 @@ def test_dim_unchanged_only_dims_shared_parts_of_paired_edits(columns, syntax, c
         assert not style(token).dim
     assert main([*options, "--dim-unchanged", "--no-word-diff"]) == 0
     assert "\x1b[2;" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("columns", [False, True])
+@pytest.mark.parametrize("syntax", [False, True])
+def test_changed_bg_tints_only_the_change_unless_line_is_unpaired(columns, syntax, capsys, monkeypatch):
+    from rich.console import Console
+    from rich.text import Text
+    from wes.diff.__main__ import main
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+    options = ["--color", "always", "--width", "160", "--replay", "line-contrast", "--changed-bg"]
+    if columns:
+        options.append("-y")
+    if syntax:
+        options.append("--syntax")
+    console = Console(color_system="truecolor")
+
+    def background(word, offset=0):
+        return rendered.get_style_at_offset(console, rendered.plain.index(word) + offset).bgcolor
+
+    for flags in ([], ["--line-bg", "--dim-unchanged", "--dim-context"]):
+        assert main([*options, *flags]) == 0
+        rendered = Text.from_ansi(capsys.readouterr().out)
+        assert background("retries=2") is None and background("retries=5") is None
+        assert background("retries=2", 9) is None
+        for word, call, sign in [("retries=2", "log.debug", -1), ("retries=5", "send_receipt", 1)]:
+            for bg in (background(word, 8), background(call)):
+                rgb = bg.get_truecolor()
+                assert (rgb.green - rgb.red) * sign > 0
+    assert main([*options, "--no-word-diff"]) == 0
+    rendered = Text.from_ansi(capsys.readouterr().out)
+    assert background("retries=2") == background("log.debug")
+    assert background("retries=5") == background("send_receipt")
