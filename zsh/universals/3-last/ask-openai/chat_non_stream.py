@@ -6,7 +6,7 @@ from typing import Any
 os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
 from langchain_core.language_models.chat_models import BaseChatModel
 
-from langchain_openai_compatible import ChatOpenAICompatible, calculate_stats
+from langchain_openai_compatible import ChatOpenAICompatible, model_trace_fields
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from services import Service, get_selected_service
 
@@ -96,7 +96,7 @@ def generate_non_streaming(passed_context: str, system_message: str, max_tokens:
         # Capture reasoning_content from additional_kwargs for trace only
         response_metadata: dict[str, Any] = dict(getattr(ai_message, "response_metadata", {}))
         response_metadata.pop("headers", None)
-        response_metadata["stats"] = calculate_stats(ai_message).model_dump(mode="json", exclude_none=True)
+        response_metadata.update(model_trace_fields(ai_message, include_completion=False))
         additional_kwargs = getattr(ai_message, "additional_kwargs", None)
         if additional_kwargs is not None:
             reasoning_content = additional_kwargs.get("reasoning_content", "")

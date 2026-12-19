@@ -148,6 +148,7 @@ class Chat:
                 response = self.runner.run(invoke())
                 if response is None:
                     break
+                session.record_round(response, step)
                 session.add_message(response)
                 if response.invalid_tool_calls:
                     raise ValueError(

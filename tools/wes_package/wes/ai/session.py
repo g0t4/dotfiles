@@ -170,6 +170,13 @@ class Session:
         self.sequence += 1
         return record
 
+    def record_round(self, source, round_index):
+        """Store model diagnostics separately from the outbound conversation."""
+        from langchain_openai_compatible import model_trace_fields
+
+        return self.append("model_round", turn_id=self.turn, round=round_index + 1,
+                           **model_trace_fields(source))
+
     def record_usage(self, message):
         """Record the latest reported model usage for the live status line.
 

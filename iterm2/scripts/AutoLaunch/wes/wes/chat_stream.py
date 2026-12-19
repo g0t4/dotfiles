@@ -8,7 +8,7 @@ os.environ["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from langchain_openai_compatible import (
-    AccumulatedCompletion, ChatOpenAICompatible, acapture_completion,
+    AccumulatedCompletion, ChatOpenAICompatible, acapture_completion, model_trace_fields,
 )
 from services import Service, get_selected_service
 from rare_alerts import slap_human
@@ -115,7 +115,7 @@ def _save_iterm2_trace(
     response_data.pop("headers", None)
     response_data.setdefault("model", service.model)
     response_data["service"] = service.name
-    response_data["stats"] = completion.stats.model_dump(mode="json", exclude_none=True)
+    response_data.update(model_trace_fields(completion, include_completion=False))
     assistant_entry = {"role": "assistant", "content": message.text}
     if reason := response_data.get("finish_reason"):
         assistant_entry["finish_reason"] = reason

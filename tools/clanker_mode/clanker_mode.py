@@ -505,8 +505,7 @@ def run_agent(
         session.record_tools(definitions)
 
         def record_round(trace):
-            session.append("model_round", turn_id=session.turn, round=round_index + 1,
-                           completion=trace.model_dump(mode="json"), stats=trace.stats.model_dump(mode="json"))
+            session.record_round(trace, round_index)
 
         bound = StreamingRound(
             model.bind_tools(definitions),
