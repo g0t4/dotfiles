@@ -348,7 +348,7 @@ private final class CoordinateLesson {
 }
 
 extension SCNNode {
-  fileprivate func wesSticker(size: CGFloat, height: CGFloat) -> SCNNode {
+  func wesSticker(size: CGFloat, height: CGFloat) -> SCNNode {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../clanker_mode/assets/person-falling-off-chair-laughing.png")
     let sticker = part(SCNPlane(width: size, height: size), 0, height, 0.58)

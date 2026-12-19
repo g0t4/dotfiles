@@ -51,13 +51,17 @@ final class LessonPanel: NSPanel {
   private let time = NSTextField(labelWithString: "")
   private var grabOffset: NSPoint?
   private let scenePanel: NSPanel
+  private let lab: OrbitLab?
   private let hands: Hands
   private var clock = LessonClock(now: ProcessInfo.processInfo.systemUptime)
   private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-  init(scenePanel: NSPanel, hands: Hands) {
+  init(scenePanel: NSPanel, hands: Hands, lab: OrbitLab? = nil) {
+    self.lab = lab
     self.scenePanel = scenePanel
-    let frame = NSRect(origin: scenePanel.frame.origin, size: NSSize(width: 320, height: 76))
+    let frame = NSRect(
+      origin: scenePanel.frame.origin,
+      size: NSSize(width: 320, height: 76 + (lab?.frame.height ?? 0)))
     self.hands = hands
     super.init(
       contentRect: frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
@@ -94,7 +98,16 @@ final class LessonPanel: NSPanel {
 
     caption.toolTip = "Drag to move the lesson · C to center"
     addChildWindow(scenePanel, ordered: .below)
-    render()
+    if let lab {
+      slider.isHidden = true
+      time.isHidden = true
+      box.addSubview(lab)
+      caption.frame.origin.y += lab.frame.height
+      caption.stringValue = "Why does doubling spin matter?\nCompare 2 and 3 at the same speed."
+      updateHints()
+    } else {
+      render()
+    }
   }
 
   private func moveLesson(to origin: NSPoint, on screen: NSScreen) {
@@ -110,7 +123,9 @@ final class LessonPanel: NSPanel {
     switch event.type {
     case .leftMouseDown:
       makeKey()
-      if slider.isHidden || event.locationInWindow.y >= slider.frame.maxY {
+      if (lab?.frame.contains(event.locationInWindow) != true)
+        && (slider.isHidden || event.locationInWindow.y >= slider.frame.maxY)
+      {
         grabOffset = event.locationInWindow
         NSCursor.closedHand.push()
         return
@@ -134,6 +149,10 @@ final class LessonPanel: NSPanel {
     if event.type == .keyDown
       && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
     {
+      if let lab, event.keyCode != 8 && event.keyCode != 53 {
+        if lab.handle(event) { updateHints() } else { super.sendEvent(event) }
+        return
+      }
       switch event.keyCode {
       case 8:
         if let screen {
@@ -170,6 +189,13 @@ final class LessonPanel: NSPanel {
   }
 
   private func updateHints() {
+    if let lab {
+      hints.stringValue =
+        isKeyWindow
+        ? "Space \(lab.paused ? "play" : "pause")     C center     Esc close"
+        : "Click the title for keyboard controls"
+      return
+    }
     let action = clock.position == LessonClock.length ? "replay" : clock.paused ? "play" : "pause"
     hints.stringValue =
       isKeyWindow
@@ -183,6 +209,10 @@ final class LessonPanel: NSPanel {
   }
 
   func tick() {
+    if let lab {
+      lab.tick()
+      return
+    }
     guard !clock.paused else { return }
     clock.tick(now)
     render()

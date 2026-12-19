@@ -14,6 +14,11 @@ let help = """
     Drag the caption to move the lesson or press C to center it.
     Click the caption to reclaim the keyboard after switching apps.
 
+  Explore circular motion with the chair
+    ./stage orbit
+    1 baseline    2 double radius    3 double spin
+    ← → radius    ↓ ↑ angular speed    Space pause    C center    Esc close
+
   Show a reaction by the pointer
     ./stage flip
     ./stage turntable
@@ -127,15 +132,16 @@ class Stage {
     panel.setFrameOrigin(NSPoint(x: max(frame.minX, x), y: y))
   }
 
-  func teach() {
-    panel.setContentSize(NSSize(width: 320, height: 404))
-    view.frame.origin.y = 84
+  func teach(lab: OrbitLab? = nil) {
+    let extra = lab?.frame.height ?? 0
+    panel.setContentSize(NSSize(width: 320, height: 404 + extra))
+    view.frame.origin.y = 84 + extra
     move(to: NSEvent.mouseLocation)
-    let controls = LessonPanel(scenePanel: panel, hands: hands)
+    let controls = LessonPanel(scenePanel: panel, hands: hands, lab: lab)
     controls.makeKeyAndOrderFront(nil)
-    timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
-      controls.tick()
-    }
+    let playback = Timer(timeInterval: 1 / 60, repeats: true) { _ in controls.tick() }
+    RunLoop.main.add(playback, forMode: .common)
+    timer = playback
   }
 
   func play(_ clip: Clip) {
@@ -194,15 +200,16 @@ let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
 } else if args.count == 1 || (args.count == 2 && args[0] == "coordinates"),
-  ["live", "lesson", "coordinates", "pivot"].contains(args[0]) || Clip(rawValue: args[0]) != nil
+  ["live", "lesson", "coordinates", "pivot", "orbit"].contains(args[0])
+    || Clip(rawValue: args[0]) != nil
 {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
-  if ["lesson", "coordinates", "pivot"].contains(args[0]) {
+  if ["lesson", "coordinates", "pivot", "orbit"].contains(args[0]) {
     if args[0] == "coordinates" { stage.hands.showCoordinates(label: args.dropFirst().first) }
     if args[0] == "pivot" { stage.hands.showPivot() }
-    stage.teach()
+    stage.teach(lab: args[0] == "orbit" ? OrbitLab(hands: stage.hands) : nil)
   } else if stage.live {
     print("Clanker Stage   flip | turntable | here | at X Y | note TEXT | hide | status | quit")
     DispatchQueue.global().async {

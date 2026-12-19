@@ -47,7 +47,7 @@ Click the caption to regain keyboard control after switching apps.
 Only the caption and timeline accept clicks.
 
 Run the playback and scene reset checks with
-`swiftc Hands.swift Lesson.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
+`swiftc Hands.swift Lesson.swift Orbit.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
 
 ## Local and world coordinates
 
@@ -70,3 +70,18 @@ Run `./stage pivot` to compare a 90° spin around the center of the
 Genmoji with a 90° fall around a wheel. The mint point is the pivot.
 The orange dots trace the center every five degrees. Each point sweeps
 an arc of length `radius × angle in radians`.
+
+## Circular motion lab
+
+Run `./stage orbit`. Press **Space** to freeze the display, then switch
+between **2** and **3**. Both give the chair a speed of 2 m/s. Halving
+the radius at that speed doubles the inward acceleration. Press **1**
+for the baseline. Adjust radius with **← →** and angular speed with **↓ ↑**
+or drag the sliders. The caption can be dragged. **C** centers and **Esc** closes.
+
+Mint shows velocity, tangent to the path. Orange shows centripetal
+acceleration toward the center. Each arrow has its own scale. Compare
+one color across settings. For radius r and angular speed ω, speed is rω
+and inward acceleration is rω², equivalently speed squared divided by r.
+Each setting describes steady circular motion. Changing a slider sets a
+new orbit instantly, without simulating the transition.

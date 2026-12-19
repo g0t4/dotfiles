@@ -3,6 +3,15 @@ import SceneKit
 @main
 struct LessonTest {
   static func main() {
+    var wide = Orbit(radius: 2, spin: 1)
+    var fast = Orbit(radius: 1, spin: 2)
+    precondition(wide.speed == fast.speed && fast.inward == 2 * wide.inward)
+    wide.advance(.pi / 2)
+    fast.advance(.pi / 2)
+    precondition(wide.angle == .pi / 2 && fast.angle == .pi)
+    fast.advance(.pi / 2)
+    precondition(fast.angle == 0)
+
     var clock = LessonClock(now: 0)
     clock.tick(12)
     clock.step(-1, now: 12)
