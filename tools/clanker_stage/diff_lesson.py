@@ -7,8 +7,9 @@ from tempfile import TemporaryDirectory
 
 from wes.diff import git_patch
 from wes.diff.catalog import BUILTIN_CASES
+from wes.diff.structured import analyze_patch
 from wes.diff.side_by_side import (
-    Hunk, _diff_colors, _panels, aligned_lines, patch_sections, render_side_by_side,
+    Hunk, aligned_lines, patch_sections, render_side_by_side,
 )
 
 
@@ -23,43 +24,38 @@ def diff_tiles(before, after):
         paths = [Path(folder) / name for name in ("old.py", "new.py")]
         for path, text in zip(paths, (before, after)):
             path.write_text(text)
-        patch = git_patch(paths).decode()
-    if not patch:
-        return []
-    hunk, = (part for part in patch_sections(patch) if isinstance(part, Hunk))
-    first = min(line.patch_row for line in hunk.old + hunk.new)
-    colors = _diff_colors()
+        result = analyze_patch(git_patch(paths), syntax=False)
+    rows = result["patch"].split("\n")
     tiles = []
-    for row, pair in enumerate(aligned_lines(hunk)):
-        panels = _panels(*pair, colors, word_diff=True)
-        for side, line in enumerate(pair):
-            if line is None:
-                continue
-            tiles.append(dict(side=side, number=line.number, text=line.text, row=row,
-                              patch=line.patch_row - first, mark=patch.splitlines()[line.patch_row][0],
-                              spans=[[s.start, s.end] for s in panels[side].spans]))
+    for hunk in result["hunks"]:
+        first = hunk["git_rows"][0]["patch_row"]
+        for row, pair in enumerate(hunk["aligned"]):
+            for side, key in enumerate(("old", "new")):
+                if line := pair[key]:
+                    pos = line["patch_row"]
+                    tiles.append(dict(side=side, number=line["number"], text=line["text"], row=row,
+                                      patch=pos - first, mark=rows[pos][0],
+                                      spans=[list(span) for span in line["word_spans"]]))
     return tiles
 
 
 def source_view(before, after):
-    """Overlay the existing diff lesson's new-side word spans on wes.syntax tokens."""
-    from wes.syntax import syntax
+    """Highlight the complete file, including unchanged lines outside the Git hunks."""
+    from wes.syntax import load_palette
+    from wes.syntax.highlighting import source_spans
 
     changes = {tile["number"]: tile["spans"] for tile in diff_tiles(before, after)
                if tile["side"] == 1}
-    highlighted = syntax(after).highlight(after)
     lines = []
-    offset = 0
-    for number, text in enumerate(after.splitlines(), 1):
+    source = after.splitlines()
+    for number, spans in enumerate(source_spans(source, "badge.py", load_palette()), 1):
         tokens = []
-        for span in highlighted.spans:
-            start = max(0, span.start - offset)
-            end = min(len(text), span.end - offset)
-            if start < end and text[start:end].strip() and not isinstance(span.style, str):
-                color = span.style.color.get_truecolor()
-                tokens.append(dict(column=start, text=text[start:end], rgb=list(color)))
+        for span in spans:
+            text = source[number - 1][span["start"]:span["end"]]
+            if text.strip():
+                tokens.append(dict(column=span["start"], text=text,
+                                   rgb=list(bytes.fromhex(span["color"][1:]))))
         lines.append(dict(tokens=tokens, changes=changes.get(number, [])))
-        offset += len(text) + 1
     return lines
 
 
