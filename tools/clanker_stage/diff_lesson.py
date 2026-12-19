@@ -1,6 +1,7 @@
 """Feed the stage the real Git hunk, wes-diff row pairs and word highlights."""
 import json
 import sys
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -71,16 +72,64 @@ def comparison(old, new, visible=None):
                 visible=visible or list(range(1, len(old)+1)))
 
 
+def letters():
+    return comparison(list("ABCDA"), list("ACABD"))
+
+
 def comparisons():
     fixture = single_hunk((BUILTIN_CASES / "indent-grouped" / "input.patch").read_bytes())
     return [
         comparison(["save()", "tick()", "tick()"], ["tick()", "tick()", "save()"]),
-        comparison(list("ABCDA"), list("ACABD")),
+        letters(),
         comparison([l.text for l in fixture.old], [l.text for l in fixture.new],
                    [l.number for l in fixture.old if l.text.strip() in ("else:", "return 1")]),
         comparison(["save()"] + ["tick()"]*7, ["tick()"]*7 + ["save()"]),
     ]
 
 
+def edit_waves(old, new):
+    """One-way Myers teaching model. Git can also search from the other end."""
+    reach = {1: 0}
+    waves = []
+    for cost in range(len(old) + len(new) + 1):
+        edges = []
+        for k in range(-cost, cost+1, 2):
+            down = k == -cost or (k != cost and reach.get(k-1, -1) < reach.get(k+1, -1))
+            x = reach.get(k+1 if down else k-1, -1)
+            if x < 0:
+                continue
+            y = x-k
+            if cost:
+                if not down:
+                    x += 1
+                    y += 1
+                if x > len(old) or y > len(new):
+                    reach.pop(k, None)
+                    continue
+                edges.append([x-int(not down), y-int(down), x, y])
+            while x < len(old) and y < len(new) and old[x] == new[y]:
+                edges.append([x, y, x+1, y+1])
+                x += 1
+                y += 1
+            reach[k] = x
+            if (x, y) == (len(old), len(new)):
+                return [*waves, edges]
+        waves.append(edges)
+
+
+def algorithms():
+    sample = letters()
+    here = Path(__file__).resolve().parent
+    sibling = here.parents[2] / "devtools.nvim"
+    probe = subprocess.check_output([
+        "nvim", "--headless", "-u", "NONE", "-i", "NONE", "-n", "-l",
+        str(here / "algorithm_probe.lua"), str(sibling),
+    ])
+    sample["lua"] = json.loads(probe)
+    sample["waves"] = edit_waves(sample["old"], sample["new"])
+    return sample
+
+
 if __name__ == "__main__":
-    print(json.dumps(comparisons() if sys.argv[1:] == ["compare"] else example()))
+    command = sys.argv[1] if len(sys.argv) > 1 else "diff"
+    print(json.dumps({"compare": comparisons, "diff": example, "algorithms": algorithms}[command]()))

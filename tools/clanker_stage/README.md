@@ -47,7 +47,7 @@ Click the caption to regain keyboard control after switching apps.
 Only the caption and timeline accept clicks.
 
 Run the playback and scene reset checks with
-`swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
+`swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
 
 ## Local and world coordinates
 
@@ -150,3 +150,48 @@ indentation. The lesson compares actual rendered bytes at 120 columns.
 The examples were verified with Git 2.54.0 and three context lines.
 To inspect the line pairs and hunk counts from this checkout, run
 `../../.venv/bin/python diff_lesson.py compare | jq '.[] | {runs, same}'`.
+
+## How the algorithms choose
+
+Run `./stage algorithms` for five chapters. This mode alone requires
+`nvim` and a sibling `devtools.nvim` checkout. The launcher runs
+[algorithm_probe.lua](algorithm_probe.lua) in a clean headless process.
+The earlier `./stage compare` remains a separate four-sample walkthrough.
+
+Press **1–5** to jump, **Space** to pause and **← →** to step.
+The first four chapters compare ABCDA with ACABD, one letter per line.
+The matrix and LCS come from the Lua plugin. Git supplies the final
+line pairings. The intermediate steps illustrate the algorithms for
+these inputs, without instrumenting Git.
+
+1. **LCS**. Each cell holds the longest common subsequence length for
+   two prefixes. A match adds one to the upper-left cell. A mismatch
+   takes the larger score above or to the left. On this tie the Lua
+   traceback goes up and eventually returns ABD.
+2. **Myers**. A forward search keeps the farthest reachable point per
+   diagonal at each edit cost. A diagonal match consumes both lines for
+   free. The shortest path costs 5 + 5 − 2 × 3 = 4. Git's
+   [xdiffi.c](https://github.com/git/git/blob/v2.54.0/xdiff/xdiffi.c)
+   uses a bidirectional split and can take heuristic shortcuts.
+3. **Patience**. The unique candidates B, C, D map to positions 4, 2, 5.
+   The increasing subsequences 4, 5 and 2, 5 tie. Git's
+   [xpatience.c](https://github.com/git/git/blob/v2.54.0/xdiff/xpatience.c)
+   keeps the smaller tail, 2. It extends C with D, grows equal edges and
+   recurses in the gaps. Shared regions without unique matches fall back
+   to the classic algorithm.
+4. **Histogram**. Git's
+   [xhistogram.c](https://github.com/git/git/blob/v2.54.0/xdiff/xhistogram.c)
+   indexes old-side frequencies, scans the new side and extends eligible
+   matches in both directions. Here B extends backward into AB. Its rarest
+   line ties C in frequency and the longer block wins. The remaining
+   right-hand region yields D.
+5. **devtools.nvim**. Its Histogram adds both sides' counts and takes
+   the first minimum on the old side. Moving log() below three other
+   distinct calls locks that first line in place. The subsequent word
+   comparison runs separately on either side. Reversing the inputs
+   instead locks the three calls in place. The final statistics compare
+   line matches for a fixed original against all 24 permutations of
+   those four calls. They do not estimate how often this happens in code.
+
+The probes can be inspected from this directory with
+`../../.venv/bin/python diff_lesson.py algorithms | jq .lua`.

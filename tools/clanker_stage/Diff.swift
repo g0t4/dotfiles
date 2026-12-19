@@ -8,18 +8,20 @@ struct DiffLine: Decodable {
 
 // One node per source line. The view can seek directly to any frame.
 final class DiffLesson {
-  private let stage = SCNNode()
+  let stage = SCNNode()
   private var tiles: [(DiffLine, SCNNode)] = []
-  private let header = SCNNode()
-  private let footer = SCNNode()
-  private var previous = -1
-  private let mint = NSColor(srgbRed: 0.45, green: 1, blue: 0.77, alpha: 1)
-  private let rose = NSColor(srgbRed: 1, green: 0.51, blue: 0.65, alpha: 1)
-  private let amber = NSColor(srgbRed: 1, green: 0.78, blue: 0.31, alpha: 1)
-  private let muted = NSColor(srgbRed: 0.69, green: 0.71, blue: 0.86, alpha: 1)
+  let header = SCNNode()
+  let footer = SCNNode()
+  var previous = -1
+  let mint = NSColor(srgbRed: 0.45, green: 1, blue: 0.77, alpha: 1)
+  let rose = NSColor(srgbRed: 1, green: 0.51, blue: 0.65, alpha: 1)
+  let amber = NSColor(srgbRed: 1, green: 0.78, blue: 0.31, alpha: 1)
+  let muted = NSColor(srgbRed: 0.69, green: 0.71, blue: 0.86, alpha: 1)
 
   private let samples: [Comparison]
-  var duration: Double { 35 * Double(max(1, samples.count)) }
+  var algorithms: AlgorithmData?
+  var chapters: Int { algorithms == nil ? max(1, samples.count) : 5 }
+  var duration: Double { 35 * Double(chapters) }
   init(_ hands: Hands, lines: [DiffLine], samples: [Comparison] = []) {
     self.samples = samples
     let root = hands.scene.rootNode
@@ -47,14 +49,14 @@ final class DiffLesson {
     }
   }
 
-  private func material(_ color: NSColor) -> SCNMaterial {
+  func material(_ color: NSColor) -> SCNMaterial {
     let m = SCNMaterial()
     m.diffuse.contents = color
     m.lightingModel = .constant
     return m
   }
 
-  private func label(
+  func label(
     _ str: String, _ parent: SCNNode, _ x: CGFloat, _ y: CGFloat, _ color: NSColor,
     size: CGFloat = 17, centered: Bool = false
   ) {
@@ -132,6 +134,7 @@ final class DiffLesson {
   }
 
   func frame(_ time: Double) -> String {
+    if let algorithms { return algorithmFrame(time, algorithms) }
     if !samples.isEmpty { return comparisonFrame(time) }
     let step = min(6, Int(time / 5))
     let t = min(1, (time - Double(step) * 5) / 1.7)

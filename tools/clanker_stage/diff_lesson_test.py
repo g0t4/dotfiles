@@ -27,3 +27,13 @@ def test_gits_choices_match_the_walkthrough():
     assert [[5, 4] in run["aligned"] for run in split["runs"]] == [False, True, True]
     six = comparison(["save()"] + ["tick()"] * 6, ["tick()"] * 6 + ["save()"])
     assert six["same"] and all(run["hunks"] == 1 for run in six["runs"])
+
+
+def test_myers_reaches_the_goal_at_the_lcs_edit_cost():
+    from diff_lesson import edit_waves
+
+    waves = edit_waves("ABCDA", "ACABD")
+    assert len(waves) - 1 == 5 + 5 - 2 * 3
+    assert waves[0] == [[0, 0, 1, 1]]
+    assert waves[-1][-1][2:] == [5, 5]
+    assert edit_waves("AAA", "AAA") == [[[0, 0, 1, 1], [1, 1, 2, 2], [2, 2, 3, 3]]]

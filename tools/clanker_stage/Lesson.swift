@@ -179,12 +179,13 @@ final class LessonPanel: NSPanel {
               y: bounds.midY - scenePanel.frame.height / 2), on: screen)
         }
         return
-      case 18, 19, 20, 21:
-        guard clock.length > 35 else {
+      case 18, 19, 20, 21, 23:
+        let chapter = event.keyCode == 23 ? 4 : Int(event.keyCode) - 18
+        guard clock.length > 35, chapter < (hands.diffLesson?.chapters ?? 1) else {
           super.sendEvent(event)
           return
         }
-        clock.seek(35 * Double(event.keyCode - 18), now: now)
+        clock.seek(35 * Double(chapter), now: now)
       case 53:
         NSApp.terminate(nil)
         return
@@ -219,7 +220,9 @@ final class LessonPanel: NSPanel {
         : "Click the title for keyboard controls"
       return
     }
-    let chapters = clock.length > 35 ? "1–4 sample    " : ""
+    let chapters =
+      hands.diffLesson?.algorithms != nil
+      ? "1–5 chapter    " : clock.length > 35 ? "1–4 sample    " : ""
     let action = clock.position == clock.length ? "replay" : clock.paused ? "play" : "pause"
     hints.stringValue =
       isKeyWindow
