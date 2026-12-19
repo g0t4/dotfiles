@@ -11,7 +11,7 @@ let help = """
     1 repeated lines    2 equal edit counts    3 rn indentation    4 split hunks
     ./stage diff                 (trace wes-diff -y from files to tokens)
     ./stage coordinates    (local and world positions)
-    ./stage coordinates ':wes:'    (counter-rotation with the falling-chair Genmoji)
+    ./stage coordinates ':wes:'    (counter-rotation with the falling-chair emoji)
     ./stage pivot                (move the chair’s hinge and compare angles)
     ./stage coordinates 'tip'      (use a text label)
     ← replay scene or step back within its first 0.8s    → next scene

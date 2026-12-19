@@ -59,15 +59,16 @@ to the tip. Their parents determine which motion they inherit.
 
 ## Counter-rotation
 
-Run `./stage coordinates ':wes:'` to attach the falling-chair Genmoji to the fingertip.
-Try another short label in the quotes. In scene 5 the tag rotates locally
+Run `./stage coordinates ':wes:'` to attach the falling-chair emoji to the fingertip.
+It loads `~/.local/sync/emoji/person-falling-off-chair-laughing.png` when available.
+A drawn chair stands in if the file is missing. Try another short label in the quotes. In scene 5 the tag rotates locally
 by the opposite angle to its parent. Since both turns use the same axis,
 their angles add to zero. The tag still travels with the fingertip.
 
 ## Pivots
 
 Run `./stage pivot` to compare a 90° spin around the center of the
-Genmoji with a 90° fall around a wheel. The mint point is the pivot.
+emoji with a 90° fall around a wheel. The mint point is the pivot.
 The orange dots trace the center every five degrees. Each point sweeps
 an arc of length `radius × angle in radians`.
 

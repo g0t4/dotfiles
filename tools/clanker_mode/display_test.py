@@ -313,7 +313,11 @@ def iterm_console(shell, monkeypatch):
     )
 
 
-def test_genmoji_upload_once_and_two_cell_panel_titles(iterm_console):
+def test_emoji_upload_once_and_two_cell_panel_titles(iterm_console, tmp_path, monkeypatch):
+    image = tmp_path / "test.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(5000))
+    monkeypatch.setattr("clanker_display.CLANKER_IMAGE", image)
+
     import base64
     import re
 
@@ -361,7 +365,7 @@ def test_genmoji_upload_once_and_two_cell_panel_titles(iterm_console):
 
 
 @pytest.mark.parametrize("fallback", ["plain", "pipe", "tmux", "older", "other", "missing"])
-def test_genmoji_is_optional_and_never_written_to_plain_output(
+def test_emoji_is_optional_and_never_written_to_plain_output(
     iterm_console, shell, monkeypatch, tmp_path, fallback
 ):
     from clanker_display import assistant_title

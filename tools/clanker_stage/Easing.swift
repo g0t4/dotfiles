@@ -73,7 +73,6 @@ final class EasingLab: NSView, InteractiveLab {
     for (lane, color) in [mint, orange].enumerated() {
       let x: Double = lane == 0 ? -1.55 : 1.55
       let chair = world.wesSticker(size: 1.38, height: 0)
-      chair.eulerAngles.z = .pi / 2
       chair.position.x = x
       chairs.append(chair)
       for i in 0...10 {

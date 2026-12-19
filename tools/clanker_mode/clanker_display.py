@@ -24,7 +24,7 @@ TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 # identifies the image. Rich and prompt_toolkit each measure this as two cells.
 IMAGE_CELLS = "\U0010eeee\u0305\u0305\U0010eeee\u0305\u030d"
 CLANKER_IMAGE_ID = 0x8FA71F
-CLANKER_IMAGE = Path(__file__).with_name("assets") / "clanker-off-by-one.png"
+CLANKER_IMAGE = Path.home() / ".local/sync/emoji" / "clanker-off-by-one.png"
 
 
 class TerminalConsole(Console):

@@ -351,17 +351,37 @@ private final class CoordinateLesson {
 
 extension SCNNode {
   func wesSticker(size: CGFloat, height: CGFloat) -> SCNNode {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("../clanker_mode/assets/person-falling-off-chair-laughing.png")
+    let url = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local/sync/emoji/person-falling-off-chair-laughing.png")
     let sticker = part(SCNPlane(width: size, height: size), 0, height, 0.58)
     let material = sticker.geometry!.firstMaterial!
-    material.diffuse.contents = NSImage(contentsOf: url)
+    material.diffuse.contents = NSImage(contentsOf: url) ?? fallbackChair()
     material.lightingModel = .constant
     return sticker
   }
 }
 
+// Match the rear caster to the pivot in the optional sticker.
+private func fallbackChair() -> NSImage {
+  NSImage(size: NSSize(width: 100, height: 100), flipped: false) { _ in
+    NSColor.systemPurple.setFill()
+    for rect in [NSRect(x: 23, y: 36, width: 60, height: 13),
+                 NSRect(x: 70, y: 36, width: 13, height: 57),
+                 NSRect(x: 47, y: 12, width: 10, height: 27),
+                 NSRect(x: 30, y: 9, width: 44, height: 8)] {
+      NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+    }
+    mint.setFill()
+    for x in [31, 61] {
+      NSBezierPath(ovalIn: NSRect(x: x, y: 0, width: 12, height: 12)).fill()
+    }
+    return true
+  }
+}
+
 private final class ChairLesson {
+  let origin = CGPoint(x: -0.65, y: 0.05)
+  let wheel = CGPoint(x: 0.47, y: -1.21)
   let hinge: SCNNode
   let chair: SCNNode
   let center: SCNNode
@@ -369,7 +389,6 @@ private final class ChairLesson {
   init(_ world: SCNNode) {
     hinge = world.part()
     chair = hinge.wesSticker(size: 2.75, height: 0)
-    chair.eulerAngles.z = .pi / 2
     func dot(_ node: SCNNode, _ radius: CGFloat, _ color: NSColor) -> SCNNode {
       let n = node.part(SCNSphere(radius: radius), 0, 0, 1, color)
       n.geometry!.firstMaterial!.lightingModel = .constant
@@ -381,7 +400,8 @@ private final class ChairLesson {
       let a = CGFloat(i) * .pi / 36
       let n = dot(world, 0.032, .systemOrange)
       n.position = SCNVector3(
-        0.06 - 0.71 * cos(a) + 1.09 * sin(a), -1.04 + 0.71 * sin(a) + 1.09 * cos(a), 0.88)
+        origin.x + wheel.x * (1 - cos(a)) - wheel.y * sin(a),
+        origin.y + wheel.y * (1 - cos(a)) + wheel.x * sin(a), 0.88)
       trail.append(n)
     }
   }
@@ -390,9 +410,9 @@ private final class ChairLesson {
     let ease = (1 - cos(phase * .pi)) / 2
     let progress = step == 2 ? ease : step > 2 ? 1.0 : 0
     let turn = step == 0 || step == 2 ? 0 : step == 6 ? 1 - ease : step == 5 ? ease : wave
-    let x = 0.71 * progress
-    let y = -1.09 * progress
-    hinge.position = SCNVector3(-0.65 + x, 0.05 + y, 0)
+    let x = wheel.x * progress
+    let y = wheel.y * progress
+    hinge.position = SCNVector3(origin.x + x, origin.y + y, 0)
     chair.position = SCNVector3(-x, -y, 0.58)
     hinge.eulerAngles.z = -turn * .pi / 2
     center.isHidden = step < 4

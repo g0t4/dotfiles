@@ -102,7 +102,7 @@ $WES_VULGAR = False
 clank! Give me the family-friendly version.
 ```
 
-The first uses the two-hand Genmoji in a direct truecolor iTerm2 session
+The first uses `~/.local/sync/emoji/clanker-off-by-one.png` when available in a direct truecolor iTerm2 session
 (3.7 or newer). Clanker sends the PNG once per console and uses two
 [Kitty image placeholders](https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders)
 in the border, including while streaming. No trigger or custom font is needed.
