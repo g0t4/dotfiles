@@ -67,9 +67,10 @@ final class LessonPanel: NSPanel {
   init(scenePanel: NSPanel, hands: Hands, lab: (any InteractiveLab)? = nil) {
     self.lab = lab
     self.scenePanel = scenePanel
+    let width = scenePanel.frame.width
     let frame = NSRect(
       origin: scenePanel.frame.origin,
-      size: NSSize(width: 320, height: 76 + (lab?.frame.height ?? 0)))
+      size: NSSize(width: width, height: 76 + (lab?.frame.height ?? 0)))
     self.hands = hands
     super.init(
       contentRect: frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
@@ -92,13 +93,13 @@ final class LessonPanel: NSPanel {
     caption.font = .systemFont(ofSize: 16, weight: .semibold)
     caption.maximumNumberOfLines = 2
     caption.lineBreakMode = .byWordWrapping
-    caption.frame = NSRect(x: 0, y: 28, width: 320, height: 42)
-    hints.frame = NSRect(x: 0, y: 7, width: 320, height: 17)
+    caption.frame = NSRect(x: 0, y: 28, width: width, height: 42)
+    hints.frame = NSRect(x: 0, y: 7, width: width, height: 17)
     hints.font = .systemFont(ofSize: 12, weight: .medium)
     hints.textColor = .init(calibratedRed: 0.51, green: 0.98, blue: 0.85, alpha: 1)
     time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-    time.frame = NSRect(x: 240, y: 4, width: 78, height: 18)
-    slider.frame = NSRect(x: 10, y: 3, width: 226, height: 22)
+    time.frame = NSRect(x: width - 80, y: 4, width: 78, height: 18)
+    slider.frame = NSRect(x: 10, y: 3, width: width - 94, height: 22)
     slider.isContinuous = true
     slider.target = self
     slider.action = #selector(scrub)

@@ -47,7 +47,7 @@ Click the caption to regain keyboard control after switching apps.
 Only the caption and timeline accept clicks.
 
 Run the playback and scene reset checks with
-`swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
+`swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.
 
 ## Local and world coordinates
 
@@ -100,3 +100,28 @@ playback, **R** replays, **C** centers and **Esc** closes.
 In [Easing.swift](Easing.swift), `position(t)` maps elapsed time as a
 fraction of the duration to a fraction of the trip. Overshoot allows that
 fraction to exceed 1 before settling back at the destination.
+
+## How wes-diff compares lines
+
+Run `./stage diff` from this directory. The launcher uses the dotfiles
+Python environment at `../../.venv`. [diff_lesson.py](diff_lesson.py)
+creates two temporary Python files and runs the same Git patch generator,
+hunk parser, alignment code and token styling used by `wes-diff -y`.
+The seven scenes illustrate this specific edit. Comparing by line number
+in scene 2 is a teaching example, not part of Git's algorithm.
+
+Git supplies a unified patch. The two-sided renderer builds old and new
+lists for each hunk. Python's SequenceMatcher matches blocks while ignoring
+leading tabs and spaces. Here the gap beside log() preserves the match for
+load(). Between load() and send(), one line remains on each side. A second
+comparison splits those lines into tokens and emphasizes the changed digits.
+
+To see the corresponding terminal views from the dotfiles root, run
+
+```sh
+sample=$(mktemp -d)
+printf 'def run():\n    load()\n    retries = 2\n    send()\n    close()\n' > "$sample/old.py"
+printf 'def run():\n    log()\n    load()\n    retries = 5\n    send()\n    close()\n' > "$sample/new.py"
+.venv/bin/wes-diff "$sample/old.py" "$sample/new.py"
+.venv/bin/wes-diff -y "$sample/old.py" "$sample/new.py"
+```

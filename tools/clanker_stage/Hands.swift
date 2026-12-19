@@ -118,6 +118,7 @@ class Hands {
   let camera = SCNNode()
   private var hands = [Hand]()
   private var coordinates: CoordinateLesson?
+  var diffLesson: DiffLesson?
   init() {
     camera.camera = SCNCamera()
     camera.camera!.usesOrthographicProjection = true
@@ -164,6 +165,7 @@ extension Hands {
     SCNTransaction.begin()
     SCNTransaction.disableActions = true
     defer { SCNTransaction.commit() }
+    if let diffLesson { return diffLesson.frame(time) }
     if let coordinates { return coordinates.draw(step, wave: wave, phase: phase) }
     pose(step == 6 ? phase * 2.55 : 1.3)
     let hand = hands[0]
