@@ -85,13 +85,13 @@ final class DiffLesson {
     label(notes[step], footer, 0, 0, mint, size: 16, centered: true)
     for (line, tile) in tiles {
       tile.childNodes.forEach { $0.removeFromParentNode() }
-      let edited = !line.spans.isEmpty
+      let tokensOnly = step == 6 && !line.spans.isEmpty
       let accent: NSColor
       if step == 1 && line.number > 1 {
         accent = amber
       } else if step == 4 && line.mark == " " {
         accent = mint
-      } else if step >= 2 && line.mark != " " {
+      } else if step >= 2 && line.mark != " " && !tokensOnly {
         accent = line.side == 0 ? rose : mint
       } else {
         accent = muted
@@ -107,12 +107,20 @@ final class DiffLesson {
       let code = line.text.drop(while: { $0 == " " })
       let indent = line.text.count - code.count
       let x: CGFloat = indent > 0 ? -60 : -81
-      if step == 6 && edited {
-        let span = line.spans[0]
-        let offset = span[0] - indent
-        label(String(code.prefix(offset)), tile, x, 0, .white)
-        label(
-          String(code.dropFirst(offset)), tile, x + CGFloat(offset) * 10.25, 0, accent, size: 24)
+      if tokensOnly {
+        let changed = line.side == 0 ? rose : mint
+        let characters = Array(line.text)
+        var start = indent
+        func run(to end: Int, color: NSColor) {
+          guard end > start else { return }
+          label(String(characters[start..<end]), tile, x + CGFloat(start - indent) * 10.25, 0, color)
+          start = end
+        }
+        for span in line.spans {
+          run(to: span[0], color: .white)
+          run(to: span[1], color: changed)
+        }
+        run(to: characters.count, color: .white)
       } else {
         label(String(code), tile, x, 0, step >= 2 && line.mark != " " ? accent : .white)
       }
