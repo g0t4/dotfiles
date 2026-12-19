@@ -18,7 +18,7 @@ class Profile:
     temperature: float | None = None
     max_output_tokens: int | None = None
     request_timeout: float = 120
-    max_rounds: int = 100
+    max_rounds: int = 1000
 
     def __post_init__(self):
         effort = self.reasoning_effort
