@@ -210,11 +210,12 @@ extension Hands {
 }
 
 extension Hands {
-  func showCoordinates() {
+  func showCoordinates(label: String? = nil) {
     for hand in hands { hand.root.isHidden = true }
     camera.position = SCNVector3(0, 0, 10)
     camera.camera!.orthographicScale = 3.1
     coordinates = CoordinateLesson(scene.rootNode, finger: hands[0].fingers[2])
+    if let label { coordinates?.attach(label) }
   }
 }
 
@@ -266,7 +267,47 @@ private final class CoordinateLesson {
     attached = ring(tip, 0.28, mint)
   }
 
+  private var badge: SCNNode?
+
+  func attach(_ label: String) {
+    let anchor = tip.part()
+    badge = anchor
+    let text = SCNText(string: label, extrusionDepth: 0)
+    text.font = .monospacedSystemFont(ofSize: 24, weight: .heavy)
+    text.flatness = 0.1
+    let letters = anchor.part(text, 0, 0.64, 0.63, ink)
+    let (lo, hi) = letters.boundingBox
+    let scale = min(0.016, 1.36 / max(1, hi.x - lo.x))
+    letters.pivot = SCNMatrix4MakeTranslation((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0)
+    letters.scale = SCNVector3(scale, scale, scale)
+    let plate = anchor.part(
+      SCNBox(width: (hi.x - lo.x) * scale + 0.30, height: 0.52, length: 0.16, chamferRadius: 0.08),
+      0, 0.64, 0.5, mint)
+    let pin = anchor.part(SCNCapsule(capRadius: 0.035, height: 0.46), 0, 0.21, 0.46, mint)
+    for node in [letters, plate, pin] { node.geometry?.firstMaterial?.lightingModel = .constant }
+  }
+
   func draw(_ step: Int, wave: Double) -> String {
+    if let badge {
+      fixed.isHidden = true
+      attached.isHidden = true
+      let turn: Double = step == 0 ? 0 : step == 2 || step == 3 ? 1 : wave
+      let undo: Double = step < 3 ? 0 : step == 6 ? 2 * wave : wave
+      pivot.position.x = step == 0 ? -1.6 * wave : step == 5 ? -1.6 * wave : 0
+      pivot.eulerAngles.z = -turn * .pi / 2
+      badge.eulerAngles.z = undo * .pi / 2
+      let degrees = Int((turn * 90).rounded())
+      let correction = Int((undo * 90).rounded())
+      return [
+        "1   Move the parent\nSlide the finger. The tag follows.",
+        "2   It inherits rotation too\nWatch the letters tilt with the tip.",
+        "3   Hold a quarter turn\nFinger −90°    Local 0°    Result −90°",
+        "4   Turn just the tag back\nFinger −90°    Local +\(correction)°    Result \(correction-90)°",
+        "5   Cancel the turn as it happens\nFinger −\(degrees)°    Local +\(correction)°    Result 0°",
+        "6   Slide and turn together\nThe tag stays level as it travels.",
+        "7   Double the correction\nNow the tag tilts the other way.",
+      ][step]
+    }
     let shift = step == 0 ? -2 * wave : step == 2 || step == 4 || step == 5 ? 2 * wave : 0
     pivot.position.x = shift
     pivot.eulerAngles.z = step == 3 || step == 6 ? -.pi / 2 * wave : 0

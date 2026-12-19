@@ -27,9 +27,22 @@ struct LessonTest {
     coordinates.showCoordinates()
     let shifted = coordinates.lessonFrame(12.5)
     precondition(shifted?.contains("Local (0, 2)    World (2.0, 2.0)") == true)
-    precondition(coordinates.lessonFrame(17.5)?.contains("Local (0, 2)    World (2.0, 0.0)") == true)
+    precondition(
+      coordinates.lessonFrame(17.5)?.contains("Local (0, 2)    World (2.0, 0.0)") == true)
     _ = coordinates.lessonFrame(32.5)
     precondition(coordinates.lessonFrame(12.5) == shifted)
+
+    let tagged = Hands()
+    tagged.showCoordinates(label: ":wes:")
+    let text = tagged.scene.rootNode.childNodes(passingTest: { node, _ in
+      node.geometry is SCNText
+    }).first!
+    for (time, expected) in [(7.5, -1.0), (22.5, 0.0), (32.5, 1.0), (22.5, 0.0)] {
+      _ = tagged.lessonFrame(time)
+      let right = text.convertVector(SCNVector3(1, 0, 0), to: nil)
+      let angle = atan2(right.y, right.x)
+      precondition(abs(angle - expected * .pi / 2) < 0.001)
+    }
 
     let hands = Hands()
     let camera = hands.camera.transform

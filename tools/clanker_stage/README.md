@@ -56,3 +56,10 @@ quarter turn in scene 4. The white tip is always two units along the
 finger's own Y axis. Its position in the grid changes as the base rotates.
 In scene 7, the orange ring belongs to the world and the mint ring belongs
 to the tip. Their parents determine which motion they inherit.
+
+## Counter-rotation
+
+Run `./stage coordinates ':wes:'` to pin a name tag to the fingertip.
+Try another short label in the quotes. In scene 5 the tag rotates locally
+by the opposite angle to its parent. Since both turns use the same axis,
+their angles add to zero. The tag still travels with the fingertip.

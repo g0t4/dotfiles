@@ -6,6 +6,7 @@ let help = """
   Learn how the hands work in seven short scenes
     ./stage lesson
     ./stage coordinates    (local and world positions)
+    ./stage coordinates ':wes:'    (learn counter-rotation with a short label)
     ← replay scene or step back within its first 0.8s    → next scene
     Space pause and scrub / resume / replay at end       Esc dismiss
     Drag the caption to move the lesson or press C to center it.
@@ -190,14 +191,14 @@ class Stage {
 let args = Array(CommandLine.arguments.dropFirst())
 if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
-} else if args.count == 1,
+} else if args.count == 1 || (args.count == 2 && args[0] == "coordinates"),
   ["live", "lesson", "coordinates"].contains(args[0]) || Clip(rawValue: args[0]) != nil
 {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
   if ["lesson", "coordinates"].contains(args[0]) {
-    if args[0] == "coordinates" { stage.hands.showCoordinates() }
+    if args[0] == "coordinates" { stage.hands.showCoordinates(label: args.dropFirst().first) }
     stage.teach()
   } else if stage.live {
     print("Clanker Stage   flip | turntable | here | at X Y | note TEXT | hide | status | quit")
