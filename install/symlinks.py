@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check or create the symlinks managed by this checkout."""
 
+import os
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
@@ -91,6 +92,15 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             DesiredLink(profile / "ipython_config.py", profile_source / "ipython_config.py", target_is_directory=False),
             DesiredLink(profile / "ipython_kernel_config.py", profile_source / "ipython_kernel_config.py", target_is_directory=False),
         ])
+
+    if sync_dir := os.environ.get("dropbox_sync_dir"):
+        sync_dir = Path(sync_dir).expanduser().absolute()
+        links.append(DesiredLink(
+            home / ".local" / "sync",
+            sync_dir / "dotlocal",
+            target_is_directory=True,
+        ))
+
     return links
 
 
