@@ -552,6 +552,21 @@ string) may be missing. Unknown extensions keep the normal diff colors.
 The signs or numbered gutters indicate additions and deletions. The
 background marks changed words.
 
+Both contrast options default to off. Try them independently or together.
+`--line-bg` adds a red or green tint beneath changed lines and keeps the
+stronger word background. `--dim-context` asks the terminal to dim unchanged
+lines. Both work with or without `--syntax` in unified and side-by-side views.
+
+```sh
+wes-diff -y --syntax --ref HEAD
+wes-diff -y --syntax --line-bg --ref HEAD
+wes-diff -y --syntax --dim-context --ref HEAD
+wes-diff -y --syntax --line-bg --dim-context --ref HEAD
+```
+
+If a language is missing, check the filename mapping in `wes.syntax` first.
+A future `--language` override could handle inputs without a useful filename.
+
 ### Export a comparison
 
 ```sh

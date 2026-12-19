@@ -25,6 +25,9 @@ EXAMPLES = dedent("""
     ```xonsh
         wes-diff -y --syntax before.py after.py
         wes-diff --syntax --staged
+        wes-diff -y --syntax --line-bg --ref HEAD
+        wes-diff -y --syntax --dim-context --ref HEAD
+        wes-diff -y --syntax --line-bg --dim-context --ref HEAD
         wes-diff --json --algorithm patience before.py after.py > comparison.json
         wes-diff --json --ref HEAD~3..HEAD | jq '.patches[].hunks[].aligned'
         git diff --no-color | wes-diff --json --no-syntax
@@ -116,6 +119,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="export Git rows, Wes pairs, word and syntax spans")
     parser.add_argument("--syntax", action=argparse.BooleanOptionalAction,
                         help="highlight source by filename (default: on for JSON, off for terminal output)")
+    parser.add_argument("--line-bg", action="store_true", help="tint removed and added lines red and green")
+    parser.add_argument("--dim-context", action="store_true", help="dim unchanged lines in colored output")
     parser.add_argument("--word-diff", action=argparse.BooleanOptionalAction, default=True,
                         help="emphasize changed words in paired lines (default: on)")
     parser.add_argument("--label-before", help="display label for the first path")
@@ -150,8 +155,10 @@ def main(argv=None):
     if args.examples:
         print(_format_examples(args.color))
         return 0
-    if (args.json or args.syntax) and (args.capture or args.color_only or args.compare_case_viewers or args.compare_ref):
-        parser.error("--json and --syntax require a Wes diff, not a capture, viewer comparison or Git filter")
+    if (args.json or args.syntax or args.line_bg or args.dim_context) and (
+        args.capture or args.color_only or args.compare_case_viewers or args.compare_ref
+    ):
+        parser.error("--json, --syntax, --line-bg and --dim-context require a Wes diff")
     if args.color_only and (args.paths or args.side_by_side or args.algorithm):
         parser.error("--color-only takes a unified patch on stdin")
     if args.compact_headers and not args.color_only:
@@ -271,15 +278,15 @@ def _render(patch, args, width, colored, *, labels=None):
         from .comparison import render_comparison
 
         return render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
+    style = dict(word_diff=args.word_diff, syntax=args.syntax, line_bg=args.line_bg, dim_context=args.dim_context)
     if args.side_by_side:
         from .side_by_side import render_side_by_side
 
-        return render_side_by_side(patch, width=width, colored=colored, word_diff=args.word_diff,
-                                   labels=labels, syntax=args.syntax)
-    if args.syntax and colored:
-        from .side_by_side import render_unified_syntax
+        return render_side_by_side(patch, width=width, colored=colored, labels=labels, **style)
+    if colored and (args.syntax or args.line_bg or args.dim_context):
+        from .side_by_side import render_unified
 
-        return render_unified_syntax(patch, word_diff=args.word_diff)
+        return render_unified(patch, **style)
     return render_patch(patch) if colored else patch
 
 

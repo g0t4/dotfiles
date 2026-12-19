@@ -217,3 +217,48 @@ def test_log_headings_group_commits_with_their_first_file(heading):
         heading, "  example.py", "    @@ example", "",
         "123456abc Earlier change", "  example.py", "    @@ example",
     ]
+
+
+@pytest.mark.parametrize("columns", [False, True])
+@pytest.mark.parametrize("syntax", [False, True])
+def test_line_tint_and_context_dimming_are_independent(tmp_path, capsysbinary, monkeypatch, columns, syntax):
+    from wes.diff.__main__ import main
+    from wes.syntax import load_palette
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+    patch = tmp_path / "example.patch"
+    patch.write_text("""--- a/demo.py
++++ b/demo.py
+@@ -1,5 +1,5 @@
+ def run():
+-    before()
+     same()
++    after()
+     other()
+-    return 1
++    return 2
+""")
+    args = [str(patch), "--width", "100"]
+    if columns:
+        args.append("-y")
+    if syntax:
+        args.append("--syntax")
+
+    def render(*flags, color="always"):
+        assert main([*args, "--color", color, *flags]) == 0
+        return capsysbinary.readouterr().out.decode().splitlines()
+
+    plain = render(color="never")
+    assert render("--dim-context", "--line-bg", color="never") == plain
+    word_bg = "48;2;" + ";".join(map(str, bytes.fromhex(load_palette()["diff_text_bg"][1:])))
+    for flags in [(), ("--line-bg",), ("--dim-context",), ("--line-bg", "--dim-context")]:
+        rows = render(*flags)
+        context = next(row for row in rows if "same" in row)
+        assert ("\x1b[2;" in context) == ("--dim-context" in flags)
+        assert "48;2;" not in context
+        for term in ("before", "after"):
+            row = next(row for row in rows if term in row)
+            assert ("48;2;" in row) == ("--line-bg" in flags)
+            assert "\x1b[2;" not in row
+        if columns or syntax or "--line-bg" in flags:
+            assert all(word_bg in row for row in rows if "return" in row)
