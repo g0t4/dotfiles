@@ -15,7 +15,10 @@ vim.keymap.set("n", "]H", function() require("clanker_pair").step_history(-1) en
 
 -- Trial: make the editable command-line window the default `:` workflow.
 -- `q:` opens Ex history as a normal buffer; `i` starts a new command there.
-vim.keymap.set("n", ":", "q:i", default_options)
+-- vim.keymap.set("n", ":", "q:i", default_options)
+-- issue with float windows that cover this window, sure I know but I want the fucking command line then or move them up IDGAF I need to see cmd line
+--  I need to learn to use `q:` on its own, that's what I want to work on
+--     and q/ q?  ... especially given q: will stop recording
 
 -- The `q:` window is a throwaway buffer: edit a command there, close the window
 -- without running it (<CR>), and the edit is gone. The regular `:` prompt does
