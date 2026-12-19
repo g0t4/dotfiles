@@ -26,10 +26,8 @@ EXAMPLES = dedent("""
         wes-diff -y --syntax before.py after.py
         wes-diff --syntax --staged
         wes-diff -y --syntax --line-bg --ref HEAD
-        wes-diff -y --syntax --changed-bg --ref HEAD
-        wes-diff -y --syntax --dim-context --ref HEAD
-        wes-diff -y --syntax --dim-context --dim-unchanged --ref HEAD
-        wes-diff -y --syntax --line-bg --dim-context --ref HEAD
+        wes-diff -y --syntax --no-dim-context --ref HEAD
+        wes-diff -y --syntax --no-changed-bg --no-dim-context --no-dim-unchanged --ref HEAD
         wes-diff --json --algorithm patience before.py after.py > comparison.json
         wes-diff --json --ref HEAD~3..HEAD | jq '.patches[].hunks[].aligned'
         git diff --no-color | wes-diff --json --no-syntax
@@ -133,12 +131,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="pane overrides such as --variant='--syntax --line-bg' or --variant=base")
     parser.add_argument("--json", action="store_true", help="export Git rows, Wes pairs, word and syntax spans")
     parser.add_argument("--syntax", action=argparse.BooleanOptionalAction,
-                        help="highlight source by filename (default: on for JSON, off for terminal output)")
+                        help="highlight source by filename, tint changes and dim unchanged code "
+                             "(syntax spans on by default for JSON)")
     parser.add_argument("--line-bg", action="store_true", help="tint changed lines and use teal for standalone additions")
-    parser.add_argument("--changed-bg", action="store_true",
+    parser.add_argument("--changed-bg", action=argparse.BooleanOptionalAction,
                         help="tint only changed words in paired edits and whole added or removed lines")
-    parser.add_argument("--dim-context", action="store_true", help="dim unchanged lines in colored output")
-    parser.add_argument("--dim-unchanged", action="store_true",
+    parser.add_argument("--dim-context", action=argparse.BooleanOptionalAction, help="dim unchanged lines in colored output")
+    parser.add_argument("--dim-unchanged", action=argparse.BooleanOptionalAction,
                         help="dim unchanged portions of paired edits when word diff is on")
     parser.add_argument("--word-diff", action=argparse.BooleanOptionalAction, default=True,
                         help="emphasize changed words in paired lines (default: on)")
@@ -307,8 +306,15 @@ def _render(patch, args, width, colored, *, labels=None):
         from .comparison import render_comparison
 
         return render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
-    style = dict(word_diff=args.word_diff, syntax=args.syntax, line_bg=args.line_bg,
-                 changed_bg=args.changed_bg, dim_context=args.dim_context, dim_unchanged=args.dim_unchanged)
+    # Resolve defaults only for ordinary terminal output. The playground
+    # isolates individual flags, and JSON exposes both passes without styling.
+    syntax = bool(args.syntax)
+    style = dict(
+        word_diff=args.word_diff, syntax=syntax, line_bg=args.line_bg,
+        changed_bg=(syntax and not args.line_bg) if args.changed_bg is None else args.changed_bg,
+        dim_context=syntax if args.dim_context is None else args.dim_context,
+        dim_unchanged=syntax if args.dim_unchanged is None else args.dim_unchanged,
+    )
     if args.side_by_side:
         from .side_by_side import render_side_by_side
 

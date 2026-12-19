@@ -242,7 +242,7 @@ def test_line_tint_and_context_dimming_are_independent(tmp_path, capsysbinary, m
     if columns:
         args.append("-y")
     if syntax:
-        args.append("--syntax")
+        args.extend(["--syntax", "--no-changed-bg", "--no-dim-context", "--no-dim-unchanged"])
 
     def render(*flags, color="always"):
         assert main([*args, "--color", color, *flags]) == 0
@@ -276,7 +276,7 @@ def test_dim_unchanged_only_dims_shared_parts_of_paired_edits(columns, syntax, c
     if columns:
         options.append("-y")
     if syntax:
-        options.append("--syntax")
+        options.extend(["--syntax", "--no-dim-context"])
     assert main([*options, "--dim-unchanged"]) == 0
     rendered = Text.from_ansi(capsys.readouterr().out)
     console = Console(color_system="truecolor")
@@ -348,3 +348,22 @@ def test_standalone_lines_use_their_palette_backgrounds(mode, flag, capsys, monk
     for word in ("retries=2", "retries=5"):
         bg = text.get_style_at_offset(console, text.plain.index(word)).bgcolor
         assert bg is None or bg.get_truecolor().hex not in (colors["diff_text_bg"], colors["diff_delete_bg"])
+
+
+@pytest.mark.parametrize("layout", [[], ["-y"]])
+def test_syntax_contrast_defaults_are_scoped_and_overridable(layout, capsysbinary, monkeypatch):
+    from wes.diff.__main__ import main
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+
+    def render(*flags):
+        assert main([*layout, "--replay", "line-contrast", "--color", "always", "--width", "160", *flags]) == 0
+        return capsysbinary.readouterr().out
+
+    enabled = ["--changed-bg", "--dim-context", "--dim-unchanged"]
+    disabled = ["--no-changed-bg", "--no-dim-context", "--no-dim-unchanged"]
+    assert render() == render(*disabled)
+    assert render("--syntax") == render("--syntax", *enabled)
+    assert render("--syntax", "--line-bg") == render("--syntax", "--line-bg", "--no-changed-bg")
+    for flag in disabled:
+        assert render("--syntax", flag) != render("--syntax")

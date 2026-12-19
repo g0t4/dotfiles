@@ -552,7 +552,10 @@ string) may be missing. Unknown extensions keep the normal diff colors.
 The signs or numbered gutters indicate additions and deletions. The
 background marks changed words.
 
-All four contrast options default to off. Try them independently or together.
+In normal terminal output, `--syntax` enables `--changed-bg`, `--dim-context`
+and `--dim-unchanged`. Turn off individual layers with their `--no-` forms.
+An explicit `--line-bg` replaces the implicit `--changed-bg`. Without
+`--syntax` all contrast options remain opt-in.
 `--line-bg` adds a red or green tint beneath changed lines and keeps the
 stronger word background. Standalone additions use the same teal as the
 standard word highlight (`diff_text_bg`). Standalone deletions use
@@ -568,10 +571,8 @@ and has no effect with `--no-word-diff`. All four work with or without
 ```sh
 wes-diff -y --syntax --ref HEAD
 wes-diff -y --syntax --line-bg --ref HEAD
-wes-diff -y --syntax --changed-bg --ref HEAD
-wes-diff -y --syntax --dim-context --ref HEAD
-wes-diff -y --syntax --line-bg --dim-context --ref HEAD
-wes-diff -y --syntax --line-bg --dim-context --dim-unchanged --ref HEAD
+wes-diff -y --syntax --no-dim-context --ref HEAD
+wes-diff -y --syntax --no-changed-bg --no-dim-context --no-dim-unchanged --ref HEAD
 ```
 
 If a language is missing, check the filename mapping in `wes.syntax` first.
@@ -588,7 +589,8 @@ wes-diff --playground --staged --variant=base --variant='--syntax --dim-context'
 git diff --no-color | wes-diff --playground --syntax
 ```
 
-The default grid compares the baseline, line backgrounds, dimmed context,
+The playground keeps contrast flags independent of syntax to isolate their
+effects. The default grid compares the baseline, line backgrounds, dimmed context,
 and both. **↑/↓** or **k/j** scroll all views, **Space/b** page, and **q**
 or **Esc** exits. Resizing reflows the same patch. Redirect output for a
 static comparison. Color follows the normal `--color` setting.
