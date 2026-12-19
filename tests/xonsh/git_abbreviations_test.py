@@ -71,7 +71,9 @@ def test_git_scoped_option_applies_to_git_subcommands():
 
 def test_gdlc_reviews_one_commit_by_position():
     git_abbreviations = registry()
-    for trigger, ref in (("gdlc", "HEAD"), ("gdlc1", "HEAD"), ("gdlc2", "HEAD~1"), ("gdlc10", "HEAD~9")):
+    result, _ = git_abbreviations.expand(context("gdlc", command_path=("gdlc",)))
+    assert result.text == "wes-diff -y --syntax --ref HEAD"
+    for trigger, ref in (("gdlc1", "HEAD"), ("gdlc2", "HEAD~1"), ("gdlc10", "HEAD~9")):
         result, _ = git_abbreviations.expand(context(trigger, command_path=(trigger,)))
         assert result.text == f"wes-diff -y --ref {ref}"
 
