@@ -35,19 +35,29 @@ struct LessonClock {
   }
 }
 
+private final class LessonCaption: NSTextField {
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .openHand)
+  }
+}
+
 // Only the caption takes keyboard focus. The 3D window stays click-through.
 final class LessonPanel: NSPanel {
   override var canBecomeKey: Bool { true }
-  private let caption = NSTextField(labelWithString: "")
+  private let caption = LessonCaption(labelWithString: "")
   private let hints = NSTextField(labelWithString: "")
   private let slider = NSSlider(
     value: 0, minValue: 0, maxValue: LessonClock.length, target: nil, action: nil)
   private let time = NSTextField(labelWithString: "")
+  private var grabOffset: NSPoint?
+  private let scenePanel: NSPanel
   private let hands: Hands
   private var clock = LessonClock(now: ProcessInfo.processInfo.systemUptime)
   private var now: Double { ProcessInfo.processInfo.systemUptime }
 
-  init(frame: NSRect, hands: Hands) {
+  init(scenePanel: NSPanel, hands: Hands) {
+    self.scenePanel = scenePanel
+    let frame = NSRect(origin: scenePanel.frame.origin, size: NSSize(width: 320, height: 76))
     self.hands = hands
     super.init(
       contentRect: frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
@@ -81,15 +91,59 @@ final class LessonPanel: NSPanel {
     slider.target = self
     slider.action = #selector(scrub)
     box.addSubview(slider)
+
+    caption.toolTip = "Drag to move the lesson · C to center"
+    addChildWindow(scenePanel, ordered: .below)
     render()
   }
 
+  private func moveLesson(to origin: NSPoint, on screen: NSScreen) {
+    let bounds = screen.visibleFrame
+    let size = scenePanel.frame.size
+    setFrameOrigin(
+      NSPoint(
+        x: max(bounds.minX, min(origin.x, bounds.maxX - size.width)),
+        y: max(bounds.minY, min(origin.y, bounds.maxY - size.height))))
+  }
+
   override func sendEvent(_ event: NSEvent) {
-    if event.type == .leftMouseDown { makeKey() }
+    switch event.type {
+    case .leftMouseDown:
+      makeKey()
+      if slider.isHidden || event.locationInWindow.y >= slider.frame.maxY {
+        grabOffset = event.locationInWindow
+        NSCursor.closedHand.push()
+        return
+      }
+    case .leftMouseDragged:
+      if let grabOffset {
+        let mouse = convertPoint(toScreen: event.locationInWindow)
+        if let display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
+          moveLesson(to: NSPoint(x: mouse.x - grabOffset.x, y: mouse.y - grabOffset.y), on: display)
+        }
+        return
+      }
+    case .leftMouseUp:
+      if grabOffset != nil {
+        grabOffset = nil
+        NSCursor.pop()
+        return
+      }
+    default: break
+    }
     if event.type == .keyDown
       && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
     {
       switch event.keyCode {
+      case 8:
+        if let screen {
+          let bounds = screen.visibleFrame
+          moveLesson(
+            to: NSPoint(
+              x: bounds.midX - scenePanel.frame.width / 2,
+              y: bounds.midY - scenePanel.frame.height / 2), on: screen)
+        }
+        return
       case 53:
         NSApp.terminate(nil)
         return
@@ -119,7 +173,8 @@ final class LessonPanel: NSPanel {
     let action = clock.position == LessonClock.length ? "replay" : clock.paused ? "play" : "pause"
     hints.stringValue =
       isKeyWindow
-      ? "← back    → next    Space \(action)    Esc close" : "Click here for keyboard controls"
+      ? "← back   → next   Space \(action)   C center   Esc close"
+      : "Click here for keyboard controls"
   }
 
   @objc private func scrub() {

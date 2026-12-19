@@ -42,6 +42,7 @@ The caption takes keyboard focus at launch. Press **←** to replay the current
 scene or go back one scene within the first 0.8 seconds. **→** advances.
 **Space** pauses and reveals a draggable timeline. Press it again to resume.
 The lesson waits at the end for **Space** to replay or **Esc** to close.
+Drag the caption to move the lesson or press **C** to center it on its display.
 Click the caption to regain keyboard control after switching apps.
 Only the caption and timeline accept clicks.
 

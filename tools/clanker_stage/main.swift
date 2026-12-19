@@ -7,6 +7,7 @@ let help = """
     ./stage lesson
     ← replay scene or step back within its first 0.8s    → next scene
     Space pause and scrub / resume / replay at end       Esc dismiss
+    Drag the caption to move the lesson or press C to center it.
     Click the caption to reclaim the keyboard after switching apps.
 
   Show a reaction by the pointer
@@ -126,9 +127,7 @@ class Stage {
     panel.setContentSize(NSSize(width: 320, height: 404))
     view.frame.origin.y = 84
     move(to: NSEvent.mouseLocation)
-    let controls = LessonPanel(
-      frame: NSRect(origin: panel.frame.origin, size: NSSize(width: 320, height: 76)), hands: hands)
-    panel.orderFrontRegardless()
+    let controls = LessonPanel(scenePanel: panel, hands: hands)
     controls.makeKeyAndOrderFront(nil)
     timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
       controls.tick()
