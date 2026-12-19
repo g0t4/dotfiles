@@ -134,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="export Git rows, Wes pairs, word and syntax spans")
     parser.add_argument("--syntax", action=argparse.BooleanOptionalAction,
                         help="highlight source by filename (default: on for JSON, off for terminal output)")
-    parser.add_argument("--line-bg", action="store_true", help="tint removed and added lines red and green")
+    parser.add_argument("--line-bg", action="store_true", help="tint changed lines and use teal for standalone additions")
     parser.add_argument("--changed-bg", action="store_true",
                         help="tint only changed words in paired edits and whole added or removed lines")
     parser.add_argument("--dim-context", action="store_true", help="dim unchanged lines in colored output")

@@ -343,8 +343,9 @@ def _tint(colors, role, amount):
 def _row_styles(colors, line_bg, dim_context):
     styles = {" ": "dim"} if dim_context else {}
     if line_bg:
-        for marker, role in (("-", "diff_delete"), ("+", "diff_add")):
-            styles[marker] = "on " + _tint(colors, role, 0.14)
+        styles["-"] = "on " + _tint(colors, "diff_delete", 0.14)
+        styles["+"] = "on " + _tint(colors, "diff_add", 0.14)
+        styles["insert"] = "on " + colors.get("diff_text_bg", "#2d474f")
     return styles
 
 
@@ -471,7 +472,7 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
                 if not side or len(pair) == 3 and pair[2] is not None or (styled and marker != " "):
                     render.pad_right(max(0, pane_width - render.cell_len))
                 if styled:
-                    render.stylize_before(styles[marker])
+                    render.stylize_before(styles["insert" if marker == "+" and line_pair[0] is None else marker])
                 output.append(render)
             if len(pair) == 3 and pair[2] is not None:
                 output.append(annotation_separator)
@@ -563,7 +564,7 @@ def render_unified(patch: bytes, *, word_diff: bool, syntax: bool, line_bg: bool
                 text = Text(marker, style=colors[role])
                 text.append(panel)
                 if marker in styles and not (changed_bg and paired and marker != " "):
-                    text.stylize_before(styles[marker])
+                    text.stylize_before(styles["insert" if marker == "+" and pair[0] is None else marker])
                 output[line.patch_row] = "".join(
                     part.style.render(part.text) if part.style else part.text
                     for part in text.render(console)

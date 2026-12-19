@@ -324,4 +324,24 @@ def test_changed_bg_tints_only_the_change_unless_line_is_unpaired(columns, synta
     assert main([*options, "--no-word-diff"]) == 0
     rendered = Text.from_ansi(capsys.readouterr().out)
     assert background("retries=2") == background("log.debug")
-    assert background("retries=5") == background("send_receipt")
+    assert background("retries=5") is not None
+    assert background("retries=5") != background("send_receipt")
+
+
+@pytest.mark.parametrize("mode", [[], ["-y"]])
+@pytest.mark.parametrize("flag", ["--line-bg", "--changed-bg"])
+def test_only_standalone_additions_use_the_standard_word_background(mode, flag, capsys, monkeypatch):
+    from rich.console import Console
+    from rich.text import Text
+    from wes.diff.__main__ import main
+    from wes.syntax import load_palette
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+    assert main([*mode, flag, "--color", "always", "--width", "160", "--replay", "line-contrast"]) == 0
+    text = Text.from_ansi(capsys.readouterr().out)
+    console = Console(color_system="truecolor")
+    teal = load_palette()["diff_text_bg"]
+    for word in ("send_receipt", "log.debug", "retries=5"):
+        bg = text.get_style_at_offset(console, text.plain.index(word)).bgcolor
+        actual = bg.get_truecolor().hex if bg else None
+        assert (actual == teal) == (word == "send_receipt")
