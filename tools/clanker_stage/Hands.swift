@@ -133,7 +133,7 @@ class Hands {
       node.light = SCNLight()
       node.light!.type = type
       node.light!.intensity = intensity
-      node.look(at: SCNVector3Zero)
+      node.look(at: SCNVector3Zero, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
     light(.ambient, 350, 0, 0, 5)
     light(.directional, 830, -4, 7, 5)
@@ -185,15 +185,15 @@ extension Hands {
       hand.root.position.x = 0
       if step == 3 { hand.root.eulerAngles.y += wave * .pi * 2 }
     }
-    if step == 4 {
-      let light = scene.rootNode.childNodes.first { $0.light?.type == .directional }!
-      light.position = SCNVector3(-4 + 8 * wave, 7 - 11 * wave, 5)
-      light.look(at: SCNVector3Zero)
+    if let light = scene.rootNode.childNodes.first(where: { $0.light?.type == .directional }) {
+      let travel = step == 4 ? wave : 0
+      light.position = SCNVector3(-4 + 8 * travel, 7 - 11 * travel, 5)
+      light.look(at: SCNVector3Zero, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
-    if step >= 5 {
+    do {
       let angle = step == 5 ? wave * 1.24 : 0
       camera.position = SCNVector3(10 * sin(angle), 0.18, 10 * cos(angle))
-      camera.look(at: SCNVector3(0, 0.18, 0))
+      camera.eulerAngles = SCNVector3(0, angle, 0)
     }
     return [
       "1   Geometry\nThree capsules make one finger.",

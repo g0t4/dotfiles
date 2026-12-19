@@ -5,6 +5,9 @@ let help = """
 
   Learn how the hands work in seven short scenes
     ./stage lesson
+    ← replay scene or step back within its first 0.8s    → next scene
+    Space pause and scrub / resume / replay at end       Esc dismiss
+    Click the caption to reclaim the keyboard after switching apps.
 
   Show a reaction by the pointer
     ./stage flip
@@ -120,18 +123,15 @@ class Stage {
   }
 
   func teach() {
-    note.isHidden = false
-    note.stringValue = hands.lessonFrame(0)!
+    panel.setContentSize(NSSize(width: 320, height: 404))
+    view.frame.origin.y = 84
+    move(to: NSEvent.mouseLocation)
+    let controls = LessonPanel(
+      frame: NSRect(origin: panel.frame.origin, size: NSSize(width: 320, height: 76)), hands: hands)
     panel.orderFrontRegardless()
-    let start = ProcessInfo.processInfo.systemUptime
-    timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [self] timer in
-      guard let caption = hands.lessonFrame(ProcessInfo.processInfo.systemUptime - start) else {
-        timer.invalidate()
-        NSApp.terminate(nil)
-        return
-      }
-      if caption != note.stringValue { note.stringValue = caption }
-      view.needsDisplay = true
+    controls.makeKeyAndOrderFront(nil)
+    timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
+      controls.tick()
     }
   }
 

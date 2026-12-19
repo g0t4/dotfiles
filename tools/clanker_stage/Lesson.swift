@@ -1,0 +1,155 @@
+import AppKit
+
+struct LessonClock {
+  static let length = 35.0
+  private(set) var position = 0.0
+  private(set) var paused = false
+  private var last: Double
+
+  init(now: Double) { last = now }
+
+  mutating func tick(_ now: Double) {
+    if !paused {
+      position = min(Self.length, position + now - last)
+      paused = position >= Self.length
+    }
+    last = now
+  }
+
+  mutating func toggle(_ now: Double) {
+    last = now
+    if position >= Self.length { position = 0 }
+    paused.toggle()
+  }
+
+  mutating func seek(_ seconds: Double, now: Double) {
+    position = min(Self.length, max(0, seconds))
+    if position == Self.length { paused = true }
+    last = now
+  }
+
+  mutating func step(_ direction: Int, now: Double) {
+    let start = floor(min(position, Self.length.nextDown) / 5) * 5
+    let replay = direction < 0 && position - start >= 0.8
+    seek(replay ? start : start + Double(direction) * 5, now: now)
+  }
+}
+
+// Only the caption takes keyboard focus. The 3D window stays click-through.
+final class LessonPanel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  private let caption = NSTextField(labelWithString: "")
+  private let hints = NSTextField(labelWithString: "")
+  private let slider = NSSlider(
+    value: 0, minValue: 0, maxValue: LessonClock.length, target: nil, action: nil)
+  private let time = NSTextField(labelWithString: "")
+  private let hands: Hands
+  private var clock = LessonClock(now: ProcessInfo.processInfo.systemUptime)
+  private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+  init(frame: NSRect, hands: Hands) {
+    self.hands = hands
+    super.init(
+      contentRect: frame, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
+      defer: false)
+    level = .floating
+    isOpaque = false
+    backgroundColor = .clear
+    hidesOnDeactivate = false
+    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    let box = contentView!
+    box.wantsLayer = true
+    box.layer?.backgroundColor =
+      NSColor(calibratedRed: 0.11, green: 0.07, blue: 0.22, alpha: 0.97).cgColor
+    box.layer?.cornerRadius = 12
+    for label in [caption, hints, time] {
+      label.alignment = .center
+      label.textColor = .white
+      box.addSubview(label)
+    }
+    caption.font = .systemFont(ofSize: 16, weight: .semibold)
+    caption.maximumNumberOfLines = 2
+    caption.lineBreakMode = .byWordWrapping
+    caption.frame = NSRect(x: 0, y: 28, width: 320, height: 42)
+    hints.frame = NSRect(x: 0, y: 7, width: 320, height: 17)
+    hints.font = .systemFont(ofSize: 12, weight: .medium)
+    hints.textColor = .init(calibratedRed: 0.51, green: 0.98, blue: 0.85, alpha: 1)
+    time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+    time.frame = NSRect(x: 240, y: 4, width: 78, height: 18)
+    slider.frame = NSRect(x: 10, y: 3, width: 226, height: 22)
+    slider.isContinuous = true
+    slider.target = self
+    slider.action = #selector(scrub)
+    box.addSubview(slider)
+    render()
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { makeKey() }
+    if event.type == .keyDown
+      && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+    {
+      switch event.keyCode {
+      case 53:
+        NSApp.terminate(nil)
+        return
+      case 49: if !event.isARepeat { clock.toggle(now) }
+      case 123: clock.step(-1, now: now)
+      case 124: clock.step(1, now: now)
+      default:
+        super.sendEvent(event)
+        return
+      }
+      render()
+      return
+    }
+    super.sendEvent(event)
+  }
+
+  override func becomeKey() {
+    super.becomeKey()
+    updateHints()
+  }
+  override func resignKey() {
+    super.resignKey()
+    updateHints()
+  }
+
+  private func updateHints() {
+    let action = clock.position == LessonClock.length ? "replay" : clock.paused ? "play" : "pause"
+    hints.stringValue =
+      isKeyWindow
+      ? "← back    → next    Space \(action)    Esc close" : "Click here for keyboard controls"
+  }
+
+  @objc private func scrub() {
+    clock.seek(slider.doubleValue, now: now)
+    render()
+  }
+
+  func tick() {
+    guard !clock.paused else { return }
+    clock.tick(now)
+    render()
+  }
+
+  private func render() {
+    let text = hands.lessonFrame(min(clock.position, LessonClock.length.nextDown))!
+    if caption.stringValue != text { caption.stringValue = text }
+    let offset: CGFloat = clock.paused ? 26 : 0
+    if frame.height != 76 + offset {
+      var rect = frame
+      rect.size.height = 76 + offset
+      setFrame(rect, display: true)
+      caption.frame.origin.y = 28 + offset
+      hints.frame.origin.y = 7 + offset
+    }
+    slider.isHidden = !clock.paused
+    time.isHidden = !clock.paused
+    if clock.paused {
+      slider.doubleValue = clock.position
+      time.stringValue = String(format: "%.1f / 35 s", clock.position)
+    }
+    updateHints()
+  }
+}

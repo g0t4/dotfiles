@@ -37,3 +37,13 @@ the central idea of a scene graph. Each node lives in its parent's space.
 The last scenes move the light and the camera separately. SceneKit renders
 the view through that camera. AppKit places the resulting view on the desktop
 and draws the captions.
+
+The caption takes keyboard focus at launch. Press **←** to replay the current
+scene or go back one scene within the first 0.8 seconds. **→** advances.
+**Space** pauses and reveals a draggable timeline. Press it again to resume.
+The lesson waits at the end for **Space** to replay or **Esc** to close.
+Click the caption to regain keyboard control after switching apps.
+Only the caption and timeline accept clicks.
+
+Run the playback and scene reset checks with
+`swiftc Hands.swift Lesson.swift Lesson_test.swift -o /tmp/lesson-test && /tmp/lesson-test`.

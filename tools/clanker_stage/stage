@@ -2,9 +2,9 @@
 set -eu
 source_dir=${0:A:h}
 binary="$HOME/Library/Caches/clanker-stage/stage"
-if [[ ! -x $binary || $source_dir/Hands.swift -nt $binary || $source_dir/main.swift -nt $binary ]]; then
+if [[ ! -x $binary || $source_dir/Hands.swift -nt $binary || $source_dir/Lesson.swift -nt $binary || $source_dir/main.swift -nt $binary ]]; then
     mkdir -p "${binary:h}"
-    swiftc "$source_dir/Hands.swift" "$source_dir/main.swift" -o "$binary.$$"
+    swiftc "$source_dir/Hands.swift" "$source_dir/Lesson.swift" "$source_dir/main.swift" -o "$binary.$$"
     mv "$binary.$$" "$binary"
 fi
 exec "$binary" "$@"
