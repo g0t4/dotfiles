@@ -35,7 +35,6 @@ return {
             require('non-plugins.clanker_mode')
             require('non-plugins.clear_undos')
             -- require('non-plugins.spal_repl_client')
-            require("non-plugins.nvr-focused")
             require("non-plugins.quickfixs")
             require('non-plugins.hs_harness.hs_test_harness').setup()
 
