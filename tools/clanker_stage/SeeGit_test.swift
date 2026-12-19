@@ -36,7 +36,11 @@ struct SeeGitTest {
     precondition(paint.parents == [start.head] && main.parents == [start.head])
     precondition(merge.parents == [main.head, paint.head])
     precondition(merge.branches == ["main": merge.head, "paint": paint.head])
-    precondition(merge.blobs.count == 3)
+    precondition(merge.blobs.count == 4)
+    let badge = merge.blobs["badge.py"]!
+    precondition(badge != paint.blobs["badge.py"] && badge != main.blobs["badge.py"])
+    precondition(lab.demo.contents[badge]!.contains("mint"))
+    precondition(lab.demo.contents[badge]!.contains("worm"))
     precondition(merge.blobs["color.txt"] == paint.blobs["color.txt"])
     precondition(merge.blobs["icon.txt"] == main.blobs["icon.txt"])
     precondition(merge.blobs["title.txt"] == start.blobs["title.txt"])
@@ -46,6 +50,17 @@ struct SeeGitTest {
     press(17)
     precondition(lab.expanded && view.frame.width > 520)
     checkLayout(arrows: 4, trees: 4)
+    if ProcessInfo.processInfo.environment["CLANKER_STAGE_SOURCE_DIR"] != nil {
+      press(2)
+      precondition(lab.showingCode)
+      checkLayout(arrows: 4, trees: 4)
+      press(123)
+      checkLayout(arrows: 3, trees: 3)
+      press(124)
+      checkLayout(arrows: 4, trees: 4)
+      press(2)
+      precondition(!lab.showingCode && lab.expanded)
+    }
     press(124)
     checkLayout(arrows: 5, trees: 4)
     let encore = lab.demo.frames[6]

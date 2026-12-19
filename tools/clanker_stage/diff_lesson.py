@@ -15,11 +15,17 @@ from wes.diff.side_by_side import (
 def example():
     before = "def run():\n    load()\n    retries = 2\n    send()\n    close()\n"
     after = before.replace("    load()", "    log()\n    load()").replace("= 2", "= 5")
+    return diff_tiles(before, after)
+
+
+def diff_tiles(before, after):
     with TemporaryDirectory() as folder:
         paths = [Path(folder) / name for name in ("old.py", "new.py")]
         for path, text in zip(paths, (before, after)):
             path.write_text(text)
         patch = git_patch(paths).decode()
+    if not patch:
+        return []
     hunk, = (part for part in patch_sections(patch) if isinstance(part, Hunk))
     first = min(line.patch_row for line in hunk.old + hunk.new)
     colors = _diff_colors()
@@ -33,6 +39,28 @@ def example():
                               patch=line.patch_row - first, mark=patch.splitlines()[line.patch_row][0],
                               spans=[[s.start, s.end] for s in panels[side].spans]))
     return tiles
+
+
+def source_view(before, after):
+    """Overlay the existing diff lesson's new-side word spans on wes.syntax tokens."""
+    from wes.syntax import syntax
+
+    changes = {tile["number"]: tile["spans"] for tile in diff_tiles(before, after)
+               if tile["side"] == 1}
+    highlighted = syntax(after).highlight(after)
+    lines = []
+    offset = 0
+    for number, text in enumerate(after.splitlines(), 1):
+        tokens = []
+        for span in highlighted.spans:
+            start = max(0, span.start - offset)
+            end = min(len(text), span.end - offset)
+            if start < end and text[start:end].strip() and not isinstance(span.style, str):
+                color = span.style.color.get_truecolor()
+                tokens.append(dict(column=start, text=text[start:end], rgb=list(color)))
+        lines.append(dict(tokens=tokens, changes=changes.get(number, [])))
+        offset += len(text) + 1
+    return lines
 
 
 def single_hunk(patch):
@@ -132,4 +160,7 @@ def algorithms():
 
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) > 1 else "diff"
-    print(json.dumps({"compare": comparisons, "diff": example, "algorithms": algorithms}[command]()))
+    if command == "seegit":
+        print(json.dumps(source_view(*sys.argv[2:])))
+    else:
+        print(json.dumps({"compare": comparisons, "diff": example, "algorithms": algorithms}[command]()))

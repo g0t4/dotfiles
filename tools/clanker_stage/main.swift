@@ -5,7 +5,8 @@ let help = """
 
   Watch Git build a history in a disposable repository
     ./stage seegit
-    → run next command    ← previous view    T expand/collapse trees    Space play/pause    Esc close
+    → run next command    ← previous view    Space play/pause    Esc close
+    T expand/collapse trees    D badge.py vs Start (wes.syntax + wes-diff)
 
   Learn how the hands work in seven short scenes
     ./stage lesson

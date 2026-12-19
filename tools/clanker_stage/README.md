@@ -17,10 +17,17 @@ to compare the same file in different trees. At the merge (6/7), trace the
 mint color and worm icon back to different parents. Press **→** and look for
 two arrows landing on the same tree. Press **T** again to collapse the panel.
 
+Press **D** to compare the versions of `badge.py` in those same columns.
+Each branch edits a different function. The merge creates a new blob containing
+both edits. Syntax colors come from `wes.syntax`. Underlines come from the
+`wes-diff` word comparison against Start, even for the merge. Press **D**
+again for the file list. This view uses the root Python virtual environment.
+The graph and file list also work without Python.
+
 To test the demo with real Git and synthetic key presses, run:
 
 ```sh
-swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift SeeGit.swift SeeGit_test.swift -o /tmp/seegit-test && /tmp/seegit-test
+swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift SeeGit.swift SeeGit_test.swift -o /tmp/seegit-test && CLANKER_STAGE_SOURCE_DIR="$PWD" /tmp/seegit-test
 ```
 
 ## How the hands move

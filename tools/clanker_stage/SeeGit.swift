@@ -48,34 +48,40 @@ final class GitDemo {
     func write(_ file: String, _ text: String) throws {
       try text.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
     }
+    func badge(_ color: String, _ icon: String) throws {
+      try write("badge.py", "def color():\n    return \"\(color)\"\n\n\ndef icon():\n    return \"\(icon)\"\n")
+    }
     let command, explanation: String
     switch frames.count {
     case 0:
       try write("title.txt", "SeeGit\n")
       try write("color.txt", "indigo\n")
       try write("icon.txt", "apple\n")
-      try git("add", "title.txt", "color.txt", "icon.txt")
+      try badge("indigo", "apple")
+      try git("add", "title.txt", "color.txt", "icon.txt", "badge.py")
       try git("commit", "-qm", "Start")
       command = "git commit -m Start"
-      explanation = "One commit holds three files. Press T to look inside."
+      explanation = "One commit holds four files. Press T to look inside."
     case 1:
       try git("switch", "-qc", "paint")
       command = "git switch -c paint"
       explanation = "Two branch names now point to the same commit."
     case 2:
       try write("color.txt", "mint\n")
+      try badge("mint", "apple")
       try git("commit", "-qam", "Mint")
       command = "git commit -am Mint"
-      explanation = "Change color.txt to mint. Only paint moves."
+      explanation = "Change the color to mint. Only paint moves."
     case 3:
       try git("switch", "-q", "main")
       command = "git switch main"
       explanation = "HEAD is back at Start. The color is indigo again."
     case 4:
       try write("icon.txt", "worm\n")
+      try badge("indigo", "worm")
       try git("commit", "-qam", "Worm")
       command = "git commit -am Worm"
-      explanation = "Edit icon.txt on main. Both commits share Start."
+      explanation = "Edit the icon on main. Both commits share Start."
     case 5:
       try git("merge", "-q", "paint", "-m", "Blend")
       command = "git merge paint -m Blend"
@@ -105,6 +111,34 @@ final class GitDemo {
   }
 }
 
+struct SourceLine: Decodable {
+  struct Token: Decodable {
+    let column: Int
+    let text: String
+    let rgb: [CGFloat]
+  }
+  let tokens: [Token]
+  let changes: [[Int]]
+
+  static func render(before: String, after: String) throws -> [SourceLine] {
+    let path = ProcessInfo.processInfo.environment["CLANKER_STAGE_SOURCE_DIR"]
+    let folder = path.map { URL(fileURLWithPath: $0) }
+      ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let task = Process()
+    // Preserve the venv symlink when launching Python through Foundation.
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    task.arguments = [folder.path + "/../../.venv/bin/python", folder.path + "/diff_lesson.py",
+                      "seegit", before, after]
+    let output = Pipe()
+    task.standardOutput = output
+    try task.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    guard task.terminationStatus == 0 else { throw CocoaError(.fileReadUnknown) }
+    return try JSONDecoder().decode([SourceLine].self, from: data)
+  }
+}
+
 final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
   let demo: GitDemo
   let board: LessonBoard
@@ -112,6 +146,9 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
   private(set) var paused = true
   private(set) var index = 0
   private(set) var expanded = false
+  private(set) var showingCode = false
+  private var sources = [String: [SourceLine]]()
+  private var sourceError = false
   var onResize: ((CGSize) -> Void)?
   var canvas: CGSize {
     expanded ? CGSize(width: 1280, height: 740) : CGSize(width: 520, height: 520)
@@ -130,6 +167,12 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
   var instruction: String {
     if let failure { return failure }
     let frame = demo.frames[index]
+    if sourceError { return "Could not load wes.syntax and wes-diff. Check the repo .venv." }
+    if showingCode {
+      return "badge.py   ·   wes.syntax + wes-diff vs Start\n" +
+        (index >= 5 ? "The merge combines both changes in one new blob." :
+          "Underlines mark the words that changed since Start.")
+    }
     if !expanded { return frame.command + "\n" + frame.explanation }
     let note: String
     switch frame.parents.count {
@@ -158,9 +201,11 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     switch event.keyCode {
     case 123: paused = true; move(-1)
     case 124: paused = true; move(1)
-    case 17:
+    case 17, 2:
       if !event.isARepeat {
-        expanded.toggle()
+        sourceError = false
+        showingCode = event.keyCode == 2 && !showingCode
+        expanded = event.keyCode == 2 || !expanded
         paused = true
         board.resize(to: canvas)
         onResize?(canvas)
@@ -211,12 +256,31 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
 
   private func draw() {
     let frame = demo.frames[index]
+    if showingCode {
+      running = true
+      defer { running = false }
+      let start = demo.frames[0].blobs["badge.py"]!
+      for step in demo.frames[...index] {
+        let id = step.blobs["badge.py"]!
+        guard sources[id] == nil else { continue }
+        do {
+          sources[id] = try SourceLine.render(before: demo.contents[start]!, after: demo.contents[id]!)
+        } catch {
+          fputs("SeeGit: \(error)\n", stderr)
+          showingCode = false
+          sourceError = true
+          paused = true
+          break
+        }
+      }
+    }
     let b = board
     b.stage.childNodes.forEach { $0.removeFromParentNode() }
     let margin = canvas.height / 2 - 49
     b.label("SeeGit    \(index + 1)/\(demo.last + 1)      HEAD → \(frame.branch)", b.stage, 0, margin,
       b.mint, size: 19, centered: true)
-    b.label("← back    → next    T " + (expanded ? "collapse" : "files"), b.stage, 0, -margin,
+    let hints = expanded ? "T collapse    D " + (showingCode ? "files" : "badge.py") : "T files   D code"
+    b.label("← back   → next   " + hints, b.stage, 0, -margin,
       b.muted, size: 16, centered: true)
     let body = SCNNode()
     b.stage.addChildNode(body)
@@ -317,8 +381,12 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
     panel.name = "tree-" + commit.tree
     b.label("tree  " + commit.tree.prefix(7), panel, 0, 121, active ? b.mint : b.muted,
       size: 19, centered: true)
+    if showingCode, let id = commit.blobs["badge.py"], let lines = sources[id] {
+      code(lines, id: id, panel: panel)
+      return
+    }
     for (i, file) in files.enumerated() {
-      let y = CGFloat(54 - i * 78)
+      let y = CGFloat(62 - i * 59)
       guard let blob = commit.blobs[file] else { continue }
       let value = demo.contents[blob]!
       let tint: NSColor
@@ -330,8 +398,33 @@ final class SeeGitLab: NSView, InteractiveLab, NSApplicationDelegate {
       default: tint = .white
       }
       b.label(file, panel, -118, y + 13, b.muted, size: 16)
-      b.label(value, panel, -118, y - 13, tint, size: 20)
+      if file != "badge.py" {
+        b.label(value, panel, -118, y - 13, tint, size: 18)
+      } else {
+        b.label("D  code", panel, -118, y - 13, b.mint, size: 16)
+      }
       b.label(String(blob.prefix(7)), panel, 22, y - 13, tint, size: 17)
+    }
+  }
+
+  private func code(_ lines: [SourceLine], id: String, panel: SCNNode) {
+    let b = board
+    b.label("badge.py   " + id.prefix(7), panel, 0, 76, b.muted, size: 18, centered: true)
+    let pitch: CGFloat = 12
+    for (row, line) in lines.enumerated() {
+      let y = CGFloat(30 - row * 28)
+      for token in line.tokens {
+        let rgb = token.rgb
+        let color = NSColor(srgbRed: rgb[0]/255, green: rgb[1]/255, blue: rgb[2]/255, alpha: 1)
+        b.label(token.text, panel, -121 + CGFloat(token.column) * pitch, y, color, size: 20)
+      }
+      for span in line.changes {
+        let width = CGFloat(span[1] - span[0]) * pitch
+        let mark = SCNNode(geometry: SCNPlane(width: width, height: 3))
+        mark.geometry?.firstMaterial = b.material(b.mint)
+        mark.position = SCNVector3(-121 + CGFloat(span[0]) * pitch + width/2, y - 14, 9)
+        panel.addChildNode(mark)
+      }
     }
   }
 }

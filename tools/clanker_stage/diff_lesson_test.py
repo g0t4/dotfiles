@@ -37,3 +37,16 @@ def test_myers_reaches_the_goal_at_the_lcs_edit_cost():
     assert waves[0] == [[0, 0, 1, 1]]
     assert waves[-1][-1][2:] == [5, 5]
     assert edit_waves("AAA", "AAA") == [[[0, 0, 1, 1], [1, 1, 2, 2], [2, 2, 3, 3]]]
+
+
+def test_source_view_keeps_syntax_and_marks_only_changed_words():
+    from diff_lesson import source_view
+
+    before = 'def color():\n    return "indigo"\n\n\ndef icon():\n    return "apple"'
+    after = before.replace('indigo', 'mint').replace('apple', 'worm')
+    lines = source_view(before, after)
+    assert [line["changes"] for line in lines] == [[], [[12, 16]], [], [], [], [[12, 16]]]
+    keyword, name = lines[0]["tokens"][:2]
+    assert (keyword["text"], name["text"], name["column"]) == ("def", "color", 4)
+    assert keyword["rgb"] != name["rgb"]
+    assert all(not line["changes"] for line in source_view(before, before))
