@@ -148,15 +148,19 @@ def test_slash_investigate_starts_before_first_inference(shell, monkeypatch):
     assert resumed[-2].tool_calls[0]["args"] == end["args"]
 
 
-def test_rollback_inside_investigation_keeps_the_right_boundary(shell, tmp_path):
-    run_agent("prior", shell, model=Script(), trace_dir=tmp_path)
-    rollback = dict(name="rollback_turn", id="undo", args={"note": "wrong repo"})
-    model = Script([begin], [rollback], [end])
-    run_agent("current", shell, model=model, trace_dir=tmp_path)
-    assert "wrong repo" in model.inputs[2][-1].content
-    assert [m.type for m in model.inputs[-1]] == ["system", "human", "ai", "tool", "ai", "tool"]
-    assert model.inputs[-1][1].content == "current"
-    assert model.inputs[-1][-2].tool_calls[0]["args"] == end["args"]
+@pytest.mark.parametrize("automatic", [False, True])
+def test_stale_rollback_request_preserves_prior_turn(shell, tmp_path, automatic):
+    session = clanker_mode.get_session(shell, tmp_path)
+    run_agent("prior", shell, model=Script(), session=session)
+    stale = dict(name="rollback_turn", id="undo", args={})
+    model = Script([stale])
+    run_agent("current", shell, model=model, session=session, auto_investigate=automatic)
+    results = [m.content for m in model.inputs[-1] if m.type == "tool"]
+    assert results == ["Unknown tool: rollback_turn"]
+    assert session.outbound()[1].content == "prior"
+    assert not any(r["type"] == "context_rollback" for r in read_records(session.path))
+    assert clank(["manage", "rollback"], stdout=io.StringIO()) == 0
+    assert [m.content for m in session.outbound()[1:]] == ["prior", "done"]
 
 
 def test_new_steering_at_close_goes_to_parent(shell, tmp_path):

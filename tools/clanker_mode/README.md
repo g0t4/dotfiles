@@ -210,13 +210,10 @@ microphone errors. If a model reply arrives during dictation, the steering promp
 waits for your final transcript before carrying the draft forward. Private
 transcription goes directly to this prompt.
 
-`rollback_turn` is also available to the model, and `clank --rollback` or
-`/rollback` invokes the same operation manually. Rollback is context management
-only: it excludes the latest prior active turn from future model requests. The
-append-only trace retains the original turn and the rollback event, and no shell,
-filesystem, process, network, or other external side effect is undone. This makes
-it convenient to fork into a small exploration and pull the conversational context
-back afterward, including after accidentally collecting noisy irrelevant output.
+Use `clank manage rollback` (or `clank --rollback`) in Xonsh and `/rollback`
+in the sub-REPL to remove the last turn from active context. This is a manual
+control. The trace retains the original messages and the rollback event.
+Shell commands, file edits and other external side effects remain in effect.
 
 ## Investigations
 

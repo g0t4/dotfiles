@@ -263,32 +263,6 @@ def make_shell_tool(xsh):
     return execute_in_current_xonsh
 
 
-def make_rollback_tool(session):
-    @tool
-    def rollback_turn(note: str = "") -> str:
-        """Remove the previous completed turn from future conversation context.
-
-        Use it when the previous turn was a dead end, dumped far more output than intended
-        (e.g. `ls -R` recursing into a .venv), or filled context with output that's no
-        longer needed. Also use it when I ask.
-
-        This is context management only. Shell, filesystem, process, network, and
-        other side effects are not undone.
-
-        Args:
-            note: Optional. Keep a note in this tool result. Say what was tried
-                and why it failed, so you don't repeat it. Leave empty to remove
-                the turn without a note.
-        """
-
-        turn_id = session.rollback_previous_turn()
-        return f"Rolled back turn {turn_id}, external side effects remain unchanged." + (
-            f"\n{note}" if note else ""
-        )
-
-    return rollback_turn
-
-
 # Paths to the apply_patch tooling, wired like ask-openai.nvim. The git root of
 # the current shell cwd is the base for validating and applying patch paths.
 def _apply_patch_binary():
@@ -461,7 +435,6 @@ def run_agent(
         session.retry_input = (session.id, prior_context, session.messages[-1])
         model = model if model is not None else get_model(xsh, profile)
         shell_tool = make_shell_tool(xsh)
-        rollback_tool = make_rollback_tool(session)
         if investigate:
             investigation.open_for_user()
         patch_tool = apply_patch.model_copy(
@@ -506,7 +479,7 @@ def run_agent(
                 raise ValueError("Reviewer returned an empty response; review incomplete")
             return findings
 
-        tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool, fetch, adversarial_review)}
+        tools = {t.name: t for t in (shell_tool, patch_tool, fetch, adversarial_review)}
         if not automatic:
             tools.update(investigation.tools)
         if root := indexed_repo():
