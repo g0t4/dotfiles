@@ -260,7 +260,7 @@ async def wes_replace_pane(connection: iterm2.Connection, force_local=False, the
     async def ctrl_c_clear():
         await current_session.async_send_text("\x03")  # ctrl+c (clear)
 
-    if jobName is not None and (jobName.startswith("python")  # xonsh shows python3.14
+    if jobName is not None and (jobName.lower().startswith("python")  # xonsh python mode reports "Python"; other installs show python3.14
                                 or jobName in ["fish", "bash", "zsh", "lldb", "gdb"]):
         # * quit shell so history saves in xonsh
         # shell command line must be empty to quit
@@ -268,8 +268,8 @@ async def wes_replace_pane(connection: iterm2.Connection, force_local=False, the
         #  thus I moved the logic (next) to `cd+clear` in the new pane ahead of Ctrl+D (see below, when applicable) which gives a natural delay
         await ctrl_c_clear()
     else:
-        raise Exception(f"do not have a mechanism to quit {jobName}, skipping to just close pane")
-        # log(f"do not have a mechanism to quit {jobName=}, skipping to just close pane")
+        # unknown job: no known quit mechanism, just send ctrl+d and skip the ctrl+c clear
+        log(f"do not have a mechanism to quit {jobName=}, skipping to just close pane")
 
     async def ctrl_d_quit():
         await current_session.async_send_text("\x04")  # ctrl+d (exit)
