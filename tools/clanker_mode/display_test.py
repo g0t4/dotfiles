@@ -278,6 +278,7 @@ def test_tool_round_keeps_one_assistant_box_before_call(reasoning, content):
         display("tool_result", ToolMessage(content="Probe finished", tool_call_id="one"))
     rendered = output.getvalue()
     assert rendered.count("Clanker") == int(bool(reasoning or content))
+    assert rendered.count("1 tool call") == 1
     sections = [s for s in (reasoning, content, "inspect", "Probe finished") if s]
     assert rendered.count("inspect") == 1
     positions = [rendered.index(s) for s in sections]

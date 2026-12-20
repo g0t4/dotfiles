@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 from wes.diff.apply_patch import render_apply_patch
-from wes.printing.message_panel import MessagePanel, tool_batch_marker
+from wes.printing.message_panel import MessagePanel, tool_batch_marker, tool_count
 from wes.syntax import syntax
 
 TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -280,7 +280,8 @@ class TurnDisplay:
             if payload.tool_calls and (payload.text or reasoning):
                 self.print_nested(
                     assistant_panel(
-                        payload.text, self.width, reasoning=reasoning, title=self.title
+                        payload.text, self.width, reasoning=reasoning,
+                        title=(self.title or assistant_title()) + " · " + tool_count(len(payload.tool_calls)),
                     )
                 )
             elif payload.tool_calls:

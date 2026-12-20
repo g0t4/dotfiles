@@ -7,11 +7,15 @@ from rich.text import Text
 from wes.printing.print import console
 
 
+def tool_count(count: int) -> str:
+    return f"{count} tool call{'s' if count != 1 else ''}"
+
+
 def tool_batch_marker(count: int, *, number: int | None = None) -> Text:
     """One model request can produce several consecutive tool result rows."""
     label = f"{number} · " if number is not None else ""
     marker = Text(f"↳ {label}Assistant · ", style="dim cyan")
-    marker.append(f"{count} tool call{'s' if count != 1 else ''}", style="bold cyan")
+    marker.append(tool_count(count), style="bold cyan")
     return marker
 
 
