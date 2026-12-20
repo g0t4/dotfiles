@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from wes.ai.clanker.profiles import PROFILES
+from wes.ai.profiles import PROFILES
 
 from .side_by_side import added_lines, new_patch_path
 

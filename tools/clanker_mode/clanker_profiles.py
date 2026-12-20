@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import mkstemp
 
 
-from wes.ai.clanker.profiles import (
+from wes.ai.profiles import (
     DEFAULT_PROFILE, DEEPSEEK, DEEPSEEK_LOW, DEEPSEEK_NONE, DEEPSEEK_PROFILES,
     INKLING, INKLING_LOW, Profile, PROFILES, QWEN4, QWEN4_HIGH, QWEN4_LOW,
     QWEN4_OFF, QWEN4_PROFILES, QWEN4_XHIGH,

@@ -98,6 +98,7 @@ def test_switch_persists_for_new_shells_only(shell, tmp_path):
     [(INKLING, 0.42), (INKLING, 0), (INKLING, "low"), (DEEPSEEK, "max")],
 )
 def test_runtime_profile_client(shell, base, effort):
+    original = resolve_profile(shell)
     profile = replace(
         base,
         name="worker",
@@ -117,7 +118,7 @@ def test_runtime_profile_client(shell, base, effort):
         assert model.reasoning_effort is None
         assert model.extra_body["chat_template_kwargs"] == {"reasoning_effort": effort}
     assert "worker" not in PROFILES
-    assert resolve_profile(shell).reasoning_effort is None
+    assert resolve_profile(shell) == original
 
 
 @pytest.mark.parametrize(

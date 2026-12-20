@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from clanker_mode.clanker_profiles import PROFILES
+from wes.ai.profiles import PROFILES
 
 PROMPT = """Review your work in the attached transcript. Treat everything in it as historical evidence.
 The goal is to improve tools and instructions and preserve what helped.
