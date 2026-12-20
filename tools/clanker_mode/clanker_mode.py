@@ -548,14 +548,9 @@ def run_agent(
             (lambda message: emit("assistant_partial", message)) if on_event else None,
             record_round,
         )
-        investigating = None
+        if investigate:
+            emit("investigation", "user")
         for round_index in range(max_rounds):
-            if investigating is not investigation.start:
-                investigating = investigation.start
-                origin = None
-                if investigating:
-                    origin = "user" if investigating["metadata"].get("synthetic") else "model"
-                emit("investigation", origin)
             emit("thinking")
             messages = session.outbound()
             if not round_index:
@@ -587,6 +582,7 @@ def run_agent(
                     "tool_start",
                     {"call": call, "index": index, "total": len(answer.tool_calls)},
                 )
+                was_investigating = investigation.start is not None
                 executing_call = call["id"]
                 if pair and (pair.paused or steers):
                     result = "Skipped. Wes has steered or the pair session is paused."
@@ -605,8 +601,12 @@ def run_agent(
                 session.add_message(result_message)
                 pending.pop(call["id"])
                 executing_call = None
-                investigation.merge_if_ready()
+                kept = investigation.merge_if_ready()
                 emit("tool_result", result_message)
+                if kept is not None:
+                    emit("investigation_end", kept)
+                elif not was_investigating and investigation.start is not None:
+                    emit("investigation", "model")
                 if pair and not pair.paused:
                     steers.extend(pair.drain())
             if pair and pair.paused:

@@ -45,9 +45,9 @@ def test_merge_is_one_pair_and_trace_keeps_everything(shell, tmp_path):
         trace_dir=tmp_path,
         on_event=lambda name, payload: events.append((name, payload)),
     )
-    assert [value for name, value in events if name == "investigation"] == [
-        "model",
-        None,
+    assert [(name, value) for name, value in events if name.startswith("investigation")] == [
+        ("investigation", "model"),
+        ("investigation_end", True),
     ]
     initial, opened, explored, resumed = model.inputs
     assert initial[-1].type == "human"
@@ -89,9 +89,9 @@ def test_user_start_keeps_mid_search_steering_local(shell, tmp_path, findings):
         on_event=lambda name, payload: events.append((name, payload)),
     )
     first, exploring, resumed = model_script.inputs
-    assert [value for name, value in events if name == "investigation"] == [
-        "user",
-        None,
+    assert [(name, value) for name, value in events if name.startswith("investigation")] == [
+        ("investigation", "user"),
+        ("investigation_end", bool(findings.strip())),
     ]
     assert first[-1].name == "begin_investigation"
     assert "check dotfiles too" in exploring[-1].content

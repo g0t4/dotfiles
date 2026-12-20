@@ -84,7 +84,7 @@ class Investigation:
                     },
                 },
             ]
-        self.session.append(
+        merge = self.session.append(
             "context_investigation",
             turn_id=self.session.turn,
             begin_sequence=self.start["sequence"],
@@ -93,3 +93,4 @@ class Investigation:
         )
         messages[index:] = replacement
         self.start = self.keep = None
+        return merge["kept"]

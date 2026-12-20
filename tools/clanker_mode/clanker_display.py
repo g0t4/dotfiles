@@ -216,15 +216,19 @@ class TurnDisplay:
     @property
     def title(self):
         if self.investigating:
-            return (self.base_title or assistant_title()) + " · Investigation"
+            return (self.base_title or assistant_title()) + " · Investigating"
         return self.base_title
 
     def __call__(self, event, payload):
         if event == "investigation":
-            self.investigating = payload is not None
-            if self.investigating:
-                origin = "started by Clanker" if payload == "model" else "started by you"
-                self.console.print(Text(f"🔎 Investigation · {origin}", style="bold cyan"))
+            self.investigating = True
+            origin = "started by Clanker" if payload == "model" else "started by you"
+            self.console.print(Text(f"🔎 Investigation · {origin}", style="bold cyan"))
+            return
+        if event == "investigation_end":
+            self.investigating = False
+            outcome = "findings kept" if payload else "exploration discarded"
+            self.console.print(Text(f"✓ Investigation finished · {outcome}", style="bold green"))
             return
         if event == "thinking":
             if self.waiting is None:

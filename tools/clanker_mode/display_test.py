@@ -387,13 +387,15 @@ def test_emoji_is_optional_and_never_written_to_plain_output(
     assert not iterm_console.file.getvalue()
 
 
-def test_investigation_label_only_appears_while_exploring():
+@pytest.mark.parametrize("kept, outcome", [(True, "findings kept"), (False, "exploration discarded")])
+def test_investigation_label_only_appears_while_exploring(kept, outcome):
     output = io.StringIO()
     with TurnDisplay(Console(file=output, width=100), title="Clanker") as display:
-        for origin in ("model", None):
-            display("investigation", origin)
+        for event, value in [("investigation", "model"), ("investigation_end", kept)]:
+            display(event, value)
             display("assistant", AIMessage(content="looking", tool_calls=[
                 {"name": "inspect", "args": {}, "id": "one"}
             ]))
-    assert output.getvalue().count("Clanker · Investigation") == 1
+    assert output.getvalue().count("Clanker · Investigating") == 1
+    assert output.getvalue().count(f"✓ Investigation finished · {outcome}") == 1
     assert output.getvalue().count("Investigation · started by Clanker") == 1
