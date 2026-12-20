@@ -15,9 +15,8 @@ class Investigation:
         }
 
     def begin_investigation(self, purpose: str) -> str:
-        """Explore a question before noisy searches, especially when starting with little context.
-        Call alone. You keep working in this shell. Call conclude_investigation alone this turn
-        to replace the exploration with findings. All side effects and the full trace persist.
+        """
+        Use this when you want to find something and you're not sure where it is at.
         """
         if self.start is not None:
             raise ValueError(
