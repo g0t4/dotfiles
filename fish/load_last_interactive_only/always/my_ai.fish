@@ -56,7 +56,7 @@ end
 abbr bt browse_traces
 abbr bta browse_traces agents
 abbr btcm browse_traces clanker_mode
-abbr btf browse_traces fim
+abbr btp browse_traces predictions
 abbr bth browse_traces .     # think [h]ere ... like `oh` for `open .` (open here)
 abbr btrag browse_traces rag
 abbr btre browse_traces rewrite
