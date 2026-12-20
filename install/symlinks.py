@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check or create the symlinks managed by this checkout."""
+"""Check or create the symlinks managed by this checkout.
+
+With dropbox_sync_dir set, also link ~/knowledge when its sibling
+Private/Knowledge exists. Its welcome.md supplies the shared agent invitation.
+
+  python3 install/symlinks.py --check
+  python3 install/symlinks.py
+"""
 
 import os
 import argparse
@@ -101,6 +108,17 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             target_is_directory=True,
         ))
 
+        knowledge = sync_dir.parent / "Private/Knowledge"
+        if knowledge.is_dir():
+            links.append(DesiredLink(home / "knowledge", knowledge, target_is_directory=True))
+            welcome = knowledge / "welcome.md"
+            if welcome.is_file():
+                links.append(DesiredLink(home / ".agents/AGENTS.md", welcome, target_is_directory=False))
+                # Leave personal instructions (e.g. Codex preferences or a Claude import) alone.
+                gemini = home / ".gemini/GEMINI.md"
+                if (shutil.which("gemini") or gemini.parent.is_dir()) and (gemini.is_symlink() or not gemini.exists()):
+                    links.append(DesiredLink(gemini, welcome, target_is_directory=False))
+
     return links
 
 
@@ -197,7 +215,7 @@ def reconcile_link(link: DesiredLink, *, check: bool) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="report differences without creating links")
     mode.add_argument("--bootstrap", action="store_true", help="clone missing ask-openai.nvim and datasets checkouts")

@@ -122,3 +122,39 @@ def test_missing_observer_checkout_reports_failure_without_running_uv(tmp_path, 
     monkeypatch.setattr(symlinks.subprocess, "run", unexpected)
     assert not symlinks.reconcile_trace_observer(tmp_path / "ask_traces", check=True)
     assert not symlinks.reconcile_trace_observer(tmp_path / "ask_traces", check=False)
+
+
+def test_optional_knowledge_links(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    sync = tmp_path / "Dropbox with spaces/Sync"
+    knowledge = sync.parent / "Private/Knowledge"
+    welcome = knowledge / "welcome.md"
+    monkeypatch.setattr(symlinks.shutil, "which", lambda command: None)
+    monkeypatch.delenv("dropbox_sync_dir", raising=False)
+
+    def links():
+        return [link for link in symlinks.desired_links(tmp_path / "dotfiles", home)
+                if link.destination in (home / "knowledge", home / ".agents/AGENTS.md", home / ".gemini/GEMINI.md")]
+
+    assert links() == []
+    monkeypatch.setenv("dropbox_sync_dir", str(sync))
+    assert links() == []
+    knowledge.mkdir(parents=True)
+    assert [link.destination for link in links()] == [home / "knowledge"]
+    welcome.write_text("Welcome")
+    assert len(links()) == 2
+    monkeypatch.setattr(symlinks.shutil, "which", lambda command: command if command == "gemini" else None)
+    assert len(links()) == 3
+    assert all(not symlinks.reconcile_link(link, check=True) for link in links())
+    assert not home.exists()
+    for link in links():
+        assert symlinks.reconcile_link(link, check=False)
+        assert symlinks.reconcile_link(link, check=True)
+    assert (home / "knowledge").samefile(knowledge)
+    assert (home / ".agents/AGENTS.md").samefile(welcome)
+    gemini = home / ".gemini/GEMINI.md"
+    assert gemini.samefile(welcome)
+    gemini.unlink()
+    gemini.write_text("personal")
+    assert len(links()) == 2
+    assert gemini.read_text() == "personal"
