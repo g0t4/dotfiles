@@ -2,7 +2,6 @@
 !.config*
 !.github/
 !.gitignore
-!.agents/
 
 # * hide even if --hidden passed:
 .git/
