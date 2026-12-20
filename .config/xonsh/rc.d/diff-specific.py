@@ -15,6 +15,7 @@ from wes_diff import (
     diff_expansion,
     psub,
     restore_quoted_newline_escapes,
+    strip_subproc_quote_padding,
 )
 
 
@@ -90,7 +91,9 @@ def _write_xonsh_command_output(command, path):
         XONSH_SUBPROC_CMD_RAISE_ERROR=False,
         XONSH_SUBPROC_RAISE_ERROR=False,
     ):
-        command = restore_quoted_newline_escapes(command)
+        command = restore_quoted_newline_escapes(
+            strip_subproc_quote_padding(command)
+        )
         output = XSH.execer.eval(
             f"$({command})",
             glbs=globals(),
@@ -122,6 +125,8 @@ def _diff_two_commands(args, stdin=None, stdout=None, stderr=None, spec=None):
         )
         return 2
     command_a, command_b, *diff_args = args
+    command_a = strip_subproc_quote_padding(command_a)
+    command_b = strip_subproc_quote_padding(command_b)
     with psub((command_a, command_b), _write_xonsh_command_output) as paths:
         return _wes_side_by_side(
             [

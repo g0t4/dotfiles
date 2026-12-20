@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -78,8 +77,47 @@ def diff_expansion(history: Iterable[str], suffix: str = "") -> str | None:
     if len(commands) != 2:
         return None
     return "diff_two_commands " + " ".join(
-        shlex.quote(command + suffix) for command in commands
+        quote_for_xonsh_subproc(command + suffix) for command in commands
     )
+
+
+def quote_for_xonsh_subproc(command: str) -> str:
+    """Quote a whole command for xonsh's subprocess-mode parser.
+
+    ``shlex.quote``'s adjacent-single-quote dance (``'a'"'"'b'``) is valid
+    POSIX but xonsh's subprocess parser chokes on two adjacent quoted
+    strings, so wrap in triple quotes instead.  A trailing space keeps a
+    command ending in ``"`` from closing the triple quote; the capture side
+    strips that one space back off.  When the command contains the triple
+    delimiter itself, switch to the other triple-quote style (rare), and
+    escape the original delimiter inside it.  Newlines cannot live inside a
+    single subprocess-mode token, so they become ``\\n`` escapes that
+    ``restore_quoted_newline_escapes`` turns back into real newlines.
+    """
+    if "\n" in command:
+        command = command.replace("\n", "\\n")
+    if '"""' in command or "'''" in command:
+        quote, delimiter = "'", "'''"
+    else:
+        quote, delimiter = '"', '"""'
+    # Backslashes and the quote character are escape-active inside these
+    # tokens, so double them up to survive the round trip verbatim.
+    escaped = command.replace("\\", "\\\\").replace(quote, "\\" + quote)
+    if escaped.endswith(quote):
+        # A trailing quote would close the triple quote early; add a space
+        # the capture side strips back off.
+        escaped += " "
+    return f"{quote}{escaped}{quote}"
+
+
+def strip_subproc_quote_padding(command: str) -> str:
+    """Undo the trailing space ``quote_for_xonsh_subproc`` may have added.
+
+    That space is only added when the command's last character is the same
+    quote character that wraps it, so removing a trailing space whenever the
+    command ends with one is safe for commands produced by the expansion.
+    """
+    return command[: -1] if command.endswith(" ") else command
 
 
 def restore_quoted_newline_escapes(command: str) -> str:

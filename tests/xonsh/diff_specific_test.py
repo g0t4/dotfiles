@@ -9,8 +9,10 @@ from wes_diff import (  # noqa: E402
     copied_patch_sides,
     diff_expansion,
     last_commands,
+    quote_for_xonsh_subproc,
     restore_quoted_newline_escapes,
     sanitize_icdiff_label,
+    strip_subproc_quote_padding,
 )
 
 
@@ -59,12 +61,58 @@ def test_diff_expansions_quote_each_whole_command():
     history = ["echo 'old value'", "printf '%s\\n' new"]
 
     assert diff_expansion(history) == (
-        "diff_two_commands 'echo '\"'\"'old value'\"'\"'' "
-        "'printf '\"'\"'%s\\n'\"'\"' new'"
+        'diff_two_commands "echo \'old value\'" "printf \'%s\\\\n\' new"'
     )
     assert diff_expansion(history, suffix=" | sort -h").endswith(
-        "'printf '\"'\"'%s\\n'\"'\"' new | sort -h'"
+        '"printf \'%s\\\\n\' new | sort -h"'
     )
+
+
+def test_quote_for_xonsh_subproc_round_trips_tricky_commands():
+    # xonsh's subprocess parser cannot handle shlex.quote's adjacent-quote
+    # dance, so expansion uses triple quotes with escape rules instead.
+    commands = [
+        "echo 'foo'",
+        'echo "dq"',
+        'echo "dq\\" tail"',
+        "echo 'it\\'s'",
+        "printf 'x\\ny'",
+        "echo a\\b",
+        "echo $HOME",
+        "echo `whoami`",
+        'echo """x"""',
+        "echo '''y'''",
+        "echo 'unbalanced",
+        'echo "unbalanced"',
+    ]
+    for command in commands:
+        quoted = quote_for_xonsh_subproc(command)
+        # The alias receives the unquoted command after xonsh parses the
+        # expansion line; simulate that by stripping the wrapping quotes and
+        # the trailing space added when the command ends with a quote char.
+        assert quoted[0] == quoted[-1]
+        body = quoted[1:-1]
+        if body.endswith(" "):
+            body = body[:-1]
+        # Undo the escape rules: quote doubled, backslashes doubled.
+        restored = body.replace("\\" + quoted[0], quoted[0]).replace("\\\\", "\\")
+        assert restored == command
+
+
+def test_diff_expansion_parses_as_xonsh_subproc_code():
+    # Regression: two adjacent shlex.quote'd strings broke xonsh's
+    # subprocess parser ("SyntaxError: code: 'echo '").
+    from xonsh.built_ins import XSH
+
+    expansion = diff_expansion(["echo 'foobar'", "echo 'foo'"])
+    tree = XSH.execer.parse(expansion, ctx=set(XSH.ctx), mode="exec")
+    assert tree is not None
+
+
+def test_strip_subproc_quote_padding_removes_only_trailing_space():
+    assert strip_subproc_quote_padding('echo "dq" ') == 'echo "dq"'
+    assert strip_subproc_quote_padding("echo 'foo'") == "echo 'foo'"
+    assert strip_subproc_quote_padding("echo spaced ") == "echo spaced"
 
 
 def test_diff_expansion_requires_two_commands():
