@@ -108,7 +108,10 @@ extra model request or boundary. The first tool request opens a workspace.
 After that batch, a temporary notice asks the model to make its final answer
 the summary of the work since its first tool call. Only that answer stays
 beside your original question. Each compacted answer carries its own tool call
-and model round counts so later turns know the missing work was archived.
+and model round counts. The marker explains why the steps were omitted and
+points to the original JSONL file and inclusive sequence range for verification.
+Saved conversations keep that pointer even when restored in another shell.
+Deleting or moving the trace can leave the pointer stale.
 Any steering during that work survives in active context only through the answer.
 Use `/trace` to see every step. `/investigate` still forces the explicit protocol.
 Pair sessions retain their own tool loop.

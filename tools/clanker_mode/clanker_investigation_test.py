@@ -241,7 +241,8 @@ def test_auto_direct_and_batched_tool_followup(shell, tmp_path):
     assert session.outbound()[2].content == "done"
     first = session.outbound()[-1].content
     assert "3 tool calls across 3 model rounds" in first
-    assert first.endswith("Full trace archived.]\ndone")
+    assert "Clanker asked you to summarize" in first
+    assert "intentionally omitted" in first
     run(Script([search]))
     second = session.outbound()[-1].content
     assert "1 tool call across 2 model rounds" in second
@@ -249,7 +250,11 @@ def test_auto_direct_and_batched_tool_followup(shell, tmp_path):
     records = read_records(session.path)
     merges = [r for r in records if r["type"] == "context_investigation"]
     assert [r["summary_prefix"] + "done" for r in merges] == [first, second]
-    assert records[-3]["message"]["content"] == "done"
+    for merge in merges:
+        start, end = merge["begin_sequence"], merge["result_sequence"]
+        assert f"{session.path} (JSONL sequences {start}-{end})" in merge["summary_prefix"]
+        assert records[start]["metadata"]["investigating"]
+        assert records[end]["message"]["content"] == "done"
     assert clank(["--auto-investigate", "off"], stdout=io.StringIO()) == 0
     run(Script([search]))
     assert "noisy output" in str(session.outbound())

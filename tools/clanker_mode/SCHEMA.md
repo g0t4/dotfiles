@@ -87,7 +87,9 @@ A temporary synthetic user notice has `metadata.automatic_notice`.
 For `projection: "automatic"`, replace the inclusive range with the message
 identified by `retained_sequences` and prepend `summary_prefix` to its text for
 active context only. The prefix counts tool results and assistant rounds
-(including the final answer) within this investigation. Use the recorded prefix
+(including the final answer) within this investigation. It points to the source
+trace and inclusive sequence range, using record IDs rather than line numbers.
+Use the recorded prefix
 when replaying older traces. The original final reply remains unchanged on disk.
 When `failed` is true the retained message is a synthetic recovery pointer.
 
