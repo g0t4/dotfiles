@@ -42,6 +42,7 @@ MANAGE_COMMANDS = {
 }
 
 REPL_COMMANDS = {
+    "/investigate": "Start the request inside an investigation",
     "/pair": "Pair with a Neovim PID",
     "/list": "List saved conversations",
     "/save": "Save the active conversation",
@@ -93,7 +94,10 @@ def shell_candidates(args, arg_index, prefix, saved_directory):
     if attachment_prefix(prefix) == prefix and (
         literal or arg_index == 1 or args[1] not in ROOT_COMMANDS
     ):
-        return attachment_candidates(prefix)
+        candidates = attachment_candidates(prefix)
+        if arg_index == 1 and _matches("/investigate", prefix):
+            candidates.insert(0, ("/investigate", "/investigate", REPL_COMMANDS["/investigate"]))
+        return candidates
     if literal:
         return []
     if arg_index == 1:
@@ -177,7 +181,7 @@ class ClankerReplCompleter(Completer):
             for value, description in REPL_COMMANDS.items():
                 if _matches(value, prefix):
                     yield Completion(value, start_position=-len(prefix), display_meta=description)
-        if text.split(maxsplit=1)[0] not in REPL_COMMANDS or prefix == text:
+        if text.split(maxsplit=1)[0] not in REPL_COMMANDS or prefix == text or text.startswith("/investigate "):
             for value, _, description in attachment_candidates(prefix):
                 if prefix != text or value not in REPL_COMMANDS:
                     yield Completion(value, start_position=-len(prefix), display_meta=description)

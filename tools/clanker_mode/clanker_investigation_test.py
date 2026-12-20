@@ -1,0 +1,178 @@
+import io
+
+import pytest
+from langchain_core.messages import AIMessage
+
+import clanker_mode
+from clanker_mode import clank, run_agent
+from trace_test_helpers import read_records
+
+
+class Script:
+    def __init__(self, *rounds):
+        self.inputs = []
+        self.rounds = iter(rounds)
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        self.inputs.append(messages)
+        calls = next(self.rounds, ())
+        return AIMessage(content="" if calls else "done", tool_calls=list(calls))
+
+
+begin = dict(
+    name="begin_investigation", id="start", args={"purpose": "find the source"}
+)
+search = dict(
+    name="execute_in_current_xonsh",
+    id="search",
+    args={"code": 'found = 42\nprint("noisy output")'},
+)
+end = dict(
+    name="conclude_investigation", id="finish", args={"findings": "See source.py"}
+)
+
+
+def test_merge_is_one_pair_and_trace_keeps_everything(shell, tmp_path):
+    model = Script([begin], [search], [end])
+    events = []
+    run_agent(
+        "help",
+        shell,
+        model=model,
+        trace_dir=tmp_path,
+        on_event=lambda name, payload: events.append((name, payload)),
+    )
+    assert [value for name, value in events if name == "investigation"] == [
+        "model",
+        None,
+    ]
+    initial, opened, explored, resumed = model.inputs
+    assert initial[-1].type == "human"
+    assert "open" in opened[-1].content
+    assert explored[-1].content == "noisy output\n"
+    assert shell.ctx["found"] == 42
+    assert [m.type for m in resumed] == ["system", "human", "ai", "tool"]
+    assert resumed[-2].tool_calls[0]["id"] == resumed[-1].tool_call_id == "start"
+    assert resumed[-1].content.endswith("See source.py")
+    (path,) = tmp_path.glob("*.jsonl")
+    records = read_records(path)
+    (merge,) = [r for r in records if r["type"] == "context_investigation"]
+    assert records[merge["begin_sequence"]]["message"]["tool_calls"][0]["id"] == "start"
+    assert records[merge["result_sequence"]]["message"]["tool_call_id"] == "finish"
+    assert str(path) in resumed[-1].content
+    assert "noisy output" in path.read_text()
+    follow = Script()
+    run_agent("continue", shell, model=follow, trace_dir=tmp_path)
+    assert follow.inputs[0][3].content == resumed[-1].content
+    assert "noisy output" not in str(follow.inputs)
+
+
+@pytest.mark.parametrize("findings", [" ", "keep this"])
+def test_user_start_keeps_mid_search_steering_local(shell, tmp_path, findings):
+    class Steer:
+        def invoke(self, model, messages):
+            opening = not model_script.inputs
+            return model.invoke(messages), ["check dotfiles too"] if opening else []
+
+    events = []
+    model_script = Script([search], [dict(end, args={"findings": findings})])
+    run_agent(
+        "help",
+        shell,
+        model=model_script,
+        trace_dir=tmp_path,
+        investigate=True,
+        steering=Steer(),
+        on_event=lambda name, payload: events.append((name, payload)),
+    )
+    first, exploring, resumed = model_script.inputs
+    assert [value for name, value in events if name == "investigation"] == [
+        "user",
+        None,
+    ]
+    assert first[-1].name == "begin_investigation"
+    assert "check dotfiles too" in exploring[-1].content
+    assert "check dotfiles too" not in str(resumed)
+    assert "check dotfiles too" in next(tmp_path.glob("*.jsonl")).read_text()
+    assert [m.content for name, m in events if name == "user_message"] == [
+        "help",
+        exploring[-1].content,
+    ]
+    assert [m.type for m in resumed] == ["system", "human"] + (
+        ["ai", "tool"] if findings.strip() else []
+    )
+    assert "noisy output" not in str(resumed)
+
+
+def test_invalid_boundaries_do_not_hide_calls(shell, tmp_path):
+    model = Script([end], [begin, search], [begin], [begin], [end, search], [end])
+    run_agent("help", shell, model=model, trace_dir=tmp_path)
+    assert "No open" in model.inputs[1][-1].content
+    for index in (2, 5):
+        assert "alone" in model.inputs[index][-2].content
+        assert model.inputs[index][-1].content == "noisy output\n"
+    assert "Already investigating" in model.inputs[4][-1].content
+    assert model.inputs[-1][-1].content.endswith("See source.py")
+
+
+def test_unfinished_investigation_preserves_work_and_expires(shell, tmp_path):
+    with pytest.raises(RuntimeError, match="limit"):
+        run_agent(
+            "help",
+            shell,
+            model=Script([begin], [search]),
+            trace_dir=tmp_path,
+            max_rounds=2,
+        )
+    follow = Script([end])
+    run_agent("continue", shell, model=follow, trace_dir=tmp_path)
+    assert follow.inputs[0][-2].content == "noisy output\n"
+    assert "No open" in follow.inputs[1][-1].content
+
+
+def test_slash_investigate_starts_before_first_inference(shell, monkeypatch):
+    model = Script([end])
+    monkeypatch.setattr(clanker_mode, "get_model", lambda *args: model)
+    assert clank(["/investigate", "find it"], stdout=io.StringIO()) == 0
+    first, resumed = model.inputs
+    assert first[1].content == "find it"
+    assert first[-1].name == "begin_investigation"
+    assert resumed[-1].content.endswith("See source.py")
+
+
+def test_rollback_inside_investigation_keeps_the_right_boundary(shell, tmp_path):
+    run_agent("prior", shell, model=Script(), trace_dir=tmp_path)
+    rollback = dict(name="rollback_turn", id="undo", args={"note": "wrong repo"})
+    model = Script([begin], [rollback], [end])
+    run_agent("current", shell, model=model, trace_dir=tmp_path)
+    assert "wrong repo" in model.inputs[2][-1].content
+    assert [m.type for m in model.inputs[-1]] == ["system", "human", "ai", "tool"]
+    assert model.inputs[-1][1].content == "current"
+    assert model.inputs[-1][-1].content.endswith("See source.py")
+
+
+def test_new_steering_at_close_goes_to_parent(shell, tmp_path):
+    class Steer:
+        def invoke(self, model, messages):
+            updates = (
+                ["now check tests"]
+                if messages[-1].name == "begin_investigation"
+                else []
+            )
+            return model.invoke(messages), updates
+
+    model_script = Script([end])
+    run_agent(
+        "help",
+        shell,
+        model=model_script,
+        trace_dir=tmp_path,
+        investigate=True,
+        steering=Steer(),
+    )
+    resumed = model_script.inputs[-1]
+    assert resumed[-2].content.endswith("See source.py")
+    assert "now check tests" in resumed[-1].content

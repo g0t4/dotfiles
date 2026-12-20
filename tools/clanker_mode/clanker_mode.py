@@ -25,6 +25,7 @@ from clanker_profiles import (
     selected_profile,
     switch_profile,
 )
+from clanker_investigation import Investigation
 from clanker_retrieval import indexed_repo, make_semantic_grep_tool
 from clanker_session import Session, get_session
 from clanker_stream import StreamingRound
@@ -417,6 +418,7 @@ def run_agent(
     session=None,
     profile=None,
     review_context=None,
+    investigate=False,
 ):
     session = session or get_session(xsh, trace_dir or TRACE_DIR)
     profile = resolve_profile(xsh, profile)
@@ -474,12 +476,15 @@ def run_agent(
                 )
             session.add_message(SystemMessage(instructions))
         prior_context = tuple(session.messages)
-        session.add_message(HumanMessage(prompt))
+        request = HumanMessage(prompt)
+        session.add_message(request, **({"investigate": True} if investigate else {}))
         session.retry_input = (session.id, prior_context, session.messages[-1])
-        emit("thinking")
         model = model if model is not None else get_model(xsh, profile)
         shell_tool = make_shell_tool(xsh)
         rollback_tool = make_rollback_tool(session)
+        investigation = Investigation(session)
+        if investigate:
+            investigation.open_for_user()
         patch_tool = apply_patch.model_copy(
             update={"description": APPLY_PATCH_INSTRUCTIONS.read_text(encoding="utf-8")}
         )
@@ -523,6 +528,7 @@ def run_agent(
             return findings
 
         tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool, fetch, adversarial_review)}
+        tools.update(investigation.tools)
         if root := indexed_repo():
             semantic_grep = make_semantic_grep_tool(root)
             tools[semantic_grep.name] = semantic_grep
@@ -542,11 +548,19 @@ def run_agent(
             (lambda message: emit("assistant_partial", message)) if on_event else None,
             record_round,
         )
+        investigating = None
         for round_index in range(max_rounds):
-            if round_index:
-                emit("thinking")
+            if investigating is not investigation.start:
+                investigating = investigation.start
+                origin = None
+                if investigating:
+                    origin = "user" if investigating["metadata"].get("synthetic") else "model"
+                emit("investigation", origin)
+            emit("thinking")
             messages = session.outbound()
-            if isinstance(messages[-1], HumanMessage):
+            if not round_index:
+                emit("user_message", request)
+            elif isinstance(messages[-1], HumanMessage) and session.messages[-1]["metadata"].get("steering"):
                 emit("user_message", messages[-1])
             if steering is None:
                 answer = bound.invoke(messages)
@@ -576,6 +590,8 @@ def run_agent(
                 executing_call = call["id"]
                 if pair and (pair.paused or steers):
                     result = "Skipped. Wes has steered or the pair session is paused."
+                elif call["name"] in investigation.tools and len(answer.tool_calls) != 1:
+                    result = "Call this investigation tool alone in its own response. Other calls still run."
                 elif call["name"] in tools:
                     try:
                         result = tools[call["name"]].invoke(call["args"])
@@ -589,6 +605,7 @@ def run_agent(
                 session.add_message(result_message)
                 pending.pop(call["id"])
                 executing_call = None
+                investigation.merge_if_ready()
                 emit("tool_result", result_message)
                 if pair and not pair.paused:
                     steers.extend(pair.drain())
@@ -644,7 +661,8 @@ def retry_agent(xsh, session, profile, **kwargs):
     branch.turn = request["turn_id"] - 1
     session.active = True
     try:
-        return run_agent(request["message"]["content"], xsh, session=branch, profile=profile, **kwargs)
+        return run_agent(request["message"]["content"], xsh, session=branch, profile=profile,
+                         investigate=request["metadata"].get("investigate", False), **kwargs)
     finally:
         session.active = False
 
@@ -852,6 +870,12 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             if retry_profile is None:
                 from clanker_attachments import expand_attachments
 
+                parts = prompt.split(maxsplit=1)
+                investigate = parts[:1] == ["/investigate"]
+                if investigate:
+                    if len(parts) == 1:
+                        raise ValueError("Usage: /investigate <request>")
+                    prompt = parts[1]
                 prompt = expand_attachments(
                     prompt, on_error=lambda error: print(error, file=stderr or sys.stderr)
                 )
@@ -878,6 +902,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                     steering.unsent_text = session.pending_prompt
                 try:
                     if retry_profile is None:
+                        if investigate:
+                            kwargs["investigate"] = True
                         if review_context is not None:
                             kwargs["review_context"] = review_context
                         answer = run_agent(prompt, XSH, **kwargs)
@@ -955,7 +981,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages, /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
+                    "/trace, /messages, /investigate <request>, /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)

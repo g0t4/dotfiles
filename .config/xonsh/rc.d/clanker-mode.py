@@ -45,6 +45,7 @@ abbr('cy', 'codex --yolo --no-daemon')
 # use `cl` for abbrs that don't use `manage` subcommand
 abbr('clp', 'clank --pair')
 abbr('clr', 'clank! /rag')
+abbr('clinv', 'clank! /investigate')
 abbr('cl', 'clank!')
 abbr('c', 'clank!') # ! treats everything after it as an argument (that way if you do `clank hello and goodbye` you don't get a command failure b/c goodbye isn't real + with `clank! hello and goodbyte` the model gets your entire prompt
 #

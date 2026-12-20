@@ -74,6 +74,14 @@ order, even if the wall clock moves backward.
 | `context_rollback` | `rolled_back_turn_id`: turn excluded from future model input; `during_turn_id`: active turn that requested it, or `null` for a manual idle rollback |
 | `context_restore` | `conversation_id`, `title`, and `snapshot_version` identify a separately stored saved-context snapshot |
 | `context_compaction` | `before_message_count` and `after_turn_id` mark replacement of active input by the following synthetic summary message |
+| `context_investigation` | `turn_id`, `begin_sequence`, `result_sequence`, `kept` describe a completed investigation |
+
+For `/investigate`, the user message has `metadata.investigate` and the opening
+assistant tool call and response have `metadata.synthetic`. Model-initiated
+investigations use ordinary tool messages. On `context_investigation`, remove
+the inclusive message range from the active view. When `kept` is true, retain
+the opening call and its matching tool response, replacing the response content
+with the content at `result_sequence`. Without a closing event nothing changes.
 
 Turn IDs increase across context resets. A normal turn starts with `turn_start`
 and ends with `turn_end`. An error record precedes an unsuccessful turn ending.
@@ -137,7 +145,7 @@ parses backend-specific timing and usage metrics.
 The system message is recorded on the first turn, then held unchanged. Follow-ups
 append their messages and retain prior conversation. `context_reset` clears model
 context without removing any trace records. The next turn records a fresh system
-message. Reconstructing the active context also requires applying each rollback, restore,
+message. Reconstructing the active context also requires applying each investigation, rollback, restore,
 and compaction in order. Restore links reference mutable snapshots, so a trace
 alone cannot reconstruct an older version of an overwritten snapshot.
 

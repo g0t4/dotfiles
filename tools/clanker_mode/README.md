@@ -183,6 +183,30 @@ filesystem, process, network, or other external side effect is undone. This make
 it convenient to fork into a small exploration and pull the conversational context
 back afterward, including after accidentally collecting noisy irrelevant output.
 
+## Investigations
+
+Clanker can call `begin_investigation(purpose)` before a noisy search and
+`conclude_investigation(findings)` when it knows enough to continue. The same
+model works in your live shell throughout. Each boundary takes its own tool
+call. No extra model summarizes the search.
+
+To start inside an investigation before the first model response, type
+`clinv` and Space in Xonsh, or use either form below.
+
+```xonsh
+clank! /investigate Where does Clanker load its skills?
+```
+
+In the Clanker sub-REPL, type `/investigate Where does Clanker load its skills?`
+
+The next inference sees the opening tool call paired with the findings and
+a trace pointer. Steering within the search stays in the trace. The model can
+carry relevant corrections forward in its findings. Steering arriving with the
+closing call is delivered afterward. Empty findings drop the whole investigation. Shell and file
+changes persist. The JSONL trace keeps the full exchange. Only one investigation
+can be open at a time. If the turn ends before the model concludes, all messages
+remain in context and the next turn starts with no investigation open.
+
 ## Saved conversations and compaction
 
 Infrequent context controls live under `clank manage`; `cm` expands to that prefix:

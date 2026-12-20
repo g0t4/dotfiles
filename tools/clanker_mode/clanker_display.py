@@ -168,7 +168,8 @@ class TurnDisplay:
 
     def __init__(self, console, *, tool_preview=None, title=None):
         self.tool_preview = tool_preview
-        self.title = title
+        self.base_title = title
+        self.investigating = False
         self.active_call = None
         self.console = console
         self.steering = None
@@ -212,11 +213,23 @@ class TurnDisplay:
         self.stop_waiting()
         self.stop_preview()
 
+    @property
+    def title(self):
+        if self.investigating:
+            return (self.base_title or assistant_title()) + " · Investigation"
+        return self.base_title
+
     def __call__(self, event, payload):
+        if event == "investigation":
+            self.investigating = payload is not None
+            if self.investigating:
+                origin = "started by Clanker" if payload == "model" else "started by you"
+                self.console.print(Text(f"🔎 Investigation · {origin}", style="bold cyan"))
+            return
         if event == "thinking":
             if self.waiting is None:
                 self.waiting = self.console.status(
-                    Text("Clanker is thinking…", style="dim")
+                    Text("Investigation · thinking…" if self.investigating else "Clanker is thinking…", style="dim")
                 )
                 self.waiting.start()
             return

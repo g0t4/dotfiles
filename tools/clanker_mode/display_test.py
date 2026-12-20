@@ -385,3 +385,15 @@ def test_emoji_is_optional_and_never_written_to_plain_output(
 
     assert assistant_title(iterm_console) == ("✨ Clanker" if fallback == "plain" else "🖕 Clanker 🖕")
     assert not iterm_console.file.getvalue()
+
+
+def test_investigation_label_only_appears_while_exploring():
+    output = io.StringIO()
+    with TurnDisplay(Console(file=output, width=100), title="Clanker") as display:
+        for origin in ("model", None):
+            display("investigation", origin)
+            display("assistant", AIMessage(content="looking", tool_calls=[
+                {"name": "inspect", "args": {}, "id": "one"}
+            ]))
+    assert output.getvalue().count("Clanker · Investigation") == 1
+    assert output.getvalue().count("Investigation · started by Clanker") == 1

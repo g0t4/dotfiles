@@ -66,6 +66,8 @@ def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
                 "rollback_turn",
                 "fetch",
                 "adversarial_review",
+                "begin_investigation",
+                "conclude_investigation",
             }
             return self
 
@@ -441,6 +443,10 @@ def test_registered_alias_dispatches_inside_shell(shell, monkeypatch, capsys):
     shell.execer.exec("clank! inspect shell and explain $PATH | cat > out\n", glbs=shell.ctx)
     assert shell.ctx["alias_was_here"] is True
     assert "alias worked" in capsys.readouterr().out
+    assert any(
+        ab.trigger == "clinv" and ab.replacement == "clank! /investigate"
+        for ab in XONSH_ABBREVIATIONS.abbreviations
+    )
     assert shell.aliases["clank"].__xonsh_threadable__ is False
     assert "clanker" in shell.completers
     assert any(
@@ -546,11 +552,12 @@ def test_agent_queues_command_without_running_it(shell, tmp_path, monkeypatch):
                 "rollback_turn",
                 "fetch",
                 "adversarial_review",
+                "begin_investigation",
+                "conclude_investigation",
             }
             return self
 
         def invoke(self, messages):
-            assert "from clanker_mode import replace_commandline" in messages[0].content
             if messages[-1].type == "human":
                 return AIMessage(
                     content="",
@@ -558,7 +565,7 @@ def test_agent_queues_command_without_running_it(shell, tmp_path, monkeypatch):
                         {
                             "name": "execute_in_current_xonsh",
                             "args": {
-                                "code": f"from clanker_mode import replace_commandline\nprint(replace_commandline({command!r}))"
+                                "code": f"print(replace_commandline({command!r}))"
                             },
                             "id": "suggest",
                             "type": "tool_call",

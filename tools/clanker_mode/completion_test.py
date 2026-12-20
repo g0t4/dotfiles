@@ -78,3 +78,11 @@ def test_delete_completes_selectors_and_restore_titles(tmp_path):
         assert shell_candidates(args + selector, 3 + len(selector), "notes", tmp_path)[0][1] == "shell notes"
     complete = ClankerReplCompleter(tmp_path).get_completions
     assert [item.text for item in complete(Document("/delete --both notes"), None)] == ["shell notes"]
+
+
+def test_investigation_prefix_completes_in_shell_and_repl(tmp_path):
+    candidates = shell_candidates(["clank!", "/inv"], 1, "/inv", tmp_path)
+    assert candidates[0][0] == "/investigate"
+    repl = ClankerReplCompleter(tmp_path)
+    assert "/investigate" in [c.text for c in repl.get_completions(Document("/inv"), None)]
+    assert "/rag" in [c.text for c in repl.get_completions(Document("/investigate /ra"), None)]
