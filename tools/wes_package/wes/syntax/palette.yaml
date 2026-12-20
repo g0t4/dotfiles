@@ -1,68 +1,7 @@
 # Add sibling themes under themes. Colors are six-digit RGB hex.
-default_theme: keychron_player
+default_theme: default
 themes:
   default:
-    background: '#1f2229'
-    text: '#cecece'
-    comment: '#707a8f'
-    #
-    # keyword: '#b394e3'
-    keyword: '#c6aeea' # lighten the purple so as to avoid conflict with my function_call blue/purple below
-    #
-    func: '#82b0df'
-    # function_call: '#7181f4'
-    function_call: '#97a3f7'
-    type: '#d9bd83'
-    section_header: '#d9bd83'
-    string: '#acd095'
-    number: '#dfa477'
-    builtin: '#8ecbbb'
-    decorator: '#8ecbbb'
-    operator: '#b4bbc5'
-    punctuation: '#a0a8b5'
-    escape: '#d9bd83'
-    error: '#ee7e78'
-    # assignment: the LHS of a write stands out from reads (custom
-    # queries/*/highlights.scm @variable.assignment captures, applied via
-    # wes_syntax_colors). Warm amber reads as "action", distinct from the
-    # default text white; same value as comment_todo, which is fine since
-    # the contexts never mix.
-    assignment: '#e5c07b'
-    #
-    # comment annotation colors (see queries/*/highlights.scm @comment_* captures,
-    # applied by non-plugins/wes_syntax_colors.apply_comment_annotations).
-    # These roles exist only for annotations: they are deliberately *not* shared
-    # with syntax roles, and are tuned to stay louder than code while keeping the
-    # same muted chroma as everything above.
-    #   comment_todo     => TODO       (amber)
-    #   comment_section  => ***        (orchid)
-    #   comment_fyi      => PRN / FYI  (mint green)
-    #   comment_warning  => ! and !!!  (rose red)
-    #   comment_question => ? and ???  (sky blue)
-    comment_todo: '#e5c07b'
-    comment_section: '#d091c9'
-    comment_fyi: '#86d0a8'
-    comment_warning: '#e0697e'
-    comment_question: '#7cc4e0'
-    diff_add: '#a6e3a1'
-    diff_delete: '#f38ba8'
-    diff_header: '#82b0df'
-    diff_rename: '#d9bd83'
-    diff_hunk: '#8ecbbb'
-    diff_annotation: '#ff8faf'
-    diff_change_bg: '#333231'
-    diff_text_bg: '#2d474f'
-    diff_delete_bg: '#382328'
-    #
-    # filesystem entry colors (wes.treeify): distinct roles for fs coloring
-    # tasks; regular files stay uncolored (terminal default text).
-    #
-    fs_directory: '#82b0df'  # reuse function's blue (fd/ls dir convention)
-    fs_symlink: '#8ecbbb'    # reuse builtin's teal (ls symlink convention)
-    fs_executable: '#acd095' # reuse string's green (fd executable convention)
-    fs_special: '#dfa477'    # reuse number's orange (sockets, fifos, devices)
-
-  keychron_player:
     background: '#1f2229'
     text: '#cecece'
     comment: '#707a8f'
@@ -88,11 +27,10 @@ themes:
     punctuation: '#a0a8b5'
     escape: '#d9bd83'
     error: '#ee7e78'
-    # assignment: see the default theme for rationale
+    # assignment: the LHS of a write stands out from reads; warm amber reads as "action", distinct from the default text white
     assignment: '#e5c07b'
     #
-    # comment annotation colors: same roles/values as the default theme; adjust
-    # per theme if a keycap-driven palette ever needs its own accents.
+    # comment annotation colors (see queries/*/highlights.scm @comment_* captures).
     #
     comment_todo: '#e5c07b'
     comment_section: '#d091c9'
