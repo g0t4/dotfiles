@@ -84,7 +84,7 @@ def test_shell_attachment_completion_and_submission(
     shell, _ = clanker_input
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".git").touch()
-    skills = tmp_path / ".agents/local/skills"
+    skills = tmp_path / ".knowledge/local/skills"
     skills.mkdir(parents=True)
     (skills / "demo.md").write_text("Follow the demo instructions.")
     candidates, _ = Completer().complete_line(line)

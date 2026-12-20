@@ -3,7 +3,6 @@
 
 With dropbox_sync_dir set, also link ~/knowledge when its sibling
 Private/Knowledge exists. Its welcome.md supplies the shared agent invitation.
-Link ~/.agents/skills when the private skills directory is available.
 
   python3 install/symlinks.py --check
   python3 install/symlinks.py
@@ -117,6 +116,7 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
                 # gemini = home / ".gemini/GEMINI.md"
                 # if (shutil.which("gemini") or gemini.parent.is_dir()) and (gemini.is_symlink() or not gemini.exists()):
                 #     links.append(DesiredLink(gemini, welcome, target_is_directory=False))
+                pass
 
     return links
 

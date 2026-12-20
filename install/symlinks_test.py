@@ -132,7 +132,7 @@ def test_optional_knowledge_links(tmp_path, monkeypatch):
 
     def links():
         return [link for link in symlinks.desired_links(tmp_path / "dotfiles", home)
-                if link.destination in (home / "knowledge", home / ".agents/AGENTS.md", home / ".gemini/GEMINI.md")]
+                if link.destination == home / "knowledge"]
 
     assert links() == []
     monkeypatch.setenv("dropbox_sync_dir", str(sync))
@@ -140,50 +140,10 @@ def test_optional_knowledge_links(tmp_path, monkeypatch):
     knowledge.mkdir(parents=True)
     assert [link.destination for link in links()] == [home / "knowledge"]
     welcome.write_text("Welcome")
-    assert len(links()) == 2
-    monkeypatch.setattr(symlinks.shutil, "which", lambda command: command if command == "gemini" else None)
-    assert len(links()) == 3
     assert all(not symlinks.reconcile_link(link, check=True) for link in links())
     assert not home.exists()
     for link in links():
         assert symlinks.reconcile_link(link, check=False)
         assert symlinks.reconcile_link(link, check=True)
     assert (home / "knowledge").samefile(knowledge)
-    assert (home / ".agents/AGENTS.md").samefile(welcome)
-    gemini = home / ".gemini/GEMINI.md"
-    assert gemini.samefile(welcome)
-    gemini.unlink()
-    gemini.write_text("personal")
-    assert len(links()) == 2
-    assert gemini.read_text() == "personal"
-
-
-@pytest.mark.parametrize("legacy", [False, True])
-def test_private_skills_install_and_migrate_only_known_link(tmp_path, monkeypatch, legacy):
-    home = tmp_path / "home"
-    repo = tmp_path / "dotfiles"
-    dest = home / ".agents/skills"
-    dest.parent.mkdir(parents=True)
-    previous = tmp_path / "ask-openai.nvim/.agents/global/skills"
-    if legacy:
-        dest.symlink_to(previous)
-    monkeypatch.setenv("dropbox_sync_dir", str(tmp_path / "Sync"))
-
-    def skills_links():
-        return [link for link in symlinks.desired_links(repo, home) if link.destination == dest]
-
-    assert skills_links() == []
-    private = tmp_path / "Private/Knowledge/skills"
-    private.mkdir(parents=True)
-    [link] = skills_links()
-    assert not symlinks.reconcile_link(link, check=True)
-    assert dest.is_symlink() == legacy
-    if legacy:
-        assert dest.readlink() == previous
-    assert symlinks.reconcile_link(link, check=False)
-    assert dest.samefile(private)
-    assert symlinks.reconcile_link(link, check=True)
-    dest.unlink()
-    dest.symlink_to(tmp_path)
-    assert not symlinks.reconcile_link(link, check=False)
-    assert dest.samefile(tmp_path)
+    assert welcome.read_text() == "Welcome"

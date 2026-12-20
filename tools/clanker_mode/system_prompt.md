@@ -13,7 +13,7 @@ My personal knowledge base lives in `~/knowledge/`:
 
 - `sources.md` is the map — start there when a question crosses boundaries (repos, traces, documents, history).
 - `recaps/*.md` are compressed saved threads; a fresh session can read one to resume prior work.
-- `skills/` backs the global `/name` skills (when `~/.agents/skills` is absent).
+- `skills/` backs the global `/name` skills.
 - Dated `*.md` notes hold observations, decisions, and stories from past work.
 
 Write a dated note there only when I ask you to remember something.

@@ -24,10 +24,9 @@ Attach skills by typing a standalone `/name` anywhere in a prompt, for example
 `clank!`, or the sub-REPL to discover attachments. Clanker reads the selected
 Markdown and includes it in the submitted prompt.
 
-Global skills come from `~/.agents/skills` or, if absent, `~/knowledge/skills`.
-The current Git repo's `.agents/local/skills` takes
-precedence for matching names. Both locations support `name.md` and
-`name/SKILL.md`.
+Global skills come from `~/knowledge/skills`. The current Git repo's
+`.knowledge/local/skills` takes precedence for matching names. Both
+locations support `name.md` and `name/SKILL.md`.
 
 Use `clank /rag where do we handle interrupted tool calls?` or type `/rag`
 in a sub-REPL prompt to attach ranked code excerpts before the model sees the

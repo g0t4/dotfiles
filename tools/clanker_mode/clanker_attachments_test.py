@@ -8,16 +8,15 @@ from clanker_attachments import discover_attachments, expand_attachments
 from clanker_completion import ClankerReplCompleter
 
 
-@pytest.mark.parametrize("location", [".agents/skills", "knowledge/skills"])
-def test_attachment_discovery_and_repl_completion(tmp_path, monkeypatch, location):
+def test_attachment_discovery_and_repl_completion(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    global_skills = home / location
+    global_skills = home / "knowledge/skills"
     global_skills.mkdir(parents=True)
     (global_skills / "README.md").write_text("Index")
     (global_skills / "check.md").write_text("Global instructions")
     (global_skills / "review.md").write_text("Review instructions")
     repo = tmp_path / "worktree"
-    skills = repo / ".agents/local/skills"
+    skills = repo / ".knowledge/local/skills"
     (skills / "check").mkdir(parents=True)
     local = skills / "check/SKILL.md"
     local.write_text("Local instructions")

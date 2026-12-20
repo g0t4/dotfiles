@@ -17,14 +17,12 @@ def repo_root():
 
 
 def discover_attachments():
-    global_skills = Path.home() / ".agents/skills"
-    if not global_skills.is_dir():
-        global_skills = Path.home() / "knowledge/skills"
+    global_skills = Path.home() / "knowledge/skills"
 
     repo = repo_root()
     directories = [global_skills]
     if repo is not None:
-        directories.append(repo / ".agents/local/skills")
+        directories.append(repo / ".knowledge/local/skills")
 
     attachments = {}
     for directory in directories:
