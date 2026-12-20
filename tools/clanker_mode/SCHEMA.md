@@ -81,7 +81,14 @@ assistant tool call and response have `metadata.synthetic`. Model-initiated
 investigations use ordinary tool messages. A premature answer can be followed
 by a user-role message with `metadata.synthetic`, `metadata.steering` and
 `metadata.investigation_reminder` set to true. This belongs to the same turn.
-On `context_investigation`, remove
+With `metadata.automatic` on the request, the first real tool request starts
+the range. A temporary synthetic user notice has `metadata.automatic_notice`.
+For `projection: "automatic"`, replace the inclusive range with the message
+identified by `retained_sequences` and prepend `summary_prefix` to its text for
+active context only. The original final reply remains unchanged on disk.
+When `failed` is true the retained message is a synthetic recovery pointer.
+
+For other projections on `context_investigation`, remove
 the inclusive message range from the active view. When `kept` is true, retain
 both original call/result pairs for `projection: "boundary_pairs"`. The findings
 appear in the closing call arguments. Older records without `projection` retain

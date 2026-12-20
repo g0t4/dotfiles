@@ -103,3 +103,47 @@ class Investigation:
             del messages[index:]
         self.start = self.keep = None
         return merge["kept"]
+
+    def explain_automatic(self):
+        first = self.start["message"]["tool_calls"][0]
+        self.session.add_message(
+            HumanMessage(
+                f"Clanker context notice: your first {first['function']['name']} call "
+                f"(id {first['id']}) opened an investigation. Continue using tools as needed. "
+                "When done, summarize only the work from that call onward in your final answer. "
+                "Do not repeat earlier context. Your final "
+                "reply is the only summary kept with the original request for follow-ups. "
+                "All intermediate messages collapse into the saved trace. Answer the user directly "
+                "and concisely, preserving important corrections, evidence, paths, actions and "
+                "unresolved issues as relevant. Respect any requested output format."
+            ),
+            synthetic=True, automatic_notice=True,
+        )
+
+    def finish_automatic(self, *, failed=False):
+        """Project a real tool exchange out of the next prompt, never out of the trace."""
+        session = self.session
+        messages = session.messages
+        index = messages.index(self.start)
+        if failed:
+            session.add_message(
+                AIMessage(content=(
+                    f"Investigation interrupted or failed. Check {session.path} from "
+                    f"sequence {self.start['sequence']} before retrying. Tool side effects may persist."
+                )),
+                synthetic=True,
+            )
+        final = messages[-1]
+        prefix = "" if failed else "[Clanker summary of prior tool work. Raw results archived.]\n"
+        if prefix:
+            body = final["message"]
+            final = {**final, "message": {**body, "content": prefix + AIMessage(content=body["content"]).text}}
+        retained = [final]
+        session.append(
+            "context_investigation", turn_id=session.turn,
+            begin_sequence=self.start["sequence"], result_sequence=messages[-1]["sequence"],
+            kept=True, projection="automatic", failed=failed, summary_prefix=prefix,
+            retained_sequences=[r["sequence"] for r in retained],
+        )
+        messages[index:] = retained
+        self.start = None

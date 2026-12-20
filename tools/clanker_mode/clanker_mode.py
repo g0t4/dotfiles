@@ -389,6 +389,7 @@ def run_agent(
     profile=None,
     review_context=None,
     investigate=False,
+    auto_investigate=None,
 ):
     session = session or get_session(xsh, trace_dir or TRACE_DIR)
     profile = resolve_profile(xsh, profile)
@@ -396,6 +397,10 @@ def run_agent(
         max_rounds = profile.max_rounds
     if session.active:
         raise RuntimeError("A Clanker turn is already running in this shell")
+    if auto_investigate is None:
+        auto_investigate = getattr(session, "auto_investigate", False)
+    automatic = auto_investigate and not investigate and pair is None
+    investigation = Investigation(session)
     session.active = True
     session.turn += 1
     pending = {}
@@ -447,12 +452,16 @@ def run_agent(
             session.add_message(SystemMessage(instructions))
         prior_context = tuple(session.messages)
         request = HumanMessage(prompt)
-        session.add_message(request, **({"investigate": True} if investigate else {}))
+        flags = {}
+        if investigate:
+            flags["investigate"] = True
+        elif automatic:
+            flags["automatic"] = True
+        session.add_message(request, **flags)
         session.retry_input = (session.id, prior_context, session.messages[-1])
         model = model if model is not None else get_model(xsh, profile)
         shell_tool = make_shell_tool(xsh)
         rollback_tool = make_rollback_tool(session)
-        investigation = Investigation(session)
         if investigate:
             investigation.open_for_user()
         patch_tool = apply_patch.model_copy(
@@ -498,7 +507,8 @@ def run_agent(
             return findings
 
         tools = {t.name: t for t in (shell_tool, patch_tool, rollback_tool, fetch, adversarial_review)}
-        tools.update(investigation.tools)
+        if not automatic:
+            tools.update(investigation.tools)
         if root := indexed_repo():
             semantic_grep = make_semantic_grep_tool(root)
             tools[semantic_grep.name] = semantic_grep
@@ -543,13 +553,20 @@ def run_agent(
                 raise RuntimeError("Model returned missing or duplicate tool call IDs")
             session.add_message(answer)
             pending = {call["id"]: call for call in answer.tool_calls}
+            opening = automatic and bool(answer.tool_calls) and investigation.start is None
+            if opening:
+                investigation.start = session.messages[-1]
+                emit("investigation", "automatic")
             emit("assistant", answer)
             if not answer.tool_calls and answer.invalid_tool_calls:
                 raise RuntimeError(f"Invalid tool calls: {answer.invalid_tool_calls}")
             if pair:
                 steers.extend(pair.drain())
             if not answer.tool_calls and not steers:
-                if investigation.start is not None and not (pair and pair.paused):
+                if automatic and investigation.start is not None:
+                    investigation.finish_automatic()
+                    emit("investigation_end", "answer")
+                elif investigation.start is not None and not (pair and pair.paused):
                     if round_index + 1 < max_rounds:
                         investigation.remind_before_answer()
                     continue
@@ -587,6 +604,8 @@ def run_agent(
                     emit("investigation", "model")
                 if pair and not pair.paused:
                     steers.extend(pair.drain())
+            if opening:
+                investigation.explain_automatic()
             if pair and pair.paused:
                 status = "success"
                 return pair.paused
@@ -618,6 +637,9 @@ def run_agent(
             turn_id=session.turn,
             error={"class": type(error).__name__, "message": str(error)},
         )
+        if automatic and investigation.start is not None:
+            investigation.finish_automatic(failed=True)
+            emit("investigation_end", "failed")
         raise
     finally:
         session.active = False
@@ -640,7 +662,8 @@ def retry_agent(xsh, session, profile, **kwargs):
     session.active = True
     try:
         return run_agent(request["message"]["content"], xsh, session=branch, profile=profile,
-                         investigate=request["metadata"].get("investigate", False), **kwargs)
+                         investigate=request["metadata"].get("investigate", False),
+                         auto_investigate=request["metadata"].get("automatic", False), **kwargs)
     finally:
         session.active = False
 
@@ -672,7 +695,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
     if (
         len(args) > 1
         and (args[0] in ROOT_COMMANDS or args[0] == "--saved")
-        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair"}
+        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair", "--auto-investigate"}
     ):
         print(f"Clanker: {args[0]} takes no arguments", file=stderr or sys.stderr)
         return 2
@@ -683,6 +706,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "Manage commands: list, save, rename, restore, delete, compact, rollback, "
             "clear, trace, messages. Legacy --options remain supported.\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
+            "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
             "Type / and press Tab to discover prompt attachments, including /rag.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "
@@ -698,6 +722,15 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         console = TerminalConsole(file=stdout)
         session = get_session(XSH, TRACE_DIR)
         saved = SavedConversations(SAVED_DIR)
+
+        if args[:1] == ["--auto-investigate"]:
+            if args[1:] not in ([], ["on"], ["off"]):
+                raise ValueError("Usage: clank --auto-investigate [on|off]")
+            if len(args) == 2:
+                session.auto_investigate = args[1] == "on"
+            mode = "on" if getattr(session, "auto_investigate", False) else "off"
+            print(f"Automatic investigations {mode}", file=stdout)
+            return 0
 
         if args == ["--messages"]:
             source = json.dumps(
@@ -959,7 +992,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages, /investigate <request>, /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
+                    "/trace, /messages, /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)
@@ -971,7 +1004,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 except Exception as error:
                     print(f"Clanker: {error}", file=stderr or sys.stderr)
                 continue
-            if control in {"/profile", "/retry"}:
+            if control in {"/profile", "/retry", "/auto-investigate"}:
                 arguments = [f"--{control[1:]}", *value.split()]
                 clank(arguments, stdin=stdin, stdout=stdout, stderr=stderr)
                 continue

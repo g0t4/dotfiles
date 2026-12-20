@@ -218,3 +218,40 @@ def test_premature_answer_at_round_limit_does_not_leave_a_reminder(shell, tmp_pa
     records = read_records(next(tmp_path.glob("*.jsonl")))
     assert records[-1]["status"] == "error"
     assert not any(r.get("metadata", {}).get("investigation_reminder") for r in records)
+
+
+def test_auto_direct_and_batched_tool_followup(shell, tmp_path):
+    assert clank(["--auto-investigate", "on"], stdout=io.StringIO()) == 0
+    session = clanker_mode.get_session(shell, clanker_mode.TRACE_DIR)
+    events = []
+    def run(model):
+        return run_agent("help", shell, model=model, session=session,
+                         on_event=lambda event, _: events.append(event))
+    run(Script())
+    assert "investigation" not in events
+    model = Script([search, dict(search, id="two")], [dict(search, id="three")])
+    run(model)
+    assert events.count("investigation") == events.count("investigation_end") == 1
+    assert len(model.inputs) == 3
+    assert len([m for m in model.inputs[-1] if m.type == "tool"]) == 3
+    assert sum("Clanker context notice" in m.content for m in model.inputs[-1]) == 1
+    assert [m.type for m in session.outbound()] == ["system","human","ai","human","ai"]
+    assert "noisy output" in session.path.read_text()
+    assert "noisy output" not in str(session.outbound())
+    assert clank(["--auto-investigate", "off"], stdout=io.StringIO()) == 0
+    run(Script([search]))
+    assert "noisy output" in str(session.outbound())
+
+
+def test_auto_failure_and_clean_retry(shell, tmp_path):
+    session = clanker_mode.get_session(shell, tmp_path)
+    with pytest.raises(RuntimeError, match="limit"):
+        run_agent("check", shell, session=session, model=Script([search]),
+                  auto_investigate=True, max_rounds=1)
+    assert "noisy output" not in str(session.outbound())
+    assert "side effects" in session.outbound()[-1].content
+    assert shell.ctx["found"] == 42
+    retry = Script()
+    clanker_mode.retry_agent(shell, session, None, model=retry)
+    assert [m.type for m in retry.inputs[0]] == ["system","human"]
+    assert retry.inputs[0][-1].content == "check"

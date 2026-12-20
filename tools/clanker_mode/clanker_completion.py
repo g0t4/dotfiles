@@ -13,6 +13,7 @@ from clanker_saved import SavedConversations
 
 ROOT_COMMANDS = {
     "manage": "Saved context and conversation controls",
+    "--auto-investigate": "Automatically isolate tool work [on|off]",
     "--pair": "Pair with a Neovim PID",
     "--profile": "Choose a model profile",
     "--retry": "Retry last turn in a separate conversation",
@@ -42,6 +43,7 @@ MANAGE_COMMANDS = {
 }
 
 REPL_COMMANDS = {
+    "/auto-investigate": "Automatically isolate tool work [on|off]",
     "/investigate": "Start the request inside an investigation",
     "/pair": "Pair with a Neovim PID",
     "/list": "List saved conversations",

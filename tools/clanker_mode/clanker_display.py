@@ -222,12 +222,17 @@ class TurnDisplay:
     def __call__(self, event, payload):
         if event == "investigation":
             self.investigating = True
-            origin = "started by Clanker" if payload == "model" else "started by you"
+            origin = {"model": "started by Clanker", "automatic": "automatic"}.get(payload, "started by you")
             self.console.print(Text(f"🔎 Investigation · {origin}", style="bold cyan"))
             return
         if event == "investigation_end":
             self.investigating = False
             outcome = "findings kept" if payload else "exploration discarded"
+            if payload == "failed":
+                self.console.print(Text("Investigation failed · trace kept · check effects before /retry", style="bold red"))
+                return
+            if payload == "answer":
+                outcome = "answer kept"
             self.console.print(Text(f"✓ Investigation finished · {outcome}", style="bold green"))
             return
         if event == "thinking":

@@ -90,6 +90,37 @@ has completed. This pending input also survives leaving and re-entering `clank`
 within the same Xonsh process; it is local UI state and is not written to the
 conversation trace until submitted.
 
+### Automatic investigations (experiment)
+
+In an Xonsh shell, enable automatic partial compaction for this session.
+
+```xonsh
+clank --auto-investigate on
+clank! Find where the trace viewer renders Prediction patches. Cite the file and function.
+clank manage messages
+clank manage trace
+clank --auto-investigate off
+```
+
+In the sub-REPL use `/auto-investigate on`, `/auto-investigate off` or
+`/auto-investigate` to check. New shells default to off. A direct reply needs no
+extra model request or boundary. The first tool request opens a workspace.
+After that batch, a temporary notice asks the model to make its final answer
+the summary of the work since its first tool call. Only that answer, labeled
+as a summary on subsequent requests, stays beside your original question.
+Any steering during that work survives in active context only through the answer.
+Use `/trace` to see every step. `/investigate` still forces the explicit protocol.
+Pair sessions retain their own tool loop.
+
+On failure or Ctrl+C after a tool request, the next prompt gets a short trace
+pointer instead of the attempted work. Check for side effects before asking a
+narrower question or using `/retry`. Only conversation context rolls back.
+The 16 KiB inline result limit still applies.
+
+Reproduce the local two-lookup comparison from tools/clanker_mode with
+`../../.venv/bin/pytest -qs automatic_investigation_experiment.py`.
+It needs the qwen4-low and inkling-low services.
+
 ### Clanker panel icon
 
 Try both titles in a fresh Xonsh session in iTerm2.
