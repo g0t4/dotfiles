@@ -32,6 +32,7 @@ from wes_abbreviation_help import (
 )
 from wes_abbreviation_list import abbreviation_list_alias
 from wes_xonsh_abbreviations import (
+    AbbreviationExpansionError,
     XonshAbbreviationExpander,
     abbreviation_completion_candidates,
     abbreviation_picker_rows,
@@ -149,8 +150,21 @@ async def _abbreviation_picker_handler(event):
     event.app.invalidate()
 
 
-def _expand_xonsh_abbreviation(buffer):
-    return _wes_abbreviation_expander.expand(buffer)
+def _expand_xonsh_abbreviation(buffer, *, space=False):
+    # A declined match still permits normal typing. A failed callback must
+    # leave the trigger editable, including when Enter initiated expansion.
+    try:
+        if space:
+            expand_abbreviation_on_space(buffer, _wes_abbreviation_expander)
+        else:
+            _wes_abbreviation_expander.expand(buffer)
+    except AbbreviationExpansionError as error:
+        message = str(error)
+        run_in_terminal(lambda: Console(stderr=True).print(
+            message, style="bold red", markup=False, highlight=False
+        ))
+        return False
+    return True
 
 
 @events.on_ptk_create
@@ -164,9 +178,7 @@ def _wes_abbreviation_keybindings(bindings, **_):
     def _expand_abbreviation_on_space(event):
         # Prompt Toolkit snapshots once before this handler, so replacement and
         # delimiter insertion are undone together.
-        expand_abbreviation_on_space(
-            event.current_buffer, _wes_abbreviation_expander
-        )
+        _expand_xonsh_abbreviation(event.current_buffer, space=True)
 
     _submit_filter = (
         _insert_mode
@@ -180,5 +192,5 @@ def _wes_abbreviation_keybindings(bindings, **_):
     @bindings.add("c-j", filter=_submit_filter, eager=True)
     @bindings.add("c-m", filter=_submit_filter, eager=True)
     def _expand_abbreviation_on_enter(event):
-        _expand_xonsh_abbreviation(event.current_buffer)
-        carriage_return(event.current_buffer, event.cli)
+        if _expand_xonsh_abbreviation(event.current_buffer):
+            carriage_return(event.current_buffer, event.cli)

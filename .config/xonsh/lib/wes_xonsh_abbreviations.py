@@ -155,6 +155,10 @@ def apply_abbreviation_selection(
     return updated, token_start + len(selected)
 
 
+class AbbreviationExpansionError(RuntimeError):
+    """A matched abbreviation failed. Do not submit its literal spelling."""
+
+
 class XonshAbbreviationExpander:
     def __init__(self, registry: AbbreviationRegistry):
         from xonsh.parsers.completion_context import CompletionContextParser
@@ -178,7 +182,11 @@ class XonshAbbreviationExpander:
         context = self.context(buffer)
         if context is None:
             return None
-        expansion = self.registry.expand(context)
+        try:
+            expansion = self.registry.expand(context)
+        except Exception as error:
+            reason = str(error) or type(error).__name__
+            raise AbbreviationExpansionError(f"Could not expand {context.token!r}: {reason}") from error
         if expansion is None:
             return None
         result, _abbreviation = expansion

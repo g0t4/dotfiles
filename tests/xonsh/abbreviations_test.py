@@ -634,3 +634,56 @@ def test_fish_bridge_reports_function_and_stderr(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     with pytest.raises(FishFunctionError, match="git_helper.*bad state"):
         fish_function_capture_stdout("git_helper")
+
+
+def test_failed_expansion_keeps_prompt_editable_on_space_and_enter(tmp_path):
+    rc = test_support.REPO_ROOT / ".config/xonsh/rc.d"
+    # Exercise the registered handlers, including the submit step, in Xonsh.
+    script = """
+from prompt_toolkit.buffer import Buffer
+from prompt_toolkit.key_binding import KeyBindings
+from types import SimpleNamespace
+
+bindings = KeyBindings()
+_wes_abbreviation_keybindings(bindings)
+handlers = {binding.handler.__name__: binding.handler for binding in bindings.bindings}
+space = handlers["_expand_abbreviation_on_space"]
+enter = handlers["_expand_abbreviation_on_enter"]
+submitted, pending = [], []
+carriage_return = lambda buffer, cli: submitted.append(buffer.text)
+run_in_terminal = pending.append
+_xonsh_history_inputs = lambda: ["only one"]
+for trigger in ("diff_last_two_commands", "diff_last_two_commands_sorted",
+                "diff_last_two_commands_stderr_too", "broken_callback"):
+    buffer = Buffer()
+    buffer.insert_text(trigger)
+    event = SimpleNamespace(current_buffer=buffer, cli=None)
+    if trigger == "broken_callback":
+        def broken(context, match):
+            raise RuntimeError("missing [tool]")
+        wes_abbreviations.abbr(trigger, broken)
+    for handler in (space, enter):
+        handler(event)
+        assert buffer.text == trigger and buffer.cursor_position == len(trigger)
+        assert not submitted
+        pending.pop()()
+
+_xonsh_history_inputs = lambda: ["echo 'one'", "echo 'two'"]
+for trigger in ("diff_last_two_commands", "echo untouched"):
+    buffer = Buffer()
+    buffer.insert_text(trigger)
+    enter(SimpleNamespace(current_buffer=buffer, cli=None))
+assert submitted[0].startswith("diff_two_commands ") and "one" in submitted[0] and "two" in submitted[0]
+assert submitted[1:] == ["echo untouched"]
+assert not pending
+"""
+    command = f"source {rc}/abbreviations.xsh; source {rc}/diff-specific.py; exec({script!r}, globals())"
+    env = os.environ | {
+        "XDG_STATE_HOME": str(tmp_path),
+        "PYTHONPATH": str(rc.parent / "lib") + os.pathsep + os.environ.get("PYTHONPATH", ""),
+    }
+    result = subprocess.run([sys.executable, "-m", "xonsh", "--no-rc", "-c", command],
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count("Need two commands") == 6
+    assert result.stderr.count("missing [tool]") == 2

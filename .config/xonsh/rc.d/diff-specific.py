@@ -62,7 +62,10 @@ def _xonsh_history_inputs():
 
 def _diff_history_expansion(suffix=""):
     def expand(_context, _match):
-        return diff_expansion(_xonsh_history_inputs(), suffix=suffix)
+        expansion = diff_expansion(_xonsh_history_inputs(), suffix=suffix)
+        if expansion is None:
+            raise ValueError("Need two commands in this Xonsh session's history.")
+        return expansion
 
     return expand
 
