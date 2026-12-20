@@ -809,11 +809,16 @@ def test_capture_restores_streams_after_failure(shell, capfd, failure):
     assert tool.invoke({"code": "print('next call')"}) == "next call\n"
 
 
-def test_capture_large_output_and_mixed_write_order(shell, tmp_path):
+def test_capture_large_output_and_mixed_write_order(shell, tmp_path, monkeypatch):
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     path = tmp_path / "large.txt"
     path.write_text("x" * (2 * 1024 * 1024))
     result = make_shell_tool(shell).invoke({"code": f"cat {str(path)!r}"})
-    assert result == path.read_text()
+    (log,) = tmp_path.glob("clanker-tool-*.log")
+    assert log.read_bytes() == path.read_bytes()
+    assert log.stat().st_mode & 0o077 == 0
+    assert str(log) in result and "2097152 bytes" in result
+    assert len(result) < 1024
     result = make_shell_tool(shell).invoke(
         {
             "code": (
@@ -971,3 +976,53 @@ def test_trace_only_adversarial_review(shell, tmp_path, findings):
 
     # Latest report wins: the review's 8 tokens replace the round's 17.
     assert get_session(shell, tmp_path).usage_line() == "8 tokens"
+
+
+def test_shell_limit_counts_bytes_and_preserves_binary_output(shell, tmp_path, monkeypatch):
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    tool = make_shell_tool(shell)
+    assert tool.invoke({"code": "print('é' * 8192, end='')"}) == "é" * 8192
+    assert not list(tmp_path.glob("clanker-tool-*.log"))
+    result = tool.invoke({"code": "import os; os.write(2, b'x' * 16384 + bytes([255]))"})
+    (log,) = tmp_path.glob("clanker-tool-*.log")
+    assert log.read_bytes() == b"x" * 16384 + b"\xff"
+    assert "16385 bytes" in result and str(log) in result
+    assert tool.invoke({"code": "print('next')"}) == "next\n"
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_large_tool_results_are_bounded_before_history_display_and_trace(shell, tmp_path, monkeypatch, failure):
+    from wes.ai import web
+
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    output = "é" * 8193
+
+    def preview(*args):
+        if failure:
+            raise ValueError(output)
+        return output
+
+    monkeypatch.setattr(web, "preview", preview)
+    events = []
+
+    class Model:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            if messages[-1].type == "human":
+                return AIMessage(content="", tool_calls=[
+                    {"name": "fetch", "args": {"url": "https://example.org"}, "id": "fetch-1"}
+                ])
+            assert messages[-1].tool_call_id == "fetch-1"
+            assert messages[-1].content == events[0]
+            return AIMessage(content="done")
+
+    run_agent("fetch", shell, model=Model(), trace_dir=tmp_path,
+              on_event=lambda kind, payload: events.append(payload.content) if kind == "tool_result" else None)
+    (log,) = tmp_path.glob("clanker-tool-*.log")
+    assert log.read_text() == ("ValueError: " if failure else "") + output
+    assert str(log) in events[0] and "head -c" in events[0]
+    (trace,) = tmp_path.glob("*.jsonl")
+    assert output not in trace.read_text()
+    assert message_bodies(read_records(trace))[-2]["content"] == events[0]

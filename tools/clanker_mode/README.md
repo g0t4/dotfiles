@@ -270,12 +270,18 @@ aliases and unrelated shell state changes retain their normal behavior.
 for the scope; another value supplies a temporary replacement. Changes to those
 scoped alias names are temporary too.
 
-Tool execution captures both Python streams and OS stdout/stderr descriptors into
-one anonymous temporary file, returning the combined text to the model. Bare
+Clanker returns up to 16 KiB (16,384 bytes) per tool call inline. Larger results
+go to a private `clanker-tool-*.log` in the system temporary directory. The model,
+terminal and trace get the byte count and path. Use `rg` or `head -c 4096` on
+the file to inspect a portion. These files survive the call and can be deleted
+when no longer needed. A saved trace does not archive the temporary file.
+
+Shell execution captures both Python streams and OS stdout/stderr descriptors into
+one anonymous temporary file. Oversized captures are copied as raw bytes. Bare
 external commands, Python subprocesses with inherited output, direct descriptor
 writes, and ordinary Python prints are covered. Explicit Xonsh capture such as
-`print($(cat path/to/file))` still works. The file is automatically closed and
-removed; completed tool results remain in the conversation trace. Xonsh terminal
+`print($(cat path/to/file))` still works. The anonymous capture is automatically closed and
+removed. Xonsh terminal
 title updates are suppressed during tool calls to keep their escape sequences
 out of results. Capture works with `$XONSH_CAPTURE_ALWAYS` either on or off;
 Clanker does not override it. That setting enables Xonsh capture for threadable

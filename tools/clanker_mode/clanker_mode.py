@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -179,6 +180,32 @@ def alias_scope(aliases, overrides):
                 aliases[name] = value
 
 
+INLINE_TOOL_BYTES = 16 * 1024
+
+
+def _spill_tool_output(source, size):
+    try:
+        with tempfile.NamedTemporaryFile(prefix="clanker-tool-", suffix=".log", delete=False) as log:
+            try:
+                shutil.copyfileobj(source, log)
+            except BaseException:
+                Path(log.name).unlink(missing_ok=True)
+                raise
+    except OSError as error:
+        return f"Tool output exceeded 16 KiB ({size} bytes). Could not save it: {error}"
+    return (
+        f"Tool output exceeded 16 KiB ({size} bytes). Full output saved to:\n{log.name}\n"
+        "If needed, search it with rg or read a small slice with head -c 4096."
+    )
+
+
+def _bounded_tool_result(result: str) -> str:
+    data = result.encode("utf-8", errors="replace")
+    if len(data) <= INLINE_TOOL_BYTES:
+        return result
+    return _spill_tool_output(io.BytesIO(data), len(data))
+
+
 @contextmanager
 def capture_shell_output():
     """Capture Python streams and inherited fds while Clanker owns the shell.
@@ -222,6 +249,7 @@ def make_shell_tool(xsh):
 
         - Executes source as statements, so use `print(...)` to see expression values
         - Returns STDOUT and STDERR together, along with exceptions. Output streams are non-TTY
+        - Output over 16 KiB is saved to a temporary file. Read only relevant portions.
         - Use `rg` for text search and `fd` for files
         - To see my recent commands, use `print(list(XSH.history.inps)[-10:])`
         - When I ask for help with a command, call `replace_commandline("<xonsh command>")`
@@ -253,7 +281,11 @@ def make_shell_tool(xsh):
             except (Exception, SystemExit):
                 traceback.print_exc(file=output)
             output.flush()
+            size = os.fstat(output.fileno()).st_size
             output.seek(0)
+            if size > INLINE_TOOL_BYTES:
+                # Preserve the original bytes without decoding a potentially huge file.
+                return _spill_tool_output(output.buffer, size)
             result = output.read()
         return result or "(completed with no output)"
 
@@ -554,7 +586,7 @@ def run_agent(
                 else:
                     result = f"Unknown tool: {call['name']}"
                 result_message = ToolMessage(
-                    content=result, tool_call_id=call["id"], name=call["name"]
+                    content=_bounded_tool_result(result), tool_call_id=call["id"], name=call["name"]
                 )
                 session.add_message(result_message)
                 pending.pop(call["id"])
