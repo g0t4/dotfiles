@@ -19,7 +19,7 @@ def repo_root():
 def discover_attachments():
     global_skills = Path.home() / ".agents/skills"
     if not global_skills.is_dir():
-        global_skills = Path.home() / "repos/github/g0t4/ask-openai.nvim/.agents/global/skills"
+        global_skills = Path.home() / "knowledge/skills"
 
     repo = repo_root()
     directories = [global_skills]

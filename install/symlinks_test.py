@@ -77,9 +77,7 @@ def test_declared_links_match_source_types_and_platform(tmp_path, monkeypatch, p
     assert (Path(".gitconfig") in destinations) == (platform == "linux")
     assert (Path("Library/Application Support/iTerm2/Scripts") in destinations) == (platform == "darwin")
     for link in links:
-        if link.destination == home / ".agents/skills":
-            assert link.source == repo.parent / "ask-openai.nvim/.agents/global/skills"
-        elif link.target_is_directory:
+        if link.target_is_directory:
             assert link.source.is_dir(), link
         else:
             assert link.source.is_file(), link
@@ -158,3 +156,34 @@ def test_optional_knowledge_links(tmp_path, monkeypatch):
     gemini.write_text("personal")
     assert len(links()) == 2
     assert gemini.read_text() == "personal"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_private_skills_install_and_migrate_only_known_link(tmp_path, monkeypatch, legacy):
+    home = tmp_path / "home"
+    repo = tmp_path / "dotfiles"
+    dest = home / ".agents/skills"
+    dest.parent.mkdir(parents=True)
+    previous = tmp_path / "ask-openai.nvim/.agents/global/skills"
+    if legacy:
+        dest.symlink_to(previous)
+    monkeypatch.setenv("dropbox_sync_dir", str(tmp_path / "Sync"))
+
+    def skills_links():
+        return [link for link in symlinks.desired_links(repo, home) if link.destination == dest]
+
+    assert skills_links() == []
+    private = tmp_path / "Private/Knowledge/skills"
+    private.mkdir(parents=True)
+    [link] = skills_links()
+    assert not symlinks.reconcile_link(link, check=True)
+    assert dest.is_symlink() == legacy
+    if legacy:
+        assert dest.readlink() == previous
+    assert symlinks.reconcile_link(link, check=False)
+    assert dest.samefile(private)
+    assert symlinks.reconcile_link(link, check=True)
+    dest.unlink()
+    dest.symlink_to(tmp_path)
+    assert not symlinks.reconcile_link(link, check=False)
+    assert dest.samefile(tmp_path)

@@ -1,14 +1,17 @@
 from pathlib import Path
 
+import pytest
+
 from prompt_toolkit.document import Document
 
 from clanker_attachments import discover_attachments, expand_attachments
 from clanker_completion import ClankerReplCompleter
 
 
-def test_attachment_discovery_and_repl_completion(tmp_path, monkeypatch):
+@pytest.mark.parametrize("location", [".agents/skills", "knowledge/skills"])
+def test_attachment_discovery_and_repl_completion(tmp_path, monkeypatch, location):
     home = tmp_path / "home"
-    global_skills = home / "repos/github/g0t4/ask-openai.nvim/.agents/global/skills"
+    global_skills = home / location
     global_skills.mkdir(parents=True)
     (global_skills / "README.md").write_text("Index")
     (global_skills / "check.md").write_text("Global instructions")

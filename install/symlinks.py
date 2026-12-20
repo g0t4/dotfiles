@@ -3,6 +3,7 @@
 
 With dropbox_sync_dir set, also link ~/knowledge when its sibling
 Private/Knowledge exists. Its welcome.md supplies the shared agent invitation.
+Link ~/.agents/skills when the private skills directory is available.
 
   python3 install/symlinks.py --check
   python3 install/symlinks.py
@@ -22,6 +23,7 @@ class DesiredLink:
     destination: Path
     source: Path
     target_is_directory: bool
+    previous_source: Path | None = None
 
 
 def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
@@ -56,9 +58,6 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
         DesiredLink(home / ".bash_profile", repo / "bash/.bash_profile", target_is_directory=False),
         DesiredLink(home / ".bash_logout", repo / "bash/.bash_logout", target_is_directory=False),
         DesiredLink(home_dotconfig / "ask-openai", repo_configs / "ask-openai", target_is_directory=True),
-        DesiredLink(
-            home / ".agents/skills", ask_openai_checkout(repo) / ".agents/global/skills", target_is_directory=True
-        ),
         DesiredLink(home_dotconfig / "nix/nix.conf", repo / "nix/nix.conf", target_is_directory=False),
     ]
     if sys.platform == "darwin":
@@ -100,6 +99,7 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             DesiredLink(profile / "ipython_kernel_config.py", profile_source / "ipython_kernel_config.py", target_is_directory=False),
         ])
 
+    knowledge = home / "knowledge"
     if sync_dir := os.environ.get("dropbox_sync_dir"):
         sync_dir = Path(sync_dir).expanduser().absolute()
         links.append(DesiredLink(
@@ -118,6 +118,12 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
                 gemini = home / ".gemini/GEMINI.md"
                 if (shutil.which("gemini") or gemini.parent.is_dir()) and (gemini.is_symlink() or not gemini.exists()):
                     links.append(DesiredLink(gemini, welcome, target_is_directory=False))
+
+    if (knowledge / "skills").is_dir():
+        links.append(DesiredLink(
+            home / ".agents/skills", knowledge / "skills", target_is_directory=True,
+            previous_source=ask_openai_checkout(repo) / ".agents/global/skills",
+        ))
 
     return links
 
@@ -186,6 +192,18 @@ def reconcile_link(link: DesiredLink, *, check: bool) -> bool:
 
         if destination.is_symlink():
             target = destination.readlink()
+            # Migrate only the former installer-owned link, even after its source was removed.
+            if link.previous_source is not None and destination.parent / target == link.previous_source:
+                if check:
+                    print(f"Outdated symlink: {destination} -> {target} (expected {source})", file=sys.stderr)
+                    return False
+                from tempfile import TemporaryDirectory
+                with TemporaryDirectory(dir=destination.parent) as tmp:
+                    replacement = Path(tmp) / "link"
+                    replacement.symlink_to(source, target_is_directory=link.target_is_directory)
+                    replacement.replace(destination)
+                print(f"Updated symlink: {destination} -> {source}")
+                return True
             try:
                 resolved = destination.resolve(strict=True)
             except FileNotFoundError:

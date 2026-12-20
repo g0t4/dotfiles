@@ -24,8 +24,8 @@ Attach skills by typing a standalone `/name` anywhere in a prompt, for example
 `clank!`, or the sub-REPL to discover attachments. Clanker reads the selected
 Markdown and includes it in the submitted prompt.
 
-Global skills come from `~/.agents/skills` or the ask-openai.nvim checkout's
-`.agents/global/skills`. The current Git repo's `.agents/local/skills` takes
+Global skills come from `~/.agents/skills` or, if absent, `~/knowledge/skills`.
+The current Git repo's `.agents/local/skills` takes
 precedence for matching names. Both locations support `name.md` and
 `name/SKILL.md`.
 
