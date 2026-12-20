@@ -41,7 +41,10 @@ class Investigation:
         self.keep = bool(findings.strip())
         if not self.keep:
             return f"Discarded investigation {seq}."
-        return f"Investigation {seq} concluded ({self.session.path}, sequence {seq} onward).\n{findings}"
+        return (
+            f"Investigation {seq} concluded. Intermediate messages removed to conserve context. "
+            f"Full trace: {self.session.path}, sequence {seq} onward."
+        )
 
     def open_for_user(self):
         """Start before the first inference, with the same protocol as a model call."""
@@ -65,32 +68,19 @@ class Investigation:
             return
         messages = self.session.messages
         index = messages.index(self.start)
-        replacement = []
-        if self.keep:
-            # Keep a valid call/result pair. Never edit trace records or retry snapshots.
-            opening = messages[index + 1]
-            response = {
-                **opening["message"],
-                "content": messages[-1]["message"]["content"],
-            }
-            replacement = [
-                self.start,
-                {
-                    **opening,
-                    "message": response,
-                    "metadata": {
-                        "synthetic": True,
-                        "investigation": self.start["sequence"],
-                    },
-                },
-            ]
+        # Both boundaries are standalone calls. Keep their original request/result
+        # pairs so the model sees its own findings in the closing call exactly once.
         merge = self.session.append(
             "context_investigation",
             turn_id=self.session.turn,
             begin_sequence=self.start["sequence"],
             result_sequence=messages[-1]["sequence"],
             kept=self.keep,
+            projection="boundary_pairs",
         )
-        messages[index:] = replacement
+        if self.keep:
+            del messages[index + 2 : -2]
+        else:
+            del messages[index:]
         self.start = self.keep = None
         return merge["kept"]

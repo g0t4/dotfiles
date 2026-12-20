@@ -80,8 +80,10 @@ For `/investigate`, the user message has `metadata.investigate` and the opening
 assistant tool call and response have `metadata.synthetic`. Model-initiated
 investigations use ordinary tool messages. On `context_investigation`, remove
 the inclusive message range from the active view. When `kept` is true, retain
-the opening call and its matching tool response, replacing the response content
-with the content at `result_sequence`. Without a closing event nothing changes.
+both original call/result pairs for `projection: "boundary_pairs"`. The findings
+appear in the closing call arguments. Older records without `projection` retain
+only the opening pair and replace its reply content with the content at
+`result_sequence`. Without a closing event nothing changes.
 
 Turn IDs increase across context resets. A normal turn starts with `turn_start`
 and ends with `turn_end`. An error record precedes an unsuccessful turn ending.

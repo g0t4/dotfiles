@@ -199,8 +199,9 @@ clank! /investigate Where does Clanker load its skills?
 
 In the Clanker sub-REPL, type `/investigate Where does Clanker load its skills?`
 
-The next inference sees the opening tool call paired with the findings and
-a trace pointer. Steering within the search stays in the trace. The model can
+The next inference sees both boundary calls and their original replies.
+The closing call carries the model’s findings. Its reply explains the gap and
+points to the full trace. Steering within the search stays in the trace. The model can
 carry relevant corrections forward in its findings. Steering arriving with the
 closing call is delivered afterward. Empty findings drop the whole investigation. Shell and file
 changes persist. The JSONL trace keeps the full exchange. Only one investigation

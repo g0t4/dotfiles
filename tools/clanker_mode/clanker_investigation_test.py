@@ -35,7 +35,7 @@ end = dict(
 )
 
 
-def test_merge_is_one_pair_and_trace_keeps_everything(shell, tmp_path):
+def test_merge_keeps_both_original_pairs_and_trace_keeps_everything(shell, tmp_path):
     model = Script([begin], [search], [end])
     events = []
     run_agent(
@@ -54,19 +54,24 @@ def test_merge_is_one_pair_and_trace_keeps_everything(shell, tmp_path):
     assert "open" in opened[-1].content
     assert explored[-1].content == "noisy output\n"
     assert shell.ctx["found"] == 42
-    assert [m.type for m in resumed] == ["system", "human", "ai", "tool"]
-    assert resumed[-2].tool_calls[0]["id"] == resumed[-1].tool_call_id == "start"
-    assert resumed[-1].content.endswith("See source.py")
+    assert [m.type for m in resumed] == ["system", "human", "ai", "tool", "ai", "tool"]
+    assert resumed[:4] == opened
+    assert resumed[-2].tool_calls[0]["id"] == resumed[-1].tool_call_id == "finish"
+    assert resumed[-1].name == "conclude_investigation"
+    assert "Intermediate messages removed" in resumed[-1].content
+    assert "See source.py" not in resumed[-1].content
+    assert resumed[-2].tool_calls[0]["args"] == end["args"]
     (path,) = tmp_path.glob("*.jsonl")
     records = read_records(path)
     (merge,) = [r for r in records if r["type"] == "context_investigation"]
+    assert merge["projection"] == "boundary_pairs"
     assert records[merge["begin_sequence"]]["message"]["tool_calls"][0]["id"] == "start"
     assert records[merge["result_sequence"]]["message"]["tool_call_id"] == "finish"
     assert str(path) in resumed[-1].content
     assert "noisy output" in path.read_text()
     follow = Script()
     run_agent("continue", shell, model=follow, trace_dir=tmp_path)
-    assert follow.inputs[0][3].content == resumed[-1].content
+    assert follow.inputs[0][:6] == resumed
     assert "noisy output" not in str(follow.inputs)
 
 
@@ -102,7 +107,7 @@ def test_user_start_keeps_mid_search_steering_local(shell, tmp_path, findings):
         exploring[-1].content,
     ]
     assert [m.type for m in resumed] == ["system", "human"] + (
-        ["ai", "tool"] if findings.strip() else []
+        ["ai", "tool"] * 2 if findings.strip() else []
     )
     assert "noisy output" not in str(resumed)
 
@@ -115,7 +120,7 @@ def test_invalid_boundaries_do_not_hide_calls(shell, tmp_path):
         assert "alone" in model.inputs[index][-2].content
         assert model.inputs[index][-1].content == "noisy output\n"
     assert "Already investigating" in model.inputs[4][-1].content
-    assert model.inputs[-1][-1].content.endswith("See source.py")
+    assert model.inputs[-1][-2].tool_calls[0]["args"] == end["args"]
 
 
 def test_unfinished_investigation_preserves_work_and_expires(shell, tmp_path):
@@ -140,7 +145,7 @@ def test_slash_investigate_starts_before_first_inference(shell, monkeypatch):
     first, resumed = model.inputs
     assert first[1].content == "find it"
     assert first[-1].name == "begin_investigation"
-    assert resumed[-1].content.endswith("See source.py")
+    assert resumed[-2].tool_calls[0]["args"] == end["args"]
 
 
 def test_rollback_inside_investigation_keeps_the_right_boundary(shell, tmp_path):
@@ -149,9 +154,9 @@ def test_rollback_inside_investigation_keeps_the_right_boundary(shell, tmp_path)
     model = Script([begin], [rollback], [end])
     run_agent("current", shell, model=model, trace_dir=tmp_path)
     assert "wrong repo" in model.inputs[2][-1].content
-    assert [m.type for m in model.inputs[-1]] == ["system", "human", "ai", "tool"]
+    assert [m.type for m in model.inputs[-1]] == ["system", "human", "ai", "tool", "ai", "tool"]
     assert model.inputs[-1][1].content == "current"
-    assert model.inputs[-1][-1].content.endswith("See source.py")
+    assert model.inputs[-1][-2].tool_calls[0]["args"] == end["args"]
 
 
 def test_new_steering_at_close_goes_to_parent(shell, tmp_path):
@@ -174,5 +179,5 @@ def test_new_steering_at_close_goes_to_parent(shell, tmp_path):
         steering=Steer(),
     )
     resumed = model_script.inputs[-1]
-    assert resumed[-2].content.endswith("See source.py")
+    assert resumed[-3].tool_calls[0]["args"] == end["args"]
     assert "now check tests" in resumed[-1].content
