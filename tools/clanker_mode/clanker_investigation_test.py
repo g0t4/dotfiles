@@ -240,9 +240,9 @@ def test_auto_direct_and_batched_tool_followup(shell, tmp_path):
     assert "noisy output" not in str(session.outbound())
     assert session.outbound()[2].content == "done"
     first = session.outbound()[-1].content
-    assert "3 tool calls across 3 model rounds" in first
-    assert "Clanker asked you to summarize" in first
-    assert "intentionally omitted" in first
+    assert first.startswith("[I made 3 tool calls across 3 model rounds.")
+    assert "I summarized my work below at Clanker's request." in first
+    assert "Clanker removed the intermediate steps from active context" in first
     run(Script([search]))
     second = session.outbound()[-1].content
     assert "1 tool call across 2 model rounds" in second

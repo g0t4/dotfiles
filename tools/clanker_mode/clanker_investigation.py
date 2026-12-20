@@ -141,10 +141,10 @@ class Investigation:
             calls = roles.count("tool")
             rounds = roles.count("assistant")
             prefix = (
-                f"[You made {calls} tool call{'s' if calls != 1 else ''} across {rounds} model rounds. "
-                "Clanker asked you to summarize that work below and intentionally omitted "
-                "intermediate steps from active context to save space. "
-                f"For the original evidence, read {session.path} "
+                f"[I made {calls} tool call{'s' if calls != 1 else ''} across {rounds} model rounds. "
+                "I summarized my work below at Clanker's request. "
+                "Clanker removed the intermediate steps from active context to save space. "
+                f"I can review the original evidence in {session.path} "
                 f"(JSONL sequences {self.start['sequence']}-{final['sequence']}).]\n"
             )
             body = final["message"]
