@@ -305,16 +305,14 @@ def make_rollback_tool(session):
         other side effects are not undone.
 
         Args:
-            note: Optional. Replaces the removed turn in context. Say what was tried
+            note: Optional. Keep a note in this tool result. Say what was tried
                 and why it failed, so you don't repeat it. Leave empty to remove
-                the turn without a trace.
+                the turn without a note.
         """
 
-        turn_id = session.rollback_previous_turn(note=note or None)
-        return (
-            f"Rolled back turn {turn_id}. "
-            + ("Left note in its place. " if note else "")
-            + "External side effects remain."
+        turn_id = session.rollback_previous_turn()
+        return f"Rolled back turn {turn_id}, external side effects remain unchanged." + (
+            f"\n{note}" if note else ""
         )
 
     return rollback_turn
