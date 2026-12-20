@@ -255,3 +255,20 @@ def test_auto_failure_and_clean_retry(shell, tmp_path):
     clanker_mode.retry_agent(shell, session, None, model=retry)
     assert [m.type for m in retry.inputs[0]] == ["system","human"]
     assert retry.inputs[0][-1].content == "check"
+
+
+def test_tool_result_already_on_disk_before_next_inference(shell, tmp_path):
+    class CheckDisk(Script):
+        def invoke(self, messages):
+            records = read_records(next(tmp_path.glob("*.jsonl")))
+            bodies = [r["message"] for r in records if r["type"] == "message"]
+            if not self.inputs:
+                assert bodies[-1] == {"role": "user", "content": "help"}
+                return super().invoke(messages)
+            assert [b["role"] for b in bodies] == ["system", "user", "assistant", "tool"]
+            assert bodies[-1]["content"] == "noisy output\n"
+            assert bodies[-1]["tool_call_id"] == "search"
+            raise RuntimeError("second inference rejected")
+
+    with pytest.raises(RuntimeError, match="second inference rejected"):
+        run_agent("help", shell, model=CheckDisk([search]), trace_dir=tmp_path)
