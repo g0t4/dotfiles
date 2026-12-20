@@ -7,7 +7,7 @@ import shutil
 import sys
 from textwrap import dedent
 
-from . import ALGORITHMS, git_patch, render_patch
+from . import ALGORITHMS, git_patch, render_patch, terminal_style
 from .catalog import capture_case, local_cases, read_case
 
 
@@ -308,12 +308,9 @@ def _render(patch, args, width, colored, *, labels=None):
         return render_comparison(patch, width=width, colored=colored, word_diff=args.word_diff)
     # Resolve defaults only for ordinary terminal output. The playground
     # isolates individual flags, and JSON exposes both passes without styling.
-    syntax = bool(args.syntax)
-    style = dict(
-        word_diff=args.word_diff, syntax=syntax, line_bg=args.line_bg,
-        changed_bg=(syntax and not args.line_bg) if args.changed_bg is None else args.changed_bg,
-        dim_context=syntax if args.dim_context is None else args.dim_context,
-        dim_unchanged=syntax if args.dim_unchanged is None else args.dim_unchanged,
+    style = terminal_style(
+        syntax=bool(args.syntax), word_diff=args.word_diff, line_bg=args.line_bg,
+        changed_bg=args.changed_bg, dim_context=args.dim_context, dim_unchanged=args.dim_unchanged,
     )
     if args.side_by_side:
         from .side_by_side import render_side_by_side

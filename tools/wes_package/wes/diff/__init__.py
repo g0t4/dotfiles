@@ -31,6 +31,17 @@ def git_patch(
     return result.stdout
 
 
+def terminal_style(*, syntax=False, word_diff=True, line_bg=False, changed_bg=None,
+                   dim_context=None, dim_unchanged=None):
+    """Resolve wes-diff CLI defaults for unified and side-by-side terminal renderers."""
+    return dict(
+        word_diff=word_diff, syntax=syntax, line_bg=line_bg,
+        changed_bg=(syntax and not line_bg) if changed_bg is None else changed_bg,
+        dim_context=syntax if dim_context is None else dim_context,
+        dim_unchanged=syntax if dim_unchanged is None else dim_unchanged,
+    )
+
+
 def render_patch(patch: bytes) -> bytes:
     """Add Wes diff colors to a UTF-8 patch when Neovim can highlight it."""
     from wes.syntax.highlighting import highlight_source
