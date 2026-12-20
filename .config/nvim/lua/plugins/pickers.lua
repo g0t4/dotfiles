@@ -187,6 +187,13 @@ return {
                 vim.fn.mkdir(db_dir, "p")
             end
 
+            local function insert_between(left, right)
+                return {
+                    type = "command",
+                    left .. right .. string.rep("<Left>", vim.fn.strchars(right)),
+                }
+            end
+
             require('telescope').setup({
                 defaults = {
                     dynamic_preview_title = true,
@@ -286,7 +293,12 @@ return {
                         --    even with it on... I can mostly think about the prompt as command line args... and it only works by magic in special cases for me and I don't think those will throw me off as I can always use "" if I am confused
                         -- auto_quoting = false,
                         -- TODO! fuzzy refine?
-                        -- mappings?
+                        mappings = {
+                            i = {
+                                -- Match either quote on each side, e.g. ['"]muse['"]
+                                ["<C-g>q"] = insert_between("['\"]", "['\"]"),
+                            },
+                        },
                         --   ["<C-k>"] = lga_actions.quote_prompt(),
                         --   ["<C-i>"] = lga_actions.quote_prompt({ postfix = " --iglob " }),
                         -- -- freeze the current list and start a fuzzy search in the frozen list
@@ -492,7 +504,6 @@ return {
             require('telescope').load_extension('live_grep_args')
             vim.keymap.set('n', '<leader>s', function()
                 -- TODO add a <leader>si/sg maybe... open with -i on front plus current word? or -g "*filetype*" already in there?
-                --   TODO OR... add abbreviations specific to JUST the live_grep window to expand these for me
                 -- FYI! live grep args is particular about arg parsing
                 --  these do not do the same thin:
                 --    "vimgrep" -g "*lua*"
