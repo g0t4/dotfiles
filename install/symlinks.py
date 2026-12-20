@@ -113,17 +113,10 @@ def desired_links(repo: Path, home: Path) -> list[DesiredLink]:
             links.append(DesiredLink(home / "knowledge", knowledge, target_is_directory=True))
             welcome = knowledge / "welcome.md"
             if welcome.is_file():
-                links.append(DesiredLink(home / ".agents/AGENTS.md", welcome, target_is_directory=False))
                 # Leave personal instructions (e.g. Codex preferences or a Claude import) alone.
-                gemini = home / ".gemini/GEMINI.md"
-                if (shutil.which("gemini") or gemini.parent.is_dir()) and (gemini.is_symlink() or not gemini.exists()):
-                    links.append(DesiredLink(gemini, welcome, target_is_directory=False))
-
-    if (knowledge / "skills").is_dir():
-        links.append(DesiredLink(
-            home / ".agents/skills", knowledge / "skills", target_is_directory=True,
-            previous_source=ask_openai_checkout(repo) / ".agents/global/skills",
-        ))
+                # gemini = home / ".gemini/GEMINI.md"
+                # if (shutil.which("gemini") or gemini.parent.is_dir()) and (gemini.is_symlink() or not gemini.exists()):
+                #     links.append(DesiredLink(gemini, welcome, target_is_directory=False))
 
     return links
 
