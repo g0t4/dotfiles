@@ -551,9 +551,13 @@ def run_agent(
             ids = [call["id"] for call in answer.tool_calls]
             if any(not identifier for identifier in ids) or len(set(ids)) != len(ids):
                 raise RuntimeError("Model returned missing or duplicate tool call IDs")
-            session.add_message(answer)
-            pending = {call["id"]: call for call in answer.tool_calls}
             opening = automatic and bool(answer.tool_calls) and investigation.start is None
+            # Mark the first real request immediately, even if the trace ends before merge.
+            if opening:
+                session.add_message(answer, investigating=True)
+            else:
+                session.add_message(answer)
+            pending = {call["id"]: call for call in answer.tool_calls}
             if opening:
                 investigation.start = session.messages[-1]
                 emit("investigation", "automatic")

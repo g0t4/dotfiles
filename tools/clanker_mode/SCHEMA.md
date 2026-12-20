@@ -82,7 +82,8 @@ investigations use ordinary tool messages. A premature answer can be followed
 by a user-role message with `metadata.synthetic`, `metadata.steering` and
 `metadata.investigation_reminder` set to true. This belongs to the same turn.
 With `metadata.automatic` on the request, the first real tool request starts
-the range. A temporary synthetic user notice has `metadata.automatic_notice`.
+the range and carries `metadata.investigating` so viewers can indent live work.
+A temporary synthetic user notice has `metadata.automatic_notice`.
 For `projection: "automatic"`, replace the inclusive range with the message
 identified by `retained_sequences` and prepend `summary_prefix` to its text for
 active context only. The original final reply remains unchanged on disk.

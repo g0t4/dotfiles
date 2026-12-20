@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 from wes.diff.apply_patch import render_apply_patch
-from wes.printing.message_panel import MessagePanel
+from wes.printing.message_panel import MessagePanel, tool_batch_marker
 from wes.syntax import syntax
 
 TERMINAL_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -138,8 +138,8 @@ def tool_panel(call, width, result=None):
     return MessagePanel(body, call["name"], "yellow", width, indent=4)
 
 
-def partial_panel(message, console, *, title=None):
-    width = console.width
+def partial_panel(message, console, *, title=None, width=None):
+    width = width or console.width
     lane = min(width, 160)
     inner = max(1, min(lane, max(50, round(lane * 0.9))) - 4)
     rows = max(1, console.height - 7)
@@ -191,7 +191,21 @@ class TurnDisplay:
         if self.steering is not None:
             self.steering.preview = ""
 
+    @property
+    def width(self):
+        if not self.investigating:
+            return self.console.width
+        return max(1, min(160, self.console.width) - 8)
+
+    def nested(self, panel):
+        if not self.investigating:
+            return panel
+        # Keep the outer lane centered even on wide terminals.
+        spare = self.console.width - self.width
+        return Padding(panel, (0, spare - spare // 2, 0, spare // 2), expand=False)
+
     def show_preview(self, panel, update_prompt):
+        panel = self.nested(panel)
         if update_prompt is not None:
             with self.console.capture() as capture:
                 self.console.print(panel)
@@ -243,19 +257,19 @@ class TurnDisplay:
                 self.waiting.start()
             return
         if event == "user_message":
-            self.console.print(
+            self.print_nested(
                 MessagePanel(
                     Text(TERMINAL_CONTROLS.sub("", payload.text)),
                     "👤 Wes",
                     "cyan",
-                    self.console.width,
+                    self.width,
                     "right",
                 )
             )
             return
         self.stop_waiting()
         if event == "assistant_partial":
-            panel = partial_panel(payload, self.console, title=self.title)
+            panel = partial_panel(payload, self.console, title=self.title, width=self.width)
             update = self.steering.update_preview if self.steering and not self.steering.exit_requested else None
             self.show_preview(panel, update)
             return
@@ -264,21 +278,28 @@ class TurnDisplay:
             # The final answer is rendered once on stdout by the alias.
             reasoning = payload.additional_kwargs.get("reasoning_content")
             if payload.tool_calls and (payload.text or reasoning):
-                self.console.print(
+                self.print_nested(
                     assistant_panel(
-                        payload.text, self.console.width, reasoning=reasoning, title=self.title
+                        payload.text, self.width, reasoning=reasoning, title=self.title
                     )
                 )
+            elif payload.tool_calls:
+                marker = tool_batch_marker(len(payload.tool_calls))
+                margin = max(0, (self.width - 160) // 2)
+                self.print_nested(Padding(marker, (0, 0, 0, margin), expand=False))
         elif event == "tool_start":
             self.active_call = payload["call"]
-            self.show_preview(tool_panel(self.active_call, self.console.width), self.tool_preview)
+            self.show_preview(tool_panel(self.active_call, self.width), self.tool_preview)
         elif event == "tool_result":
-            self.console.print(tool_panel(self.active_call, self.console.width, payload))
+            self.print_nested(tool_panel(self.active_call, self.width, payload))
             self.active_call = None
         elif event == "assistant_intermediate":
-            self.console.print(assistant_panel(payload.text, self.console.width, title=self.title))
+            self.print_nested(assistant_panel(payload.text, self.width, title=self.title))
 
     def show_queued(self, message):
         line = Text("Queued › ", style="cyan")
         line.append(TERMINAL_CONTROLS.sub("", message), style="default")
-        self.console.print(line)
+        self.print_nested(line)
+
+    def print_nested(self, panel):
+        self.console.print(self.nested(panel))

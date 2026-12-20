@@ -399,3 +399,30 @@ def test_investigation_label_only_appears_while_exploring(kept, outcome):
     assert output.getvalue().count("Clanker · Investigating") == 1
     assert output.getvalue().count(f"✓ Investigation finished · {outcome}") == 1
     assert output.getvalue().count("Investigation · started by Clanker") == 1
+
+
+@pytest.mark.parametrize("width", [64, 100, 220])
+def test_investigation_indents_tool_preview_and_result_then_resets(width):
+    output = io.StringIO()
+    previews = []
+    call = {"name": "inspect", "args": {}, "id": "one"}
+    with TurnDisplay(Console(file=output, width=width), tool_preview=previews.append) as display:
+        for event, value in [("investigation", "automatic"), ("investigation_end", "answer")]:
+            display(event, value)
+            display("tool_start", {"call": call})
+            display("tool_result", ToolMessage(content="ok", tool_call_id="one"))
+    columns = [line.index("╭") for line in output.getvalue().splitlines() if "inspect" in line]
+    assert columns[0] == columns[1] + 4
+    assert [preview.index("╭") for preview in previews] == columns
+
+
+def test_tool_only_assistant_marks_each_batch_once():
+    output = io.StringIO()
+    with TurnDisplay(Console(file=output, width=80)) as display:
+        display("investigation", "automatic")
+        for size in (2, 1):
+            display("assistant", AIMessage(content="", tool_calls=[
+                {"name": "inspect", "args": {}, "id": str(i)} for i in range(size)
+            ]))
+    assert [line.rstrip() for line in output.getvalue().splitlines() if "↳" in line] == [
+        "    ↳ Assistant · 2 tool calls", "    ↳ Assistant · 1 tool call"]
