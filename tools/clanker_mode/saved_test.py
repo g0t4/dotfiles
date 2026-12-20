@@ -218,3 +218,25 @@ def test_delete_restored_snapshot_targets_original_closed_shell(shell, tmp_path,
     monkeypatch.setattr("clanker_saved.os.kill", exited)
     saved.delete(current, "new title", "both")
     assert current.path.exists() and not source.path.exists()
+
+
+def test_restore_records_active_messages_before_any_followup(shell, tmp_path):
+    from clanker_session import Session
+
+    saved = SavedConversations(tmp_path / "saved")
+    run_agent("original", shell, model=Reply("summary"), trace_dir=tmp_path)
+    source = get_session(shell, tmp_path)
+    source.messages[-1]["message"]["reasoning_content"] = "private scratch"
+    snapshot = saved.save(source, "sample")
+    target = Session(tmp_path)
+    saved.restore(target, "sample")
+    saved.delete(target, "sample", "saved")
+    records = read_records(target.path)
+    boundary, *copies = records[2:]
+    assert boundary["type"] == "context_restore"
+    assert boundary["message_count"] == len(copies) == 3
+    assert copies == target.messages
+    assert [r["message"] for r in copies] == source.outbound_bodies() == target.outbound_bodies()
+    assert all(r["metadata"] == {"restored": True, "context_sequence": 2} for r in copies)
+    assert [r["sequence"] for r in records] == list(range(len(records)))
+    assert "reasoning_content" in snapshot["messages"][-1]["message"]

@@ -53,6 +53,9 @@ def test_retry_reuses_original_input_and_preserves_main_conversation(
     assert shell.env["CLANKER_PROFILE"] == "deepseek"
     (branch,) = set(session.path.parent.glob("*.jsonl")) - {session.path}
     fork = next(r for r in read_records(branch) if r["type"] == "context_fork")
+    copied = [r for r in read_records(branch) if r.get("metadata", {}).get("restored")]
+    assert fork["message_count"] == len(copied) == 3
+    assert [r["message"] for r in copied] == original[:3]
     assert (fork["source_session"], fork["source_turn"]) == (session.id, 2)
     session.clear()
     with pytest.raises(ValueError, match="No recent turn"):

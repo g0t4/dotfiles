@@ -204,14 +204,30 @@ class Session:
         )
         self.messages.append(record)
 
+    def _outbound_body(self, record):
+        body = deepcopy(record["message"])
+        if not self.active or record["turn_id"] < self.turn:
+            body.pop("reasoning_content", None)
+        return body
+
     def outbound_bodies(self):
-        messages = []
-        for record in self.messages:
-            body = deepcopy(record["message"])
-            if not self.active or record["turn_id"] < self.turn:
-                body.pop("reasoning_content", None)
-            messages.append(body)
-        return messages
+        return [self._outbound_body(record) for record in self.messages]
+
+    def inherit_context(self, kind, records, **fields):
+        """Make a restore or retry trace self-contained before the next turn."""
+        boundary = self.append(kind, message_count=len(records), **fields)
+        inherited = []
+        for record in records:
+            # Preserve turn semantics without attributing old inference stats
+            # or duplicated provider payloads to this session.
+            metadata = {key: record["metadata"][key] for key in
+                        ("steering", "synthetic", "compaction", "automatic", "investigate")
+                        if key in record["metadata"]}
+            inherited.append(self.append(
+                "message", turn_id=record["turn_id"], message=self._outbound_body(record),
+                metadata={**metadata, "restored": True, "context_sequence": boundary["sequence"]},
+            ))
+        self.messages[:] = inherited
 
     def outbound(self):
         # Our event envelope and metadata never enter the inference request.

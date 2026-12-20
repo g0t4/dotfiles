@@ -138,15 +138,14 @@ class SavedConversations:
             ):
                 local_turn += 1
             record["turn_id"] = local_turn
-        session.append(
-            "context_restore",
+        session.inherit_context(
+            "context_restore", messages,
             conversation_id=snapshot["conversation_id"],
             title=snapshot["title"],
             snapshot_version=snapshot["version"],
             after_turn_id=session.turn,
         )
         session.turn = local_turn
-        session.messages[:] = messages
         session.saved_conversation_id = snapshot["conversation_id"]
         session.saved_conversation_title = snapshot["title"]
         return snapshot

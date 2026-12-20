@@ -657,11 +657,10 @@ def retry_agent(xsh, session, profile, **kwargs):
     if source_id != session.id or not any(record is request for record in session.messages):
         raise ValueError("No recent turn in the active conversation to retry")
     branch = Session(session.path.parent, xsh.ctx)
-    branch.append(
-        "context_fork", source_session=source_id, source_trace=session.path.name,
+    branch.inherit_context(
+        "context_fork", prior, source_session=source_id, source_trace=session.path.name,
         source_turn=request["turn_id"],
     )
-    branch.messages.extend(prior)
     branch.turn = request["turn_id"] - 1
     session.active = True
     try:

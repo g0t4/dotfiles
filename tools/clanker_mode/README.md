@@ -277,8 +277,10 @@ text never receives management completions.
 Save captures the current active context and excludes turns removed by rollback
 or clear. You can save immediately after compacting. Restore preserves individual
 turns for rollback, including in older snapshots saved after a restore. Snapshot JSON is user-only (0600) and
-separate from append-only traces. A restore adds a `context_restore` link to the
-current trace; the complete restored messages stay in the snapshot.
+separate from append-only traces. Restoring immediately writes a `context_restore` event and the
+active messages into the current trace. A retry does the same for its inherited
+context after `context_fork`. Each trace can be read independently, even after
+deleting the snapshot. Review the inherited messages before sharing a trace.
 
 Delete accepts the same title, unique title fragment, or ID prefix as restore.
 It requires a target. By default it deletes the snapshot and its originating

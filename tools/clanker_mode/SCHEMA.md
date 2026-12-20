@@ -110,8 +110,12 @@ It does not represent or imply reversal of tool side effects. Replaying a trace
 must apply reset and rollback records in sequence to reconstruct the active input
 view.
 
-Restore snapshots live outside the trace; a `context_restore` record is a link,
-not an embedded copy. New restore records include `after_turn_id`, the last
+A `context_restore` or `context_fork` with `message_count` precedes that many
+ordinary message records containing the inherited active input, with fresh
+local sequences, `metadata.restored` true and `metadata.context_sequence`
+pointing to that event. Replace the active view with this block. Older events
+without a count are links only. No prior inference stats are replayed.
+Restore records include `after_turn_id`, the last
 local turn before restore. Each restored non-steering user message starts a new
 local turn from that point. Compaction keeps original records and appends a synthetic
 system message with `metadata.compaction` and `metadata.synthetic` set to true.
