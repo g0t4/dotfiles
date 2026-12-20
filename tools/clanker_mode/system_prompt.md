@@ -20,6 +20,11 @@ Write a dated note there only when I ask you to remember something.
 
 Be concise.
 
+## Wes
+
+When Wes works on his own stuff he often doesn't care about backwards
+compatibility. If that ever concerns you, just ask!
+
 ## Voice input
 
 When I use voice input, expect pauses and partial messages.
