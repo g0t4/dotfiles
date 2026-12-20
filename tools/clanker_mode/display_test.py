@@ -427,3 +427,39 @@ def test_tool_only_assistant_marks_each_batch_once():
             ]))
     assert [line.rstrip() for line in output.getvalue().splitlines() if "↳" in line] == [
         "    ↳ Assistant · 2 tool calls", "    ↳ Assistant · 1 tool call"]
+
+
+def test_messages_show_active_panels_or_json_without_replaying(shell):
+    import json
+    import clanker_mode as cm
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    session = cm.get_session(shell, cm.TRACE_DIR)
+    session.add_message(SystemMessage("system instructions"))
+    session.turn = 1
+    session.add_message(HumanMessage("look here"))
+    session.add_message(AIMessage(content="", tool_calls=[
+        dict(name="execute_in_current_xonsh", args={"code": "replayed = True"}, id="a"),
+        dict(name="lookup", args={"key": "alpha"}, id="b"),
+    ]))
+    session.add_message(ToolMessage(content="stored result", tool_call_id="a"))
+    session.add_message(ToolMessage(content="other result", tool_call_id="b"))
+    session.add_message(AIMessage(content="final answer"))
+    session.turn = 2
+    session.add_message(HumanMessage("rolled back"))
+    session.rollback_previous_turn()
+    before = session.path.read_bytes()
+    raw = io.StringIO()
+    assert cm.clank(["manage", "messages"], stdout=raw) == 0
+    assert json.loads(raw.getvalue()) == session.outbound_bodies()
+    for args in (["manage", "messages", "--show"], ["--messages", "--show"]):
+        output = io.StringIO()
+        assert cm.clank(args, stdout=output) == 0
+        text = output.getvalue()
+        for expected in ("╭", "system instructions", "Wes", "look here", "2 tool calls",
+                         "replayed = True", "stored result", "other result", "Clanker", "final answer"):
+            assert expected in text
+        assert "rolled back" not in text
+    assert "replayed" not in shell.ctx
+    assert session.path.read_bytes() == before
+    assert cm.clank(["manage", "messages", "--unknown"], stderr=io.StringIO()) == 2

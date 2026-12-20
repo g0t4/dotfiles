@@ -679,11 +679,13 @@ def clank(args, stdin=None, stdout=None, stderr=None):
 
     from clanker_completion import MANAGE_COMMANDS, ROOT_COMMANDS
 
+    messages_help = "clank manage messages prints active JSON. Add --show for Clanker panels."
     if args and args[0] == "manage":
         if len(args) == 1 or args[1] in {"--help", "help"}:
             print(
                 "Usage: clank manage "
-                "<list|save|rename|restore|delete|compact|rollback|clear|trace|messages> [value]",
+                "<list|save|rename|restore|delete|compact|rollback|clear|trace|messages> [value]\n"
+                f"{messages_help}",
                 file=stdout,
             )
             return 0
@@ -697,6 +699,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
 
     if (
         len(args) > 1
+        and args != ["--messages", "--show"]
         and (args[0] in ROOT_COMMANDS or args[0] == "--saved")
         and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair", "--auto-investigate"}
     ):
@@ -708,6 +711,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "Usage: clank [request] | clank manage <command> [value]\n"
             "Manage commands: list, save, rename, restore, delete, compact, rollback, "
             "clear, trace, messages. Legacy --options remain supported.\n"
+            f"{messages_help}\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
             "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
@@ -736,6 +740,11 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             print(f"Automatic investigations {mode}", file=stdout)
             return 0
 
+        if args == ["--messages", "--show"]:
+            from clanker_display import show_messages
+
+            show_messages(console, session.outbound())
+            return 0
         if args == ["--messages"]:
             source = json.dumps(
                 session.outbound_bodies(), ensure_ascii=False, indent=2, default=str
@@ -996,7 +1005,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages, /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
+                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)

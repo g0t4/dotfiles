@@ -304,3 +304,30 @@ class TurnDisplay:
 
     def print_nested(self, panel):
         self.console.print(self.nested(panel))
+
+
+def show_messages(console, messages):
+    """Render active context without live previews or replaying tool execution."""
+    if not messages:
+        console.print(Text("No active messages.", style="dim"))
+        return
+    display = TurnDisplay(console, title=assistant_title(console))
+    pending = {}
+    for message in messages:
+        if message.type == "human":
+            display("user_message", message)
+        elif message.type == "ai":
+            if message.tool_calls:
+                display("assistant", message)
+                pending.update((call["id"], call) for call in message.tool_calls)
+            else:
+                display("assistant_intermediate", message)
+        elif message.type == "tool" and message.tool_call_id in pending:
+            call = pending.pop(message.tool_call_id)
+            console.print(tool_panel(call, console.width, message))
+        else:
+            label = getattr(message, "role", message.type).title()
+            console.print(MessagePanel(Text(TERMINAL_CONTROLS.sub("", message.text)),
+                                       label, "magenta", console.width))
+    for call in pending.values():
+        console.print(tool_panel(call, console.width))

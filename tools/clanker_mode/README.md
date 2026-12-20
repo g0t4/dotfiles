@@ -97,7 +97,8 @@ In an Xonsh shell, enable automatic partial compaction for this session.
 ```xonsh
 clank --auto-investigate on
 clank! Find where the trace viewer renders Prediction patches. Cite the file and function.
-clank manage messages
+clank manage messages         # active JSON, pipe to jq
+clank manage messages --show  # same context as Clanker panels
 clank manage trace
 clank --auto-investigate off
 ```
@@ -259,6 +260,10 @@ clank manage restore [title-or-unique-fragment]
 clank manage compact
 clank manage delete [--both|--saved|--trace] <title-or-ID>
 ```
+
+Use `/messages` for JSON or `/messages --show` for panels in the sub-REPL.
+Both display the active conversation after compaction or rollback. Rendering
+does not call the model or replay any tools. Use `/trace` for the full log.
 
 Save stores the active context as a named snapshot under the Clanker state
 directory. With no title it uses the first user message. Subsequent saves update

@@ -26,7 +26,7 @@ ROOT_COMMANDS = {
     "--rollback": "Roll back the prior context turn",
     "--clear": "Clear active model context",
     "--trace": "Print this shell's trace path",
-    "--messages": "Dump active conversation JSON",
+    "--messages": "Active context as JSON or --show panels",
 }
 
 MANAGE_COMMANDS = {
@@ -39,7 +39,7 @@ MANAGE_COMMANDS = {
     "rollback": "Roll back the prior context turn",
     "clear": "Clear active model context",
     "trace": "Print this shell's trace path",
-    "messages": "Dump active conversation JSON",
+    "messages": "Active context as JSON or --show panels",
 }
 
 REPL_COMMANDS = {
@@ -55,7 +55,7 @@ REPL_COMMANDS = {
     "/rollback": "Roll back the prior context turn",
     "/clear": "Clear active model context",
     "/trace": "Print this shell's trace path",
-    "/messages": "Dump active conversation JSON",
+    "/messages": "Active context as JSON or --show panels",
     "/profile": "Choose a model profile",
     "/retry": "Retry last turn in a separate conversation",
     "/help": "Show sub-REPL controls",
@@ -114,6 +114,8 @@ def shell_candidates(args, arg_index, prefix, saved_directory):
             for value, description in MANAGE_COMMANDS.items()
             if _matches(value, prefix)
         ]
+    if args[1:arg_index] in (["manage", "messages"], ["--messages"]):
+        return [("--show", "--show", "Render Clanker panels")] if _matches("--show", prefix) else []
     if arg_index == 2 and args[1:2] in (["--profile"], ["--retry"]):
         return [(name, name, profile.base_url) for name, profile in PROFILES.items() if _matches(name, prefix)]
     restore = (
@@ -150,6 +152,11 @@ class ClankerReplCompleter(Completer):
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
+        if text.startswith("/messages "):
+            prefix = text.partition(" ")[2]
+            if _matches("--show", prefix):
+                yield Completion("--show", start_position=-len(prefix), display_meta="Render Clanker panels")
+            return
         if text.startswith(("/profile ", "/retry ")):
             _, _, prefix = text.partition(" ")
             for name in PROFILES:

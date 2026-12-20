@@ -86,3 +86,10 @@ def test_investigation_prefix_completes_in_shell_and_repl(tmp_path):
     repl = ClankerReplCompleter(tmp_path)
     assert "/investigate" in [c.text for c in repl.get_completions(Document("/inv"), None)]
     assert "/rag" in [c.text for c in repl.get_completions(Document("/investigate /ra"), None)]
+
+
+def test_messages_show_completion(tmp_path):
+    for args in (["clank", "manage", "messages"], ["clank", "--messages"]):
+        assert [c[0] for c in shell_candidates(args + ["--s"], len(args), "--s", tmp_path)] == ["--show"]
+    repl = ClankerReplCompleter(tmp_path)
+    assert [c.text for c in repl.get_completions(Document("/messages --s"), None)] == ["--show"]
