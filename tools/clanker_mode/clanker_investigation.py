@@ -134,8 +134,17 @@ class Investigation:
                 synthetic=True,
             )
         final = messages[-1]
-        prefix = "" if failed else "[Clanker summary of prior tool work. Raw results archived.]\n"
-        if prefix:
+        prefix = ""
+        if not failed:
+            # Count the projected range only. A batch has one tool result per call.
+            roles = [record["message"]["role"] for record in messages[index:]]
+            calls = roles.count("tool")
+            rounds = roles.count("assistant")
+            prefix = (
+                f"[Clanker compacted your investigation: {calls} tool call{'s' if calls != 1 else ''} "
+                f"across {rounds} model rounds. Only your final answer remains. "
+                "Full trace archived.]\n"
+            )
             body = final["message"]
             final = {**final, "message": {**body, "content": prefix + AIMessage(content=body["content"]).text}}
         retained = [final]

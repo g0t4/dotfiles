@@ -106,8 +106,9 @@ In the sub-REPL use `/auto-investigate on`, `/auto-investigate off` or
 `/auto-investigate` to check. New shells default to off. A direct reply needs no
 extra model request or boundary. The first tool request opens a workspace.
 After that batch, a temporary notice asks the model to make its final answer
-the summary of the work since its first tool call. Only that answer, labeled
-as a summary on subsequent requests, stays beside your original question.
+the summary of the work since its first tool call. Only that answer stays
+beside your original question. Each compacted answer carries its own tool call
+and model round counts so later turns know the missing work was archived.
 Any steering during that work survives in active context only through the answer.
 Use `/trace` to see every step. `/investigate` still forces the explicit protocol.
 Pair sessions retain their own tool loop.

@@ -238,6 +238,18 @@ def test_auto_direct_and_batched_tool_followup(shell, tmp_path):
     assert [m.type for m in session.outbound()] == ["system","human","ai","human","ai"]
     assert "noisy output" in session.path.read_text()
     assert "noisy output" not in str(session.outbound())
+    assert session.outbound()[2].content == "done"
+    first = session.outbound()[-1].content
+    assert "3 tool calls across 3 model rounds" in first
+    assert first.endswith("Full trace archived.]\ndone")
+    run(Script([search]))
+    second = session.outbound()[-1].content
+    assert "1 tool call across 2 model rounds" in second
+    assert session.outbound()[-3].content == first
+    records = read_records(session.path)
+    merges = [r for r in records if r["type"] == "context_investigation"]
+    assert [r["summary_prefix"] + "done" for r in merges] == [first, second]
+    assert records[-3]["message"]["content"] == "done"
     assert clank(["--auto-investigate", "off"], stdout=io.StringIO()) == 0
     run(Script([search]))
     assert "noisy output" in str(session.outbound())

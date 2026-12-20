@@ -86,7 +86,9 @@ the range and carries `metadata.investigating` so viewers can indent live work.
 A temporary synthetic user notice has `metadata.automatic_notice`.
 For `projection: "automatic"`, replace the inclusive range with the message
 identified by `retained_sequences` and prepend `summary_prefix` to its text for
-active context only. The original final reply remains unchanged on disk.
+active context only. The prefix counts tool results and assistant rounds
+(including the final answer) within this investigation. Use the recorded prefix
+when replaying older traces. The original final reply remains unchanged on disk.
 When `failed` is true the retained message is a synthetic recovery pointer.
 
 For other projections on `context_investigation`, remove
