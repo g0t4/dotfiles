@@ -112,6 +112,15 @@ GLIMMER = Profile(
     template_effort_key="reasoning_strength",
     reasoning_effort="low",
 )
+OPENAI_MINI = Profile(
+    name="openai-mini",
+    base_url="https://api.openai.com/v1",
+    model="gpt-5.4-mini",
+    api_key_env="OPENAI_API_KEY",
+    effort_levels=("none", "low", "medium", "high", "xhigh"),
+    reasoning_effort="low",
+    max_rounds=20,
+)
 DEFAULT_PROFILE = DEEPSEEK.name
 DEEPSEEK_LOW = replace(DEEPSEEK, name="deepseek-low", reasoning_effort="low")
 DEEPSEEK_NONE = replace(DEEPSEEK, name="deepseek-none", reasoning_effort="none")
@@ -127,4 +136,4 @@ QWEN4_PROFILES = (QWEN4, QWEN4_OFF, QWEN4_LOW, QWEN4_HIGH, QWEN4_XHIGH)
 LOCAL_PROFILES = {
     p.name: p for p in (INKLING, INKLING_LOW, *QWEN4_PROFILES, GLIMMER)
 }
-PROFILES = {**{p.name: p for p in DEEPSEEK_PROFILES}, **LOCAL_PROFILES}
+PROFILES = {**{p.name: p for p in DEEPSEEK_PROFILES}, **LOCAL_PROFILES, OPENAI_MINI.name: OPENAI_MINI}

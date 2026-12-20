@@ -362,6 +362,22 @@ capture. Streams and descriptors are restored after errors and Ctrl+C.
 
 ## Model profiles and retries
 
+For a paid OpenAI experiment, start a fresh Xonsh shell and run
+
+```xonsh
+$CLANKER_PROFILE = 'openai-mini'
+clank --auto-investigate on
+clank
+```
+
+This leaves the saved default alone. The profile runs GPT-5.4 mini at low
+effort through Responses with server storage disabled and a 20-round limit.
+OpenAI receives the active conversation and tool outputs, including prior
+messages if you switch mid-session. Use only with material you want sent.
+Authentication uses `OPENAI_API_KEY` or macOS Keychain service `openai`,
+account `ask`. API usage is billed separately from ChatGPT.
+
+
 `clank --profile` opens a keyboard picker in the terminal. Use ↑/↓ and Enter.
 Use `/profile` inside Clanker. Both commands also accept a name and offer Tab
 completion. For a Stream Deck text action, submit the command in the target shell:

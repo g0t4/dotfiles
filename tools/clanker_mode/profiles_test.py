@@ -202,3 +202,23 @@ def test_worker_round_budget_and_fork_trace(shell):
     assert start["profile"] == "worker"
     assert start["profile_settings"]["reasoning_effort"] == 0.42
     assert start["profile_settings"]["max_rounds"] == 1
+
+
+def test_openai_profile_is_explicit_and_uses_responses(shell, monkeypatch):
+    from wes.ai.profiles import LOCAL_PROFILES
+    from clanker_profiles import selected_profile
+
+    shell.env.pop("OPENAI_API_KEY", None)
+    shell.env["CLANKER_BASE_URL"] = "http://localhost:1234"
+    monkeypatch.setattr("clanker_profiles._openai_keychain", lambda: "test-only")
+    model = get_model(shell, "openai-mini")
+    assert selected_profile(shell) != "openai-mini"
+    assert "openai-mini" not in LOCAL_PROFILES
+    assert model.openai_api_base == "https://api.openai.com/v1"
+    assert model.openai_api_key.get_secret_value() == "test-only"
+    assert model.use_responses_api and model.store is False
+    assert model.reasoning_effort == "low"
+    shell.env["OPENAI_API_KEY"] = "override"
+    assert get_model(shell, "openai-mini").openai_api_key.get_secret_value() == "override"
+    with pytest.raises(ValueError, match="endpoint"):
+        get_model(shell, replace(PROFILES["openai-mini"], base_url="http://localhost"))

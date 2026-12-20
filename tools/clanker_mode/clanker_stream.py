@@ -31,7 +31,7 @@ class _Preview:
 
 def _validated_answer(completion):
     message = completion.message
-    if not message.response_metadata.get("finish_reason"):
+    if not message.response_metadata.get("finish_reason") and message.response_metadata.get("status") != "completed":
         raise RuntimeError("Model stream ended before a finish reason")
     valid, invalid = [], []
     for call in message.additional_kwargs.get("tool_calls", []):

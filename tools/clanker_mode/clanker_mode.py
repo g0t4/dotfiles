@@ -711,6 +711,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "clear, trace, messages. Legacy --options remain supported.\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
+            "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
             "Type / and press Tab to discover prompt attachments, including /rag.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "

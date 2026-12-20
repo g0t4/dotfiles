@@ -1,6 +1,7 @@
 """Shell-local profile selection for Clanker's shared LangChain client."""
 
 import os
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 from tempfile import mkstemp
@@ -8,7 +9,7 @@ from tempfile import mkstemp
 
 from wes.ai.profiles import (
     DEFAULT_PROFILE, DEEPSEEK, DEEPSEEK_LOW, DEEPSEEK_NONE, DEEPSEEK_PROFILES,
-    INKLING, INKLING_LOW, Profile, PROFILES, QWEN4, QWEN4_HIGH, QWEN4_LOW,
+    INKLING, INKLING_LOW, OPENAI_MINI, Profile, PROFILES, QWEN4, QWEN4_HIGH, QWEN4_LOW,
     QWEN4_OFF, QWEN4_PROFILES, QWEN4_XHIGH,
 )
 
@@ -70,13 +71,34 @@ def get_model(xsh, name=None):
     from wes.ai.models import connect
 
     profile = resolve_profile(xsh, name)
-    api_key = (
-        xsh.env.get(profile.api_key_env, "none") if profile.api_key_env else "none"
-    )
+    options = profile.client_options()
+    if profile.api_key_env == "OPENAI_API_KEY":
+        if profile.base_url != OPENAI_MINI.base_url:
+            raise ValueError("OpenAI credentials require the OpenAI API endpoint")
+        from langchain_openai import ChatOpenAI
+
+        api_key = xsh.env.get("OPENAI_API_KEY") or _openai_keychain()
+        # Reasoning with function tools requires Responses. Keep history in Clanker.
+        options.update(client_class=ChatOpenAI, use_responses_api=True, store=False, output_version="v0")
+    else:
+        api_key = xsh.env.get(profile.api_key_env, "none") if profile.api_key_env else "none"
     return connect(
         profile.base_url,
         profile.model,
         api_key,
         "$CLANKER_MODEL",
-        **profile.client_options(),
+        **options,
     )
+
+
+def _openai_keychain():
+    try:
+        key = subprocess.check_output(
+            ["/usr/bin/security", "find-generic-password", "-s", "openai", "-a", "ask", "-w"],
+            text=True, stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        key = ""
+    if not key:
+        raise ValueError("Set OPENAI_API_KEY or add Keychain service openai, account ask")
+    return key

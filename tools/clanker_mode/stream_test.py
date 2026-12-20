@@ -124,3 +124,19 @@ def test_parallel_calls_retain_raw_arguments_and_trailing_usage():
         "langchain_usage": langchain_usage,
     }
     assert metadata["provider_message_id"] == "response"
+
+
+@pytest.mark.parametrize("status", ["completed", "incomplete", "failed"])
+def test_responses_api_requires_completed_status(status):
+    from clanker_stream import StreamingRound
+
+    class Model:
+        def stream(self, messages):
+            yield AIMessageChunk(content="answer", response_metadata={"status": status})
+
+    stream = StreamingRound(Model(), None)
+    if status == "completed":
+        assert stream.invoke([]).content == "answer"
+    else:
+        with pytest.raises(RuntimeError, match="finish reason"):
+            stream.invoke([])
