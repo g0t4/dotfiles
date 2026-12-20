@@ -142,7 +142,13 @@ def source_spans(lines: list[str], filename: str, colors: dict[str, str]):
     for start, token, value in lexer.get_tokens_unprocessed(source):
         end = start + len(value)
         row = bisect_right(starts, start) - 1
-        color = style.style_for_token(token)["color"]
+        try:
+            color = style.style_for_token(token)["color"]
+        except KeyError:
+            # A lexer can emit a token the custom style never defines
+            # (e.g. YAML's Literal.Scalar.Plain); fall back to plain text
+            # instead of crashing the whole render.
+            color = None
         while row < len(lines) and starts[row] < end:
             left = max(start - starts[row], 0)
             right = min(end - starts[row], len(lines[row]))

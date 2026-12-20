@@ -182,12 +182,18 @@ def make_style(colors):
 
 
 def style_for_yaml(colors, base_style):
-    from pygments.token import Token
+    from pygments.token import Literal, Token
 
     class WesYAML(base_style):
         """ legacy pygment token to color mapping, prefer treesitter """
         styles = {
             **base_style.styles,
+            # Unquoted YAML values (e.g. `default_theme: default`) lex as
+            # Literal.Scalar.Plain, which Pygments' STANDARD_TYPES omits, so
+            # Style._styles has no entry for it and style_for_token raises
+            # KeyError. Plain scalars read as ordinary text.
+            Literal.Scalar: colors["text"],
+            Literal.Scalar.Plain: colors["text"],
             Token.Name.Tag: colors["func"],
             Token.Name.Label: colors["builtin"],
             Token.Name.Variable: colors["keyword"],
