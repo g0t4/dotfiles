@@ -25,6 +25,7 @@ from clanker_profiles import (
     selected_profile,
     switch_profile,
 )
+from clanker_grep import GREP_HINT, recursive_option
 from clanker_investigation import Investigation
 from clanker_retrieval import indexed_repo, make_semantic_grep_tool
 from clanker_session import Session, get_session
@@ -68,67 +69,30 @@ def find_use_fd():
 AGENT_ALIAS_OVERRIDES = {"cat": None, "find": find_use_fd, "python": ["python3"]}
 
 
-def recursive_option(command, args):
-    takes_value = (
-        "ABCDefmd"
-        if command == "grep"
-        else ("D" if sys.platform == "darwin" else "IwT")
-    )
-    long_values = (
-        {
-            "--regexp",
-            "--file",
-            "--after-context",
-            "--before-context",
-            "--context",
-            "--max-count",
-            "--label",
-            "--include",
-            "--exclude",
-            "--exclude-dir",
-            "--exclude-from",
-            "--binary-files",
-            "--devices",
-            "--directories",
-        }
-        if command == "grep"
-        else {
-            "--ignore",
-            "--hide",
-            "--format",
-            "--sort",
-            "--time",
-            "--time-style",
-            "--quoting-style",
-            "--width",
-            "--tabsize",
-            "--block-size",
-            "--indicator-style",
-        }
-    )
-    args = iter(args)
-    for arg in args:
-        if arg == "--":
-            break
-        if arg == "--recursive" or (
-            command == "grep"
-            and arg in ("--dereference-recursive", "--directories=recurse")
-        ):
-            return True
-        if arg in long_values:
-            value = next(args, None)
-            if arg == "--directories" and value == "recurse":
-                return True
-        elif arg.startswith("-") and not arg.startswith("--"):
-            for index, flag in enumerate(arg[1:], 2):
-                if flag == "R" or (flag == "r" and command == "grep"):
-                    return True
-                if flag in takes_value:
-                    value = arg[index:] or next(args, None)
-                    if command == "grep" and flag == "d" and value == "recurse":
-                        return True
-                    break
-    return False
+@contextmanager
+def nested_grep_guard(xsh):
+    # Xonsh and Python subprocesses can use different PATHs. Keep changes
+    # the tool makes to either one, removing only our own temporary entry.
+    with tempfile.TemporaryDirectory(prefix="clanker-grep-") as directory:
+        root = Path(directory)
+        (root / "grep").symlink_to(Path(__file__).resolve().with_name("clanker_grep.py"))
+        original = os.environ.get("PATH")
+        xsh.env["PATH"].insert(0, directory)
+        try:
+            os.environ["PATH"] = directory + os.pathsep + (original if original is not None else os.defpath)
+            yield
+        finally:
+            if directory in xsh.env.get("PATH", []):
+                xsh.env["PATH"].remove(directory)
+            paths = os.environ.get("PATH", "").split(os.pathsep)
+            if directory in paths:
+                paths.remove(directory)
+                if original is None and os.pathsep.join(paths) == os.defpath:
+                    del os.environ["PATH"]
+                else:
+                    os.environ["PATH"] = os.pathsep.join(paths)
+            if (root / "blocked").exists():
+                print(GREP_HINT)
 
 
 @contextmanager
@@ -138,9 +102,13 @@ def guard_recursive_commands(xsh):
         if spec.alias_name == "find":
             spec.raise_subproc_error = False
         command = os.path.basename(spec.binary_loc or "")
-        if command in ("ls", "grep") and recursive_option(command, spec.cmd[1:]):
+        args = spec.cmd[1:]
+        # Xonsh expands the grep shim's shebang into /usr/bin/env python3.
+        if command == "env" and spec.args and spec.args[0] == "grep":
+            command, args = "grep", spec.args[1:]
+        if command in ("ls", "grep") and recursive_option(command, args):
             spec.raise_subproc_error = False
-            hint = "use fd instead" if command == "ls" else "use rg instead"
+            hint = "use fd instead" if command == "ls" else GREP_HINT
             spec.cmd = ["/bin/sh", "-c", 'echo "$1" >&2; exit 1', command, hint]
 
     event = xsh.builtins.events.on_pre_spec_run
@@ -251,7 +219,8 @@ def make_shell_tool(xsh):
         - Executes source as statements, so use `print(...)` to see expression values
         - Returns STDOUT and STDERR together, along with exceptions. Output streams are non-TTY
         - Output over 16 KiB is saved to a temporary file. Read only relevant portions.
-        - Use `rg` for text search and `fd` for files
+        - Search the current directory first: `rg --hidden -g '!.git' -n PATTERN .`. Recursive grep is blocked. Use fd for files.
+        - Xonsh abbreviations are separate from aliases. Search .config/xonsh for their definitions.
         - To see my recent commands, use `print(list(XSH.history.inps)[-10:])`
         - When I ask for help with a command, call `replace_commandline("<xonsh command>")`
           to prefill my command line. It won't run until I submit it. The last call in a turn
@@ -266,6 +235,7 @@ def make_shell_tool(xsh):
                     xsh.env.swap(overlay={"TITLE": None}),
                     alias_scope(xsh.aliases, AGENT_ALIAS_OVERRIDES),
                     guard_recursive_commands(xsh),
+                    nested_grep_guard(xsh),
                 ):
                     try:
                         compiled = xsh.execer.compile(

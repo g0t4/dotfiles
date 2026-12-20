@@ -910,13 +910,15 @@ def test_shell_tool_contains_python_system_exit(shell):
 
 
 def test_recursive_commands_in_agent_shell(shell, tmp_path):
+    from clanker_grep import GREP_HINT
+
     shell.ctx["directory"] = str(tmp_path)
     (tmp_path / "visible").touch()
     tool = make_shell_tool(shell)
     for code, hint in [
         ("find .", "use fd instead"),
         ("ls -laR", "use fd instead"),
-        ("grep -rn pattern .", "use rg instead"),
+        ("grep -rn pattern .", GREP_HINT),
     ]:
         result = tool.invoke({"code": code + " || echo failed"})
         assert hint in result and "failed" in result and "Traceback" not in result, (
@@ -1033,3 +1035,31 @@ def test_large_tool_results_are_bounded_before_history_display_and_trace(shell, 
     (trace,) = tmp_path.glob("*.jsonl")
     assert output not in trace.read_text()
     assert message_bodies(read_records(trace))[-2]["content"] == events[0]
+
+
+@pytest.mark.parametrize("code", [
+    """import subprocess
+r = subprocess.run(['grep', '-rn', 'needle'], capture_output=True, text=True)
+print(r.stdout[:3000])""",
+    """import subprocess
+subprocess.run(['bash', '-c', 'grep -rln needle . 2>/dev/null | head'], capture_output=True)""",
+    """import subprocess
+subprocess.run('grep --recursive needle .', shell=True, capture_output=True)""",
+    """bash -c 'grep -nR needle . 2>/dev/null | head'""",
+])
+def test_clanker_blocks_nested_recursive_grep_even_when_output_is_hidden(shell, tmp_path, monkeypatch, code):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "match").write_text("needle")
+    before = os.environ["PATH"], list(shell.env["PATH"])
+    result = make_shell_tool(shell).invoke({"code": code})
+    assert "use rg instead" in result and "rg --hidden" in result
+    assert "match:1:needle" not in result
+    assert before == (os.environ["PATH"], list(shell.env["PATH"]))
+
+
+def test_clanker_allows_nested_plain_grep(shell, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "match").write_text("needle")
+    result = make_shell_tool(shell).invoke({"code": """import subprocess
+print(subprocess.check_output(['grep', '-n', 'needle', 'match'], text=True), end='')"""})
+    assert result == "1:needle\n"

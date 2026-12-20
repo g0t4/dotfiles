@@ -300,6 +300,12 @@ aliases and unrelated shell state changes retain their normal behavior.
 for the scope; another value supplies a temporary replacement. Changes to those
 scoped alias names are temporary too.
 
+Recursive grep is blocked during Clanker shell calls. For a search that includes
+dotfiles, use `rg --hidden -g '!.git' -n PATTERN .`. A temporary PATH entry
+covers Python subprocesses and nested shells that inherit PATH. Clanker reports
+the block even when the child captures its output. Explicit executable paths
+in child processes and shells that reset PATH can bypass this convenience guard.
+
 Clanker returns up to 16 KiB (16,384 bytes) per tool call inline. Larger results
 go to a private `clanker-tool-*.log` in the system temporary directory. The model,
 terminal and trace get the byte count and path. Use `rg` or `head -c 4096` on
