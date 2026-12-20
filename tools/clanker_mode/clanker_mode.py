@@ -555,7 +555,11 @@ def run_agent(
             messages = session.outbound()
             if not round_index:
                 emit("user_message", request)
-            elif isinstance(messages[-1], HumanMessage) and session.messages[-1]["metadata"].get("steering"):
+            elif (
+                isinstance(messages[-1], HumanMessage)
+                and session.messages[-1]["metadata"].get("steering")
+                and not session.messages[-1]["metadata"].get("synthetic")
+            ):
                 emit("user_message", messages[-1])
             if steering is None:
                 answer = bound.invoke(messages)
@@ -575,6 +579,10 @@ def run_agent(
             if pair:
                 steers.extend(pair.drain())
             if not answer.tool_calls and not steers:
+                if investigation.start is not None and not (pair and pair.paused):
+                    if round_index + 1 < max_rounds:
+                        investigation.remind_before_answer()
+                    continue
                 status = "success"
                 return answer.text
             for index, call in enumerate(answer.tool_calls):

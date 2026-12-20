@@ -78,7 +78,10 @@ order, even if the wall clock moves backward.
 
 For `/investigate`, the user message has `metadata.investigate` and the opening
 assistant tool call and response have `metadata.synthetic`. Model-initiated
-investigations use ordinary tool messages. On `context_investigation`, remove
+investigations use ordinary tool messages. A premature answer can be followed
+by a user-role message with `metadata.synthetic`, `metadata.steering` and
+`metadata.investigation_reminder` set to true. This belongs to the same turn.
+On `context_investigation`, remove
 the inclusive message range from the active view. When `kept` is true, retain
 both original call/result pairs for `projection: "boundary_pairs"`. The findings
 appear in the closing call arguments. Older records without `projection` retain

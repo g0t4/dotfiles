@@ -205,7 +205,12 @@ points to the full trace. Steering within the search stays in the trace. The mod
 carry relevant corrections forward in its findings. Steering arriving with the
 closing call is delivered afterward. Empty findings drop the whole investigation. Shell and file
 changes persist. The JSONL trace keeps the full exchange. Only one investigation
-can be open at a time. If the turn ends before the model concludes, all messages
+can be open at a time.
+
+If the model answers too soon, Clanker gives it one reminder per investigation
+to check its evidence and call `conclude_investigation`. It can still use tools
+to verify its answer. A second premature answer ends the turn with an error.
+The usual round limit still applies. If the turn ends before the model concludes, all messages
 remain in context and the next turn starts with no investigation open.
 
 ## Saved conversations and compaction

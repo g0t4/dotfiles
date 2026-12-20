@@ -181,3 +181,40 @@ def test_new_steering_at_close_goes_to_parent(shell, tmp_path):
     resumed = model_script.inputs[-1]
     assert resumed[-3].tool_calls[0]["args"] == end["args"]
     assert "now check tests" in resumed[-1].content
+
+
+def test_premature_answer_is_replaced_after_investigation_closes(shell, tmp_path):
+    events = []
+    model = Script([search], [], [dict(search, id="verify")], [end], [])
+    run_agent("help", shell, model=model, trace_dir=tmp_path, investigate=True,
+              on_event=lambda name, payload: events.append((name, payload)))
+    _, _, retry, verified, resumed = model.inputs
+    assert verified[-1].tool_call_id == "verify"
+    assert retry[-2].content == "done"
+    assert "conclude_investigation" in retry[-1].content
+    assert resumed[-2].tool_calls[0]["args"] == end["args"]
+    assert retry[-1] not in resumed and retry[-2] not in resumed
+    assert [m.content for name, m in events if name == "user_message"] == ["help"]
+    records = read_records(next(tmp_path.glob("*.jsonl")))
+    reminders = [r for r in records if r.get("metadata", {}).get("investigation_reminder")]
+    assert len(reminders) == 1 and reminders[0]["metadata"]["synthetic"]
+    assert records[-1]["status"] == "success"
+
+
+def test_repeated_premature_answer_fails_without_looping(shell, tmp_path):
+    model = Script([begin], [], [])
+    with pytest.raises(RuntimeError, match="conclude_investigation"):
+        run_agent("help", shell, model=model, trace_dir=tmp_path, max_rounds=6)
+    assert len(model.inputs) == 3
+    records = read_records(next(tmp_path.glob("*.jsonl")))
+    assert records[-1]["status"] == "error"
+    assert not any(r["type"] == "context_investigation" for r in records)
+
+
+def test_premature_answer_at_round_limit_does_not_leave_a_reminder(shell, tmp_path):
+    model = Script([])
+    with pytest.raises(RuntimeError, match="limit"):
+        run_agent("help", shell, model=model, trace_dir=tmp_path, investigate=True, max_rounds=1)
+    records = read_records(next(tmp_path.glob("*.jsonl")))
+    assert records[-1]["status"] == "error"
+    assert not any(r.get("metadata", {}).get("investigation_reminder") for r in records)

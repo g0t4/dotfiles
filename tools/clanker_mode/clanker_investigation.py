@@ -1,6 +1,6 @@
 """Turn-local investigation boundaries in the live Clanker conversation."""
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
 
@@ -26,9 +26,29 @@ class Investigation:
         if not purpose.strip():
             raise ValueError("Give a purpose for the investigation.")
         self.start = self.session.messages[-1]
+        self.reminded = False
         return (
             f"Investigation {self.start['sequence']} open. Explore now, then call "
             "conclude_investigation with what you need to continue before answering."
+        )
+
+    def remind_before_answer(self):
+        if self.reminded:
+            raise RuntimeError(
+                "Investigation still open after reminder. Expected conclude_investigation. "
+                "Full conversation retained."
+            )
+        self.reminded = True
+        self.session.add_message(
+            HumanMessage(
+                "Clanker reminder: your investigation is still open. Check whether the evidence "
+                "answers the user's exact request. Investigate further if needed, then call "
+                "conclude_investigation alone with your findings and any uncertainties. "
+                "Give your final answer after the investigation closes."
+            ),
+            synthetic=True,
+            steering=True,
+            investigation_reminder=True,
         )
 
     def conclude_investigation(self, findings: str) -> str:
