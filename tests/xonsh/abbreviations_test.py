@@ -687,3 +687,44 @@ assert not pending
     assert result.returncode == 0, result.stderr
     assert result.stderr.count("Need two commands") == 6
     assert result.stderr.count("missing [tool]") == 2
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("c|foo", "clank! |foo"),
+    ("c|foo more", "clank! |foo more"),
+    ('c|"hello world"', 'clank! |"hello world"'),
+    ("c|café", "clank! |café"),
+    ("git d|file", "git diff |file"),
+    ("echo c|foo", "echo c |foo"),
+    ("x|foo", "x |foo"),
+    ("abc|foo", "abc |foo"),
+    ("c |foo", "c  |foo"),
+    ("c |", "c  |"),
+    ("c|", "clank! |"),
+    ("|c", " |c"),
+    ("msg|file", 'git commit -m "|" file'),
+])
+def test_space_ends_trigger_at_cursor_and_preserves_rest(before, after):
+    registry = AbbreviationRegistry([
+        Abbreviation("c", "clank!"),
+        Abbreviation("cfoo", "whole-token"),
+        Abbreviation("d", "diff", commands=("git",)),
+        Abbreviation("msg", 'git commit -m "%"', cursor_marker="%"),
+    ])
+    buffer = Buffer()
+    buffer.text = before.replace("|", "")
+    buffer.cursor_position = before.index("|")
+    expand_abbreviation_on_space(buffer, XonshAbbreviationExpander(registry))
+    assert buffer.text == after.replace("|", "")
+    assert buffer.cursor_position == after.index("|")
+
+
+def test_enter_still_expands_whole_token_at_cursor():
+    expander = XonshAbbreviationExpander(AbbreviationRegistry([
+        Abbreviation("c", "clank!"), Abbreviation("cfoo", "whole-token"),
+    ]))
+    buffer = Buffer()
+    buffer.text = "cfoo"
+    buffer.cursor_position = 1
+    expander.expand(buffer)
+    assert buffer.text == "whole-token"

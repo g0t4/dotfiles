@@ -178,10 +178,18 @@ class XonshAbbreviationExpander:
             document.text, cursor, completion.command
         )
 
-    def expand(self, buffer) -> AbbreviationResult | None:
+    def expand(self, buffer, *, on_space=False) -> AbbreviationResult | None:
         context = self.context(buffer)
         if context is None:
             return None
+        # Space ends the token here. Enter still expands the whole token.
+        # Keep the full buffer available to callbacks that inspect what follows.
+        split = on_space and context.cursor < context.token_end
+        if split:
+            if context.cursor <= context.token_start:
+                return None
+            context = replace(context, token=context.token[:context.cursor - context.token_start],
+                              token_end=context.cursor)
         try:
             expansion = self.registry.expand(context)
         except Exception as error:
@@ -191,13 +199,17 @@ class XonshAbbreviationExpander:
             return None
         result, _abbreviation = expansion
         if result.replace_buffer:
-            buffer.text = result.text
+            suffix = buffer.text[context.cursor:] if split else ""
+            buffer.text = result.text + suffix
             buffer.cursor_position = len(result.text)
         else:
             buffer.cursor_position = context.token_end
             buffer.delete_before_cursor(count=context.token_end - context.token_start)
             buffer.insert_text(result.text)
         if result.cursor is not None:
+            if split:
+                # Separate the suffix before moving back to the cursor marker.
+                buffer.insert_text(" ")
             buffer.cursor_position = (
                 result.cursor
                 if result.replace_buffer
@@ -208,6 +220,6 @@ class XonshAbbreviationExpander:
 
 def expand_abbreviation_on_space(buffer, expander) -> None:
     """Expand and insert the triggering space unless it would move the cursor."""
-    result = expander.expand(buffer)
+    result = expander.expand(buffer, on_space=True)
     if result is None or result.cursor is None:
         buffer.insert_text(" ")
