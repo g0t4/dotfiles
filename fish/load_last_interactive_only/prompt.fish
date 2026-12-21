@@ -80,6 +80,10 @@ function prompt_login --description 'display user name for the prompt'
         end
         echo -n -s (set_color normal) " "
     end
+
+    # fish marker so the shell is obvious at a glance; nerd font required
+    echo -n -s (set_color cyan) "󰈺 " (set_color normal)
+
     if set -q show_verbose_prompt
         echo -n -s $USER@$hostname
         return
@@ -146,12 +150,12 @@ function prompt_pwd --description 'wes mod - name of the current dir only'
         return
     end
 
-    # truncate current course repo to just "course" to save prompt space
-    if string match -q "$HOME/repos/github/g0t4/course-ansible-admin" $PWD
+    # truncate any public course repo to just "course" to save prompt space
+    if string match -q "$HOME/repos/github/g0t4/course*" $PWD
         echo -n -s course
         return
     end
-    if string match -q "$HOME/repos/github/g0t4/private-course-ansible-admin" $PWD
+    if string match -q "$HOME/repos/github/g0t4/private-course*" $PWD
         echo -n -s PRIVATE
         return
     end
