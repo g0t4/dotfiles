@@ -657,8 +657,12 @@ line numbers, separate from any signs in the code.
 
 In `git tail`, `f` opens the patch with Wes side by side. `i` cycles **Wes →
 Delta → icdiff → Wes**, skipping tools that are unavailable. `Tab` switches the
-Wes and Delta layouts. `w` toggles word emphasis for the Wes columns. The
-Xonsh `diff_last_two_commands` family and F6 use the same columns and label
+Wes and Delta layouts. `w` toggles word emphasis for the Wes columns.
+In a Wes patch, press `e` to emphasize shared code, then `e` again to
+emphasize edits at the same scroll position. `E` restores normal contrast.
+Try `git tail HEAD`, then press `f` and `e`.
+
+The Xonsh `diff_last_two_commands` family and F6 use the same columns and label
 them with the commands being compared.
 
 `W` toggles whole-function context. In the Wes and Delta views, `D` toggles

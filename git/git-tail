@@ -50,14 +50,23 @@ def delta_patch(delta, repo, patch, width, side_by_side):
     )
 
 
-def render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff):
+def emphasis_options(emphasis):
+    if emphasis == "shared":
+        return {"dim_changed": True}
+    if emphasis == "edits":
+        return {"dim_context": True, "dim_unchanged": True}
+    return {}
+
+
+def render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff, emphasis=None):
     if renderer == "delta":
         return delta_patch(executable, repo, patch, width, side_by_side)
     command = [executable, "--color=always"]
+    command.extend("--" + name.replace("_", "-") for name in emphasis_options(emphasis))
     if side_by_side:
         command.extend(("--side-by-side", f"--width={width}"))
-        if not word_diff:
-            command.append("--no-word-diff")
+    if not word_diff and (side_by_side or emphasis):
+        command.append("--no-word-diff")
     return subprocess.check_output(command, cwd=repo, input=patch)
 
 
@@ -143,9 +152,9 @@ def propose_regions(git, commit, function_context):
     return header, grouped
 
 
-def render_regions(renderer, executable, repo, regions, width, side_by_side, word_diff):
+def render_regions(renderer, executable, repo, regions, width, side_by_side, word_diff, emphasis=None):
     def format_patch(patch):
-        return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff).rstrip(b"\n")
+        return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff, emphasis).rstrip(b"\n")
 
     header, groups = regions
     parts = []
@@ -255,7 +264,7 @@ def worktree_git(git, directory):
 
 
 def render(git, repo, renderer, executable, commit, width, side_by_side, files_only, function_context,
-           word_diff, worktree=None, annotations=None):
+           word_diff, worktree=None, annotations=None, emphasis=None):
     show = commit_show(git)
     if worktree:
         show = [*worktree, "diff", "--cached", "--no-ext-diff", "--no-textconv"]
@@ -274,8 +283,9 @@ def render(git, repo, renderer, executable, commit, width, side_by_side, files_o
     if annotations and renderer == "wes-diff" and side_by_side:
         from wes.diff.side_by_side import render_side_by_side
 
-        return render_side_by_side(patch, width=width, word_diff=word_diff, annotations=annotations)
-    return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff)
+        return render_side_by_side(patch, width=width, word_diff=word_diff, annotations=annotations,
+                                   **emphasis_options(emphasis))
+    return render_patch(renderer, executable, repo, patch, width, side_by_side, word_diff, emphasis)
 
 
 def clear():
@@ -531,6 +541,7 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
     driver_directory = None
     renderer = next(iter(renderers))
     word_diff = True
+    emphasis = None
     overview_open = True
     detail_top = 1
     detail_size = None
@@ -601,10 +612,10 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
             review_errors.pop(commit, None)
             review_requests.put((commit, refresh))
 
-    def redraw(intro=None, *, worktree_poll=False):
+    def redraw(intro=None, *, detail_only=False):
         nonlocal detail_top, detail_size, detail_lines, offset
         size = os.get_terminal_size(sys.stdout.fileno())
-        width = (detail_size if worktree_poll else size).columns or 80
+        width = (detail_size if detail_only else size).columns or 80
         lines = [intro.encode()] if intro else []
         lines.extend(push_status)
         patch_git = python_git if python_driver else git
@@ -615,14 +626,15 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
                 layout = "side by side"
                 driver = ""
             words = f"  ·  word diff {'on' if word_diff else 'off'} (w)" if renderer == "wes-diff" and side_by_side else ""
-            lines.append(f"{renderer}  ·  {layout}  ·  cycle viewer (i){driver}{words}".encode())
+            focus = f"  ·  focus {emphasis or 'off'} (e)" if renderer == "wes-diff" else ""
+            lines.append(f"{renderer}{focus}  ·  {layout}  ·  cycle viewer (i){driver}{words}".encode())
         if dirty and selected == len(commits):
             lines.append(b"Worktree (WIP) compared with HEAD")
             try:
                 with tempfile.TemporaryDirectory(prefix="git-tail-") as directory:
                     snapshot = worktree_git(patch_git, directory)
                     patch = render(patch_git, repo, renderer, renderers[renderer], None, width, side_by_side, files_only,
-                                   function_context, word_diff, worktree=snapshot)
+                                   function_context, word_diff, worktree=snapshot, emphasis=emphasis)
                 lines.extend(patch.removesuffix(b"\n").split(b"\n") if patch else
                              [b"No net file changes against HEAD."])
             except (OSError, subprocess.CalledProcessError):
@@ -651,13 +663,13 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
             if key in grouping_errors:
                 lines.append(grouping_errors[key].encode())
             if grouped_patch:
-                patch = render_regions(renderer, renderers[renderer], repo, grouped[key], width, side_by_side, word_diff)
+                patch = render_regions(renderer, renderers[renderer], repo, grouped[key], width, side_by_side, word_diff, emphasis)
             else:
                 patch = render(patch_git, repo, renderer, renderers[renderer], commits[selected], width,
-                               side_by_side, files_only, function_context, word_diff, annotations=annotations)
+                               side_by_side, files_only, function_context, word_diff, annotations=annotations, emphasis=emphasis)
             if patch:
                 lines.extend(patch.removesuffix(b"\n").split(b"\n"))
-        if worktree_poll:
+        if detail_only:
             if lines == detail_lines:
                 return
             detail_lines = lines
@@ -676,7 +688,7 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
     label = revision or "Unpushed"
     if follow:
         label = f"{label}  ·  Following {branch}"
-    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  D Python diff  ·  i cycle viewer  ·  w word diff  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
+    controls = "^P switch repo  ·  f files/patch  ·  v second review  ·  a ask Clanker  ·  g group regions  ·  Home/End or gg/G queue ends  ·  Tab layout  ·  W function context  ·  D Python diff  ·  i cycle viewer  ·  w word diff  ·  e flip focus / E reset  ·  k/j or ↑/↓ commits  ·  o overview  ·  r/F5 redraw"
     if follow:
         controls += "  ·  d done"
     controls += "  ·  p push oldest and advance"
@@ -762,6 +774,14 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
                     if destination and destination != repo_root:
                         return destination
                     redraw(notice)
+                elif key in (b"e", b"E"):
+                    if files_only or renderer != "wes-diff":
+                        continue
+                    if key == b"E":
+                        emphasis = None
+                    else:
+                        emphasis = "edits" if emphasis == "shared" else "shared"
+                    redraw(detail_only=True)
                 elif key == b"o":
                     overview_open = not overview_open
                     redraw()
@@ -956,7 +976,7 @@ def review(git, repo, ref, renderers, revision, follow_latest, *, sensitive_revi
                     selected = len(commits)
                 redraw()
             elif not ready and dirty and selected == len(commits):
-                redraw(worktree_poll=True)
+                redraw(detail_only=True)
 
             if not follow:
                 continue
@@ -1020,6 +1040,7 @@ def main():
             "  GIT_TAIL_REVIEW_PROFILE=qwen4-off git tail   Use another local Clanker profile\n"
             "\n"
             "Open the Wes side-by-side patch with f to see line annotations.\n"
+            "Press e in a Wes patch to flip between shared code and edits. E resets emphasis.\n"
             "Press R to rerun the selected unpushed commit's review.\n"
             "Add one allowed subject per line to ~/.config/git-tail/sensitive-ignore.txt\n"
             "(or under XDG_CONFIG_HOME). Lines starting with # are comments."

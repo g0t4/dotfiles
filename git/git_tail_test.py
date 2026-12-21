@@ -132,3 +132,18 @@ def test_push_starts_before_remote_hook_finishes(tmp_path):
         output.seek(0)
         assert b"rejected" in output.read()
     assert run("rev-parse", "origin/main") == run("rev-parse", "HEAD~2")
+
+
+def test_wes_focus_flags_for_unified_and_column_views(monkeypatch):
+    commands = []
+
+    def capture(command, **kwargs):
+        commands.append(command)
+        return kwargs["input"]
+
+    monkeypatch.setattr(subprocess, "check_output", capture)
+    for columns in (False, True):
+        for mode, expected in [(None, []), ("shared", ["--dim-changed"]),
+                               ("edits", ["--dim-context", "--dim-unchanged"])]:
+            git_tail["render_patch"]("wes-diff", "wes-diff", ".", b"patch", 100, columns, True, mode)
+            assert [flag for flag in commands[-1] if flag.startswith("--dim-")] == expected
