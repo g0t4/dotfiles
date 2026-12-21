@@ -5,7 +5,7 @@ from rich.cells import cell_len
 import yaml
 
 from wes.diff.catalog import BUILTIN_CASES
-from wes.diff.side_by_side import Hunk, aligned_lines, patch_sections, render_side_by_side
+from wes.diff.side_by_side import Hunk, aligned_lines, patch_sections, render_side_by_side, word_spans
 
 
 @pytest.mark.parametrize("case_path", sorted(BUILTIN_CASES.glob("*/case.yaml")), ids=lambda path: path.parent.name)
@@ -397,3 +397,19 @@ def test_dim_changed_keeps_shared_code_bright(columns, syntax, words, capsys, mo
     for value in ("retries=2", "retries=5"):
         assert dim(value) == (not words)
         assert dim(value, len(value) - 1)
+
+
+@pytest.mark.parametrize("second_edit", [False, True])
+def test_long_paragraph_only_highlights_deleted_phrases(second_edit):
+    middle = " ability to read a map. Follow the path." * 16
+    tail = " Check the map again." * 15
+    first = "’ll gain the"
+    second = " you’ll see the tower" if second_edit else ""
+    old = "You" + first + middle + second + tail
+    new = "You" + middle + tail
+    expected = [(3, 3 + len(first))]
+    if second_edit:
+        start = old.index(second)
+        expected.append((start, start + len(second)))
+    assert word_spans(old, new) == [expected, []]
+    assert word_spans(new, old) == [[], expected]

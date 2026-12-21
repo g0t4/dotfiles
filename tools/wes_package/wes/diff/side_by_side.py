@@ -171,14 +171,28 @@ def word_spans(old, new):
     indents = (_indent(old), _indent(new))
     shared = commonprefix(indents)
     old_words, new_words = (_WORDS.findall(text[len(indent):]) for text, indent in zip((old, new), indents))
-    matcher = SequenceMatcher(
-        None, old_words, new_words, autojunk=len(old_words) * len(new_words) > 10_000,
-    )
     changes = [[], []]
     offsets = [len(indent) for indent in indents]
+    # Popular words and spaces can disappear as anchors in long paragraphs.
+    # Lock in identical edges before matching just the remaining tokens.
+    if max(len(old_words), len(new_words)) >= 200:
+        prefix = commonprefix([old_words, new_words])
+        start = len(prefix)
+        old_words, new_words = old_words[start:], new_words[start:]
+        suffix = len(commonprefix([old_words[::-1], new_words[::-1]]))
+        if suffix:
+            old_words, new_words = old_words[:-suffix], new_words[:-suffix]
+        shared_chars = sum(map(len, prefix))
+    else:
+        shared_chars = 0
+    # Keep the fast path for genuinely large, repetitive middles.
+    matcher = SequenceMatcher(
+        None, old_words, new_words, autojunk=len(old_words) * len(new_words) > 250_000,
+    )
     for side, offset in enumerate(offsets):
         if offset > len(shared):
             changes[side].append((len(shared), offset))
+        offsets[side] += shared_chars
     for change, lo, hi, start, end in matcher.get_opcodes():
         for side, words in enumerate((old_words[lo:hi], new_words[start:end])):
             left = offsets[side]
