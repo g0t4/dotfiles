@@ -64,7 +64,6 @@ def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
                 "execute_in_current_xonsh",
                 "apply_patch",
                 "fetch",
-                "adversarial_review",
                 "begin_investigation",
                 "conclude_investigation",
             }
@@ -549,7 +548,6 @@ def test_agent_queues_command_without_running_it(shell, tmp_path, monkeypatch):
                 "execute_in_current_xonsh",
                 "apply_patch",
                 "fetch",
-                "adversarial_review",
                 "begin_investigation",
                 "conclude_investigation",
             }
@@ -947,42 +945,6 @@ def test_python_alias_runs_python3_only_inside_tool(shell):
     result = make_shell_tool(shell).invoke({"code": 'python -c "import sys; print(sys.version_info.major)"'})
     assert result == "3\n"
     assert shell.aliases["python"] == ["echo", "interactive"]
-
-
-@pytest.mark.parametrize("findings", ["[]", "Only the simulation was tested."])
-def test_trace_only_adversarial_review(shell, tmp_path, findings):
-    claim = "The handler passed the test."
-
-    class Reviewer:
-        def bind_tools(self, tools):
-            return Agent()
-
-        def invoke(self, messages):
-            assert [message.type for message in messages] == ["system", "human"]
-            evidence = json.loads(messages[1].content)
-            assert evidence["claim"] == claim
-            calls = [call["id"] for m in evidence["transcript"] for call in m.get("tool_calls", [])]
-            assert calls == ["simulate"]
-            assert evidence["transcript"][1]["content"] == "Review the simulation."
-            assert any(m["content"] == "simulation passed" for m in evidence["transcript"])
-            return AIMessage(content=findings, response_metadata={"usage": {"total_tokens": 17}})
-
-    class Agent:
-        def invoke(self, messages):
-            if messages[-1].type == "human":
-                return AIMessage(content="", tool_calls=[
-                    {"name": "execute_in_current_xonsh", "args": {"code": 'print("simulation passed", end="")'}, "id": "simulate"},
-                    {"name": "adversarial_review", "args": {"claim": claim}, "id": "review"},
-                ])
-            assert messages[-1].name == "adversarial_review"
-            assert messages[-1].content == findings
-            return AIMessage(content="Reviewed.", response_metadata={"usage": {"total_tokens": 8}})
-
-    assert run_agent("Review the simulation.", shell, model=Reviewer(), trace_dir=tmp_path) == "Reviewed."
-    from clanker_session import get_session
-
-    # Latest report wins: the review's 8 tokens replace the round's 17.
-    assert get_session(shell, tmp_path).usage_line() == "8 tokens"
 
 
 def test_shell_limit_counts_bytes_and_preserves_binary_output(shell, tmp_path, monkeypatch):

@@ -37,11 +37,7 @@ the same ask-openai.nvim language server, started on first query and replaced
 when a query targets a different repo. The server uses the existing index and
 the ask-openai.nvim checkout's Python environment.
 
-Ask for a second read of the evidence with, for example,
-`clank "Use adversarial_review to check the claim that the actual handler was tested."`
-The tool gives the current model the claim and active conversation, including
-tool calls and their results. The reviewer has no tools of its own. It can flag
-a material gap or return `[]` when it has no findings.
+For a blind critique of a saved trace, press `C` in `browse_traces`.
 
 Run `semantic_grep 'where are interrupted tool calls handled?'` in Xonsh to
 query the index directly. Type `sg` and press Space to expand the Xonsh
@@ -188,7 +184,7 @@ typed pairing stays available.
 ### Token counter
 
 The toolbar shows the most recently reported total token usage, refreshed
-after each model call including tool rounds, adversarial reviews and
+after each model call including tool rounds and
 compaction. Later reports replace earlier ones instead of accumulating.
 Clearing, restoring or rolling back conversation history keeps the counter.
 Pair mode has its own total and refreshes after each turn. Responses without
