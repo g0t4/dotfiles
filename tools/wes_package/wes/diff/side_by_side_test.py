@@ -367,3 +367,33 @@ def test_syntax_contrast_defaults_are_scoped_and_overridable(layout, capsysbinar
     assert render("--syntax", "--line-bg") == render("--syntax", "--line-bg", "--no-changed-bg")
     for flag in disabled:
         assert render("--syntax", flag) != render("--syntax")
+
+
+@pytest.mark.parametrize("columns", [False, True])
+@pytest.mark.parametrize("syntax", [False, True])
+@pytest.mark.parametrize("words", [False, True])
+def test_dim_changed_keeps_shared_code_bright(columns, syntax, words, capsys, monkeypatch):
+    from rich.console import Console
+    from rich.text import Text
+    from wes.diff.__main__ import main
+
+    monkeypatch.setattr("wes.diff.render_patch", lambda patch: patch)
+    args = ["--color", "always", "--width", "160", "--replay", "line-contrast", "--dim-changed"]
+    if columns:
+        args.append("-y")
+    if syntax:
+        args.append("--syntax")
+    if not words:
+        args.append("--no-word-diff")
+    assert main(args) == 0
+    rendered = Text.from_ansi(capsys.readouterr().out)
+    console = Console(color_system="truecolor")
+
+    def dim(token, offset=0):
+        return bool(rendered.get_style_at_offset(console, rendered.plain.index(token) + offset).dim)
+
+    assert not dim("price")
+    assert dim("debug") and dim("send_receipt")
+    for value in ("retries=2", "retries=5"):
+        assert dim(value) == (not words)
+        assert dim(value, len(value) - 1)

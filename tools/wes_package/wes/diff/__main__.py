@@ -27,6 +27,7 @@ EXAMPLES = dedent("""
         wes-diff --syntax --staged
         wes-diff -y --syntax --line-bg --ref HEAD
         wes-diff -y --syntax --no-dim-context --ref HEAD
+        wes-diff -y --dim-changed before.py after.py
         wes-diff -y --syntax --no-changed-bg --no-dim-context --no-dim-unchanged --ref HEAD
         wes-diff --json --algorithm patience before.py after.py > comparison.json
         wes-diff --json --ref HEAD~3..HEAD | jq '.patches[].hunks[].aligned'
@@ -136,6 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--line-bg", action="store_true", help="tint changed lines and use teal for standalone additions")
     parser.add_argument("--changed-bg", action=argparse.BooleanOptionalAction,
                         help="tint only changed words in paired edits and whole added or removed lines")
+    parser.add_argument("--dim-changed", action=argparse.BooleanOptionalAction,
+                        help="dim changed words and standalone edits to emphasize shared code")
     parser.add_argument("--dim-context", action=argparse.BooleanOptionalAction, help="dim unchanged lines in colored output")
     parser.add_argument("--dim-unchanged", action=argparse.BooleanOptionalAction,
                         help="dim unchanged portions of paired edits when word diff is on")
@@ -166,6 +169,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _has_display_options(args):
+    return (args.syntax or args.line_bg or args.changed_bg or args.dim_context
+            or args.dim_unchanged or args.dim_changed)
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_intermixed_args(argv)
@@ -179,7 +187,7 @@ def main(argv=None):
         if args.json:
             parser.error("--playground and --json are separate outputs")
         args.side_by_side = True
-    if (args.playground or args.json or args.syntax or args.line_bg or args.changed_bg or args.dim_context or args.dim_unchanged) and (
+    if (args.playground or args.json or _has_display_options(args)) and (
         args.capture or args.color_only or args.compare_case_viewers or args.compare_ref
     ):
         parser.error("playground, JSON and display options require a Wes diff")
@@ -311,12 +319,13 @@ def _render(patch, args, width, colored, *, labels=None):
     style = terminal_style(
         syntax=bool(args.syntax), word_diff=args.word_diff, line_bg=args.line_bg,
         changed_bg=args.changed_bg, dim_context=args.dim_context, dim_unchanged=args.dim_unchanged,
+        dim_changed=args.dim_changed,
     )
     if args.side_by_side:
         from .side_by_side import render_side_by_side
 
         return render_side_by_side(patch, width=width, colored=colored, labels=labels, **style)
-    if colored and (args.syntax or args.line_bg or args.changed_bg or args.dim_context or args.dim_unchanged):
+    if colored and _has_display_options(args):
         from .side_by_side import render_unified
 
         return render_unified(patch, **style)

@@ -32,13 +32,14 @@ def git_patch(
 
 
 def terminal_style(*, syntax=False, word_diff=True, line_bg=False, changed_bg=None,
-                   dim_context=None, dim_unchanged=None):
+                   dim_context=None, dim_unchanged=None, dim_changed=False):
     """Resolve wes-diff CLI defaults for unified and side-by-side terminal renderers."""
+    dim_shared = syntax and not dim_changed
     return dict(
-        word_diff=word_diff, syntax=syntax, line_bg=line_bg,
+        dim_changed=dim_changed, word_diff=word_diff, syntax=syntax, line_bg=line_bg,
         changed_bg=(syntax and not line_bg) if changed_bg is None else changed_bg,
-        dim_context=syntax if dim_context is None else dim_context,
-        dim_unchanged=syntax if dim_unchanged is None else dim_unchanged,
+        dim_context=dim_shared if dim_context is None else dim_context,
+        dim_unchanged=dim_shared if dim_unchanged is None else dim_unchanged,
     )
 
 

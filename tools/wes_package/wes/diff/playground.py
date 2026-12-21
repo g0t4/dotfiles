@@ -18,11 +18,12 @@ _SGR = re.compile(r"\x1b\[[0-9;:]*m")
 
 def variants(args):
     base = dict(syntax=bool(args.syntax), word_diff=args.word_diff,
-                line_bg=args.line_bg, changed_bg=args.changed_bg, dim_context=args.dim_context, dim_unchanged=args.dim_unchanged)
-    contrasts = [key for key in ("line_bg", "changed_bg", "dim_context") if base[key]]
+                line_bg=args.line_bg, changed_bg=args.changed_bg, dim_context=args.dim_context, dim_unchanged=args.dim_unchanged,
+                dim_changed=args.dim_changed)
+    contrasts = [key for key in ("line_bg", "changed_bg", "dim_context", "dim_changed") if base[key]]
     if not args.variant and contrasts:
         title = " ".join("--" + key.replace("_", "-") for key in contrasts)
-        return [("Baseline", dict(base, line_bg=False, changed_bg=False, dim_context=False)), (title, base)]
+        return [("Baseline", dict(base, line_bg=False, changed_bg=False, dim_context=False, dim_changed=False)), (title, base)]
     if not args.variant:
         return [(label, dict(base, line_bg=bg, dim_context=dim)) for label, bg, dim in (
             ("Baseline", False, False), ("--line-bg", True, False),

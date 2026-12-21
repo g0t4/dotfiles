@@ -565,13 +565,16 @@ It takes precedence over `--line-bg` and falls back to whole lines with
 `--no-word-diff`. `--dim-context` asks the terminal to dim unchanged
 lines. `--dim-unchanged` dims the unchanged parts of a paired edit, leaving
 changed words bright. It leaves standalone insertions and deletions alone
-and has no effect with `--no-word-diff`. All four work with or without
+and has no effect with `--no-word-diff`. `--dim-changed` dims changed words and standalone edits,
+keeping shared code bright even with `--syntax` unless you explicitly dim it.
+With `--no-word-diff`, it dims the entire edited line. All five work with or without
 `--syntax` in unified and side-by-side views.
 
 ```sh
 wes-diff -y --syntax --ref HEAD
 wes-diff -y --syntax --line-bg --ref HEAD
 wes-diff -y --syntax --no-dim-context --ref HEAD
+wes-diff -y --dim-changed before.py after.py
 wes-diff -y --syntax --no-changed-bg --no-dim-context --no-dim-unchanged --ref HEAD
 ```
 
@@ -598,7 +601,7 @@ static comparison. Color follows the normal `--color` setting.
 Shared arguments apply to all panes. One `--variant` adds a comparison to
 the base. With two to four, each defines one pane. Use `base` for unchanged
 options or quote a list of `--syntax`, `--word-diff`, `--line-bg`, `--changed-bg`,
-`--dim-context`, `--dim-unchanged` flags or their `--no-` forms. The playground interprets
+`--dim-context`, `--dim-unchanged`, `--dim-changed` flags or their `--no-` forms. The playground interprets
 only rendering flags. Git inputs and the algorithm stay fixed.
 
 In Xonsh, `diff_two_commands 'printf before' 'printf after' --playground`
