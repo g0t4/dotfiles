@@ -89,6 +89,8 @@ vim.keymap.set({ "n", "i", "v" }, "<C-s>", "<cmd>w<CR>", default_options)
 -- vim.cmd("vnoremap <c-s> <Esc><c-s>gv") -- esc=>normal mode => save => reselect visual mode, not working... figure out later
 -- vim.cmd("inoremap <c-s> <c-o><c-s>")
 
+vim.keymap.set("n", "<F5>", "<cmd>e!<CR>", { desc = "Reload from disk, discarding unsaved changes" })
+
 -- F9 == quit all
 vim.keymap.set({ "v", "n", "i" }, "<F9>", "<cmd>qall<CR>", default_options)
 vim.keymap.set({ "v", "n", "i" }, "<F57>", "<cmd>qall!<CR>", default_options) -- alt+F9 == <F57>
