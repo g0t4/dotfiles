@@ -1181,6 +1181,7 @@ end
 -- Show available modes
 local function showModes()
     return {
+        { text = "sg <query>", subText = "Semantic search across indexed text, images and videos" },
         {
             text = "b <query>",
             subText = "Bookmarks (e.g., 'b lock', 'b trash', 'b mute')",
@@ -1555,7 +1556,7 @@ local bookmarkActions = {
 local tabCompletions = {}
 
 -- Prefix shortcuts (typing "a" + Tab → "a " enters app mode)
-local prefixShortcuts = {"a", "as", "applescript", "b", "s", "d", "define", "g", "l", "o", "f", "py", "e", "v", "info"}
+local prefixShortcuts = {"sg", "a", "as", "applescript", "b", "s", "d", "define", "g", "l", "o", "f", "py", "e", "v", "info"}
 for _, p in ipairs(prefixShortcuts) do
     table.insert(tabCompletions, {match = p, result = p .. " "})
 end
@@ -2025,6 +2026,12 @@ local function onQueryChange(query)
         return
     end
 
+    local semanticQuery = query:match("^sg (.*)") or query:match("^slop_grep (.*)") or query:match("^semantic_grep (.*)")
+    if semanticQuery then
+        currentCancelFunc = require("config.launcher.semantic").search(semanticQuery, thisSearchId, handleResults)
+        return
+    end
+
     -- Debug logging
     log:info("=== Query Check ===")
     log:info("Query:", query)
@@ -2410,6 +2417,7 @@ local function onChoice(choice)
         -- Reveal in Finder
         revealInFinder(choice.path)
     else
+        if (choice.grepLine or choice.grepStart) and require("config.launcher.semantic").open(choice) then return end
         -- Open with default app (directories open in Finder, focused tab)
         openPath(choice.path)
     end
