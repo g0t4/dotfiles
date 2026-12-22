@@ -15,6 +15,14 @@ from .catalog import capture_case, local_cases, read_case
 EXAMPLES = dedent("""
     Wes diff examples
 
+      Compare Python definitions (experimental, net changes)
+        wes-diff --functions --ref HEAD              # names across changed files
+        wes-diff --functions -y --ref HEAD~4..HEAD   # include focused edits
+        wes-diff --functions --worktree src/         # tracked unstaged changes
+        wes-diff --functions --staged
+        wes-diff --functions before.py after.py
+        wes-diff --functions old-dir new-dir
+
       Compare two paths
     ```xonsh
         wes-diff -y before.py after.py
@@ -132,6 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="a patch, two paths to compare, or Git path filters in worktree, staged and history modes")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
+    parser.add_argument("--functions", action="store_true",
+                        help="experimental Python definition summary across files, add -y for focused edits")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
     parser.add_argument("--playground", action="store_true", help="compare display variants with synchronized scrolling")
     parser.add_argument("--variant", action="append", metavar="FLAGS",
@@ -248,6 +258,13 @@ def main(argv=None):
     if args.function_context and not generates_patch:
         parser.error("--function-context requires a new comparison")
 
+    if args.functions and (
+        args.json or args.playground or args.color_only or replay or args.capture
+        or args.compare_ref or args.last or args.view or args.algorithm or args.function_context
+        or labels or (positional and len(args.paths) == 1)
+    ):
+        parser.error("--functions requires two paths or a Git snapshot (--ref, --worktree, --staged)")
+
     def export(patches):
         if args.playground:
             from .playground import show
@@ -265,6 +282,12 @@ def main(argv=None):
     colored = _use_color(args.color)
     width = args.width or shutil.get_terminal_size().columns
     try:
+        if args.functions:
+            from .definitions import compare as compare_definitions
+
+            for block in compare_definitions(args, lambda patch: _render(patch, args, width, colored)):
+                sys.stdout.buffer.write(block)
+            return 0
         if args.capture:
             path = capture_case(
                 args.cases_dir or local_cases(), args.capture, _read_patch(next(iter(args.paths), None)),
