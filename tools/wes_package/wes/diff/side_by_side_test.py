@@ -40,7 +40,6 @@ def test_catalog_side_by_side(case_path):
         assert paired_edits == notes["paired_edits"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Generated line references hide the abbreviation anchors")
 def test_generated_abbreviations_align_by_name():
     patch = (BUILTIN_CASES / "generated-abbreviation-offsets" / "input.patch").read_text()
     pairs = [pair for section in patch_sections(patch)
@@ -413,3 +412,77 @@ def test_long_paragraph_only_highlights_deleted_phrases(second_edit):
         expected.append((start, start + len(second)))
     assert word_spans(old, new) == [expected, []]
     assert word_spans(new, old) == [[], expected]
+
+
+@pytest.mark.parametrize("before,after,removed", [
+    ("red red blue red blue", "red red red blue", ["blue "]),
+    ("[1, 1, 2, 1, 2, 1]", "[1, 1, 1, 2, 1]", ["2, "]),
+    *[("start extra " + mid + " obsolete end", "start " + mid + " end", ["extra ", " obsolete"])
+      for mid in (" ".join(["no", "yes"] * n) for n in (124, 125))],
+], ids=["prose", "list", "below-cutoff", "above-cutoff"])
+def test_one_sided_edits_never_accent_the_shorter_side(before, after, removed):
+    deleted, added = word_spans(before, after)
+    assert not added
+    assert [before[i:j] for i, j in deleted] == removed
+    assert word_spans(after, before) == [[], deleted]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("before,after,keys", [
+    (["def first(): return 0", "def last(): return 1"],
+     ["class Steps:", "    def first(): return 0", "    def extra(): pass", "    def last(): return 2"],
+     ["def first(", "def last("]),
+    (["abbr('gd', 'git diff')  # line 10", "abbr('gds', 'git diff --staged')  # line 11"],
+     ["abbr('gdic', 'git-icdiff')  # line 11", "abbr('gd', 'git diff')  # line 12",
+      "abbr('gds', 'git diff --staged')  # line 13"], ["abbr('gd'", "abbr('gds'"]),
+    ([f"abbr('g{i}', 'git log --format=short --grep={topic}')" for i, topic in enumerate(("alpha", "bravo", "delta"))],
+     [f"abbr('g{i}', 'git log --format=short --grep={topic}')" for i, topic in enumerate(("other", "alpha", "bravo", "delta"))],
+     ["abbr('g0'", "abbr('g1'", "abbr('g2'"]),
+], ids=["last-helper", "shifted-references", "shifted-commands"])
+def test_pairs_follow_names_in_either_direction(before, after, keys, reverse):
+    from difflib import unified_diff
+    if reverse:
+        before, after = after, before
+    patch = "\n".join(unified_diff(before, after, lineterm=""))
+    hunk = next(s for s in patch_sections(patch) if isinstance(s, Hunk))
+    pairs = list(aligned_lines(hunk))
+    assert [a.text for a, b in pairs if a] == before
+    assert [b.text for a, b in pairs if b] == after
+    rows = render_side_by_side(patch.encode(), width=180, colored=False).decode().splitlines()
+    for key in keys:
+        assert any(row.count(key) == 2 for row in rows), key
+
+
+def test_new_table_column_keeps_existing_rows_aligned():
+    patch = (BUILTIN_CASES / "markdown-table-column" / "input.patch").read_text()
+    hunk = next(s for s in patch_sections(patch) if isinstance(s, Hunk))
+    for a, b in aligned_lines(hunk):
+        if a and a.text.startswith("|"):
+            assert b and b.text.startswith(a.text)
+
+
+@pytest.mark.parametrize("colored", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_side_by_side_distinguishes_equivalent_tab_and_space_indentation(colored, reverse):
+    from rich.text import Text
+
+    a, b = ("    ", "\t") if reverse else ("\t", "    ")
+    patch = f"@@ -1,2 +1,2 @@\n \tcontext\n-{a}run()\n+{b}run()\n".encode()
+    rows = Text.from_ansi(render_side_by_side(patch, width=80, colored=colored).decode()).plain.splitlines()
+    assert "→" not in next(row for row in rows if "context" in row)
+    left, right = next(row for row in rows if "run()" in row).split("│")[1:]
+    tabs, spaces = (right, left) if reverse else (left, right)
+    assert "→   run()" in tabs and "    run()" in spaces and "→" not in spaces
+
+
+@pytest.mark.parametrize("width", [32, 50, 112])
+@pytest.mark.parametrize("token", ["abc", "林", "👋", "a\u0301"])
+def test_wrapped_payload_survives_on_both_sides(width, token):
+    from rich.text import Text
+
+    left, right = token * 32 + "Old", token * 32 + "New"
+    patch = f"@@ -1 +1 @@\n-{left}\n+{right}\n".encode()
+    rows = Text.from_ansi(render_side_by_side(patch, width=width).decode()).plain.splitlines()
+    panes = [row.split("│")[1:] for row in rows if row.startswith("    │")]
+    for side, expected in enumerate((left, right)):
+        assert "".join(row[side].strip().removeprefix("1 ").strip() for row in panes) == expected

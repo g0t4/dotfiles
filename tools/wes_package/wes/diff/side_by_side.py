@@ -143,6 +143,46 @@ def _shifted_edit(old: list[Line], new: list[Line], shift: int):
     return ((line, single[0] if index == best_index else None) for index, line in enumerate(old))
 
 
+def _similar_rows(short, long):
+    """Find an ordered placement for every shorter-side row or decline the block."""
+    extra = len(long) - len(short)
+    if not (short and 1 <= extra <= 4 and len(long) <= 64):
+        return None
+    if any(len(line.text) > 200 for line in short + long):
+        return None
+
+    # A shifted command body can be more similar than its own edited version.
+    # Respect unique leading keys such as "def last" or "abbr gd".
+    def key(line):
+        return re.findall(r"\w+", line.text)[:2]
+
+    keys = [key(line) for line in long]
+    # State k means k rows of the longer side have been skipped so far.
+    # Keep the best complete path to each state. Never cross earlier matches.
+    paths = {0: (0, [])}
+    for i, line in enumerate(short):
+        next_paths = {}
+        identity = key(line)
+        unique = len(identity) == 2 and keys.count(identity) == 1
+        for skipped in range(extra + 1):
+            j = i + skipped
+            if unique and keys[j] != identity:
+                continue
+            previous = [path for k, path in paths.items() if k <= skipped]
+            if not previous:
+                continue
+            score = SequenceMatcher(None, line.text.strip(), long[j].text.strip(), autojunk=False).ratio()
+            if score >= 0.8:
+                total, positions = max(previous, key=lambda path: path[0])
+                next_paths[skipped] = (total + score, positions + [j])
+        if not next_paths:
+            return None
+        paths = next_paths
+    _, positions = max(paths.values(), key=lambda path: path[0])
+    by_index = dict(zip(positions, short))
+    return [(by_index.get(j), line) for j, line in enumerate(long)]
+
+
 def aligned_lines(hunk: Hunk):
     """Pair the two sides within a Git hunk using indentation-insensitive anchors."""
     old_text = [line.text.lstrip(" \t") for line in hunk.old]
@@ -159,11 +199,34 @@ def aligned_lines(hunk: Hunk):
             if before and before == after:
                 yield from _shifted_edit(old, new, before)
                 continue
+        if change == "replace" and len(old) != len(new):
+            reverse = len(old) > len(new)
+            pairs = _similar_rows(new, old) if reverse else _similar_rows(old, new)
+            if pairs:
+                for a, b in pairs:
+                    yield (b, a) if reverse else (a, b)
+                continue
         yield from zip_longest(old, new)
 
 
 def _visible(text):
     return _CONTROLS.sub(lambda match: f"\\x{ord(match[0]):02x}", text)
+
+
+def _deletions(long, short, offset):
+    """Prove the shorter token sequence can be obtained by deletion alone."""
+    spans = []
+    cursor = 0
+    for token in long:
+        end = offset + len(token)
+        if cursor < len(short) and token == short[cursor]:
+            cursor += 1
+        elif spans and spans[-1][1] == offset:
+            spans[-1] = (spans[-1][0], end)
+        else:
+            spans.append((offset, end))
+        offset = end
+    return spans if cursor == len(short) else None
 
 
 def word_spans(old, new):
@@ -193,7 +256,19 @@ def word_spans(old, new):
         if offset > len(shared):
             changes[side].append((len(shared), offset))
         offsets[side] += shared_chars
-    for change, lo, hi, start, end in matcher.get_opcodes():
+    # Keep the matcher's grouping unless it invents a second direction of edit.
+    opcodes = matcher.get_opcodes()
+    if len(old_words) != len(new_words) and (
+        any(op in ("replace", "delete") for op, *_ in opcodes)
+        and any(op in ("replace", "insert") for op, *_ in opcodes)
+    ):
+        longer = int(len(new_words) > len(old_words))
+        a, b = (new_words, old_words) if longer else (old_words, new_words)
+        spans = _deletions(a, b, offsets[longer])
+        if spans is not None:
+            changes[longer].extend(spans)
+            return changes
+    for change, lo, hi, start, end in opcodes:
         for side, words in enumerate((old_words[lo:hi], new_words[start:end])):
             left = offsets[side]
             offsets[side] += sum(map(len, words))
@@ -467,6 +542,22 @@ def _render_sections(sections, *, width, colored, word_diff, line_numbers, label
             separate = not before_hunk
 
     def append_row(line_pair, panels, number_width, markers, notes=()):
+        # Make an otherwise invisible indentation conversion visible in the
+        # display only. Keep unified patches and structured source text intact.
+        if all(line_pair):
+            a, b = (_indent(line.text) for line in line_pair)
+            if a != b and a.expandtabs(4) == b.expandtabs(4):
+                for panel, indent in zip(panels, (a, b)):
+                    if "\t" in indent:
+                        panel.expand_tabs(4)
+                        chars = []
+                        for char in indent:
+                            if char == "\t":
+                                chars.append("→")
+                                chars.extend(" " * (-len(chars) % 4))
+                            else:
+                                chars.append(char)
+                        panel.plain = "".join(chars) + panel.plain[len(chars):]
         words_only = changed_bg and word_diff and all(line_pair) and markers[0] == "-"
         gutter_width = number_width + number_spacing
         fragments = [
