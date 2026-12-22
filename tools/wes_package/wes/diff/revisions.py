@@ -29,7 +29,7 @@ def _commit_patch(commit: str, options: list[str], paths: Sequence[str]) -> tupl
 
 
 def revision_patches(
-    ref: str, *, view: str, algorithm: str | None, paths: Sequence[str] = (),
+    ref: str | None, *, last: int | None = None, view: str, algorithm: str | None, paths: Sequence[str] = (),
     function_context: bool = False,
 ) -> Iterator[tuple[str, bytes]]:
     options = [*PATCH_OPTIONS, "--no-relative"]
@@ -38,6 +38,12 @@ def revision_patches(
     if algorithm:
         options.append(f"--diff-algorithm={algorithm}")
 
+    if last is not None:
+        commits = _git("rev-list", f"--max-count={last}", "HEAD", "--", *paths)
+        for commit in commits.decode().splitlines():
+            yield _commit_patch(commit, options, paths)
+        return
+    assert ref is not None
     start, dots, end = ref.partition("..")
     if not dots:
         yield _commit_patch(_resolve(ref), options, paths)

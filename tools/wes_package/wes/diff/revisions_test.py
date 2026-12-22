@@ -151,3 +151,27 @@ def test_json_range_is_one_document_with_configured_algorithm(history, capsysbin
     assert second["heading"].endswith(" final")
     assert net["heading"] == "Net diff start..review"
     assert "+result" in net["patch"] and "temporary" not in net["patch"]
+
+
+def test_recent_count_selects_history_by_path_newest_first(history, capsysbinary):
+    with open("other.txt", "w") as f:
+        f.write("other\n")
+    history("add", "other.txt")
+    history("commit", "-qm", "unrelated")
+    assert main(["-y", "-2", "sample.txt", "--color", "never"]) == 0
+    out = capsysbinary.readouterr().out
+    assert out.index(b" final ===") < out.index(b" intermediate ===")
+    assert all(label not in out for label in (b"unrelated", b"initial", b"NET DIFF", b"No changes"))
+    assert main(["-4", "sample.txt"]) == 0
+    assert capsysbinary.readouterr().out.count(b"=== Commit ") == 3
+    with pytest.raises(SystemExit):
+        main(["-4", "--staged"])
+
+
+def test_worktree_paths_are_filters_and_numeric_patch_name_is_escaped(history, capsysbinary):
+    assert main(["--worktree", "sample.txt", "absent", "--color", "never"]) == 0
+    assert b"-result\n+uncommitted" in capsysbinary.readouterr().out
+    with open("-4", "w") as f:
+        f.write("literal patch\n")
+    assert main(["--", "-4"]) == 0
+    assert b"literal patch" in capsysbinary.readouterr().out

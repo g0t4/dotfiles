@@ -12,7 +12,7 @@ PATCH_OPTIONS = ("--no-color", "--no-ext-diff", "--no-textconv")
 
 def git_patch(
     paths: Sequence[str | PathLike[str]] = (), *, algorithm: str | None = None,
-    staged: bool = False, function_context: bool = False
+    staged: bool = False, worktree: bool = False, function_context: bool = False
 ) -> bytes:
     """Ask Git for a working-tree, staged, or two-path diff."""
     command = ["git", "--no-pager", "diff", *PATCH_OPTIONS]
@@ -22,10 +22,12 @@ def git_patch(
         command.append("--function-context")
     if staged:
         command.extend(("--staged", "--", *paths))
+    elif worktree:
+        command.extend(("--", *paths))
     elif paths:
         command.extend(("--no-index", "--", *paths))
     result = subprocess.run(command, capture_output=True)
-    compared = not staged and paths and result.returncode == 1 and result.stdout
+    compared = not (staged or worktree) and paths and result.returncode == 1 and result.stdout
     if result.returncode != 0 and not compared:
         raise ValueError(result.stderr.decode(errors="replace").strip() or "git diff failed")
     return result.stdout

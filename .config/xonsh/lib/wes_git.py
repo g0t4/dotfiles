@@ -181,7 +181,7 @@ def register_wes_git():
     abbr('gassume', 'git update-index --assume-unchanged')
     abbr('gassumeun', 'git update-index --no-assume-unchanged')
     abbr('gassumels', 'git ls-files -v | rg_grep ^h')
-    abbr('gd', 'wes-diff -y')
+    abbr('gd', 'wes-diff -y --worktree')
     abbr('gdic', 'git-icdiff HEAD')
     abbr('gdu', 'git --no-pager diff --no-color %| wes-diff', cursor_marker="%")
     abbr(re.compile('g[dt][u]*\\d+'), abbr_from_fish_function('gdX'))

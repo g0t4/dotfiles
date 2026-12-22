@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -64,7 +65,12 @@ EXAMPLES = dedent("""
       Review a repository
     ```xonsh
         wes-diff -y                                   # unstaged, from a terminal
+        wes-diff -y --worktree path/to/file            # unstaged path filter (Xonsh gd)
         wes-diff -y --staged                           # staged
+        wes-diff -y -4                                 # newest four commits, newest first
+        wes-diff -y --last 4 path/to/file              # four latest touching this file
+        wes-diff -y -- ./-4                            # literal patch file named -4
+        # In columns, → marks a tab when indentation would look identical to spaces.
         wes-diff -y -W --staged path/to/file            # staged with whole-function context
         wes-diff -y --ref HEAD path/to/file            # limit the patch to one file
         wes-diff -y --ref HEAD~3..HEAD path/to/file     # same commits, scoped patches and net diff
@@ -123,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _HelpParser(prog="wes-diff", description=__doc__)
     parser.add_argument("--examples", action="store_true", help="show the usage examples and Git range guide")
     parser.add_argument("paths", nargs="*", metavar="PATH",
-                        help="a patch, two paths to compare, or path filters for --staged, --ref, or --compare-ref")
+                        help="a patch, two paths to compare, or Git path filters in worktree, staged and history modes")
     parser.add_argument("--color", choices=("auto", "always", "never"), default="auto")
     parser.add_argument("-y", "--side-by-side", action="store_true", help="show numbered columns")
     parser.add_argument("--width", type=int, help="total terminal width of the two columns")
@@ -150,6 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-W", "--function-context", action="store_true",
                         help="ask Git for whole-function context when generating a patch")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--worktree", action="store_true", help="show unstaged changes, optionally limited to paths")
+    mode.add_argument("--last", type=int, metavar="N", help="latest N commits touching the paths, newest first (also -N)")
     mode.add_argument("--staged", action="store_true", help="show the staged Git diff")
     mode.add_argument("--capture", metavar="NAME", help="save a patch and its repro notes")
     mode.add_argument("--replay", metavar="NAME", help="show a saved or built-in case")
@@ -176,7 +184,14 @@ def _has_display_options(args):
 
 def main(argv=None):
     parser = build_parser()
-    args = parser.parse_intermixed_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # Preserve literal filenames after --, including negative numbers.
+    end = argv.index("--") if "--" in argv else len(argv)
+    options = ["--last=" + arg[1:] if re.fullmatch(r"-[0-9]+", arg) else arg for arg in argv[:end]]
+    args = parser.parse_intermixed_args(options)
+    args.paths.extend(argv[end + 1:])
+    if args.last is not None and args.last < 1:
+        parser.error("commit count must be positive")
 
     if args.examples:
         print(_format_examples(args.color))
@@ -206,12 +221,14 @@ def main(argv=None):
     if replay is not None and (args.paths or args.algorithm):
         parser.error("replay takes only a case name")
     ref = args.ref if args.ref is not None else args.compare_ref
-    if ref is not None and args.cases_dir is not None:
+    history = ref is not None or args.last is not None
+    if history and args.cases_dir is not None:
         parser.error("Git revision modes do not use a cases directory")
     if args.view is not None and (ref is None or ".." not in ref):
         parser.error("--view requires a Git range")
-    compare = ref is None and not args.staged and len(args.paths) == 2
-    if ref is None and not args.staged and len(args.paths) > 2:
+    positional = not (history or args.worktree or args.staged)
+    compare = positional and len(args.paths) == 2
+    if positional and len(args.paths) > 2:
         parser.error("provide one patch or two paths to compare")
 
     labels = None
@@ -221,11 +238,11 @@ def main(argv=None):
         labels = (args.label_before or args.paths[0], args.label_after or args.paths[1])
     if args.width is not None and args.width <= 0:
         parser.error("--width must be positive")
-    working_tree = (
+    working_tree = args.worktree or (
         not args.paths and sys.stdin.isatty() and not args.capture
-        and replay is None and ref is None and not args.color_only
+        and replay is None and not history and not args.color_only
     )
-    generates_patch = args.staged or compare or working_tree or ref is not None
+    generates_patch = args.staged or compare or working_tree or history
     if args.algorithm and not generates_patch:
         parser.error("--algorithm requires a new comparison")
     if args.function_context and not generates_patch:
@@ -255,11 +272,11 @@ def main(argv=None):
             )
             print(path)
             return 0
-        if ref is not None:
+        if history:
             from .revisions import revision_patches
 
             patches = revision_patches(
-                ref, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
+                ref, last=args.last, view=args.view or "both", algorithm=args.algorithm, paths=args.paths,
                 function_context=args.function_context,
             )
             if args.json or args.playground:
@@ -284,7 +301,7 @@ def main(argv=None):
             patch = read_case(replay, args.cases_dir)
         elif args.staged or compare or working_tree:
             patch = git_patch(
-                args.paths, algorithm=args.algorithm, staged=args.staged,
+                args.paths, algorithm=args.algorithm, staged=args.staged, worktree=args.worktree,
                 function_context=args.function_context,
             )
         else:
