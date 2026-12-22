@@ -1,6 +1,7 @@
 !.ipython/
 
 .rag/
+.rag_jina/
 
 # Created by https://www.toptal.com/developers/gitignore/api/macos,linux,windows,archives,images,video
 # Edit at https://www.toptal.com/developers/gitignore?templates=macos,linux,windows,archives,images,video
