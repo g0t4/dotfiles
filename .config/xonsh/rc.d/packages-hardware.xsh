@@ -12,7 +12,7 @@ from rich.table import Table
 from rich.text import Text
 from wes.syntax import load_palette
 from wes.printing.tree_wrapper import TreeWrapper
-from wes_gpu_processes import highlight_cmdline, parse_process
+from wes_gpu_processes import BACKEND_BASALT, highlight_cmdline, parse_process
 
 from wes_packages_hardware import (
     register_wes_packages_hardware,
@@ -72,6 +72,37 @@ def _gpu_header_and_vram(dev, colors):
         vram.append(" · ", style=colors["operator"])
         vram.append(f"{_fmt_mib(free)} free", style=colors["text"])
     return head, vram
+
+
+def _basalt_ancestor_info(pid):
+    """Walk the PPID chain from a basalt engine child to its serve.server ancestor.
+
+    Basalt's GPU-holding engine process carries no --alias/--host/--port; the
+    ``python -m serve.server`` ancestor holds them.  Returns ``(model, host, port)``
+    from that ancestor's cmdline, or ``(None, None, None)`` if it isn't found.
+    """
+    seen = set()
+    cur, depth = pid, 0
+    while depth < 8:
+        try:
+            with open(f"/proc/{cur}/status") as f:
+                cur = int(next(l for l in f if l.startswith("PPid:")).split()[-1])
+        except Exception:
+            return None
+        if cur <= 1 or cur in seen:
+            return None
+        seen.add(cur)
+        try:
+            with open(f"/proc/{cur}/cmdline") as f:
+                cmd = f.read().replace("\0", " ").strip()
+        except Exception:
+            continue
+        if "serve.server" not in cmd:
+            continue
+        info, _ = parse_process(cmd)
+        if info["backend"] == BACKEND_BASALT and (info["model"] or info["host"] or info["port"]):
+            return info["model"], info["host"], info["port"]
+    return None
 
 
 def _fmt_mib(n):
@@ -296,6 +327,18 @@ def nvidia_smi_full(args, stdin=None, stdout=None, stderr=None):
                 summary.add_column("SERVICE", style=text_style, no_wrap=True)
                 for pid, _, proc in dev["procs"]:
                     info, _ = parse_process(proc)
+                    # A basalt engine child carries only --model; its
+                    # serve.server ancestor holds the alias/host/port.
+                    if info["backend"] == BACKEND_BASALT and (not info["model"] or info["model"].endswith(".basalt")):
+                        ancestor = _basalt_ancestor_info(pid)
+                        if ancestor:
+                            a_model, a_host, a_port = ancestor
+                            if a_model:
+                                info = dict(info, model=a_model)
+                            if a_host and not info["host"]:
+                                info = dict(info, host=a_host)
+                            if a_port and not info["port"]:
+                                info = dict(info, port=a_port)
                     na = colors["comment"]
                     model = info["model"] or "n/a"
                     backend = info["backend"] or "n/a"

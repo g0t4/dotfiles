@@ -1,6 +1,7 @@
 """Extract backend/model/host/port details from compute-process cmdlines.
 
-Recognized backends: ``llama-server``, ``vllm``, ``sglang``.  Anything else is
+Recognized backends: ``llama-server``, ``vllm``, ``sglang``, ``basalt``.
+Anything else is
 returned as ``None`` so the UI can show a recognizable process only when we
 actually know what it is.  Fields that can't be found are simply ``None`` too,
 so a missing port override means port is "n/a" rather than guessed.
@@ -11,6 +12,7 @@ import re
 BACKEND_LLAMA_SERVER = "llama-server"
 BACKEND_VLLM = "vllm"
 BACKEND_SGLANG = "sglang"
+BACKEND_BASALT = "basalt"
 
 # The binary/namespace token at the start (or sole) command of a backend.
 # A leading "/" or "^" keeps us from matching a plain argument that mentions it.
@@ -18,6 +20,8 @@ _LLAMA_BIN = re.compile(r"(^|/)llama-server$")
 _VLLM_BIN = re.compile(r"(^|/)vllm$")
 _VLLM_IMG = re.compile(r"vllm/")
 _SGLANG = re.compile(r"(^|/)sglang(?:\.\w+)?$")
+_BASALT_BIN = re.compile(r"(^|/)basalt(?:\.exe)?$")
+_BASALT_SERVE_MODULE = re.compile(r"(^|/)serve\.server$")
 
 
 def tokenize(cmdline):
@@ -31,6 +35,10 @@ def detect_backend(cmdline):
     words = [w for w, _, _ in tokenize(cmdline)]
     if any(_LLAMA_BIN.search(w) for w in words):
         return BACKEND_LLAMA_SERVER
+    if any(_BASALT_BIN.search(w) for w in words):
+        return BACKEND_BASALT
+    if any(_BASALT_SERVE_MODULE.search(w) for w in words):
+        return BACKEND_BASALT
     has_bin = any(_VLLM_BIN.search(w) for w in words)
     has_img = any(_VLLM_IMG.search(w) for w in words)
     has_serve = "serve" in words
@@ -85,6 +93,18 @@ def _extract_model(tokens, backend):
             or _flag_value(tokens, "--model")
             or _flag_value(tokens, "-m")
         )
+    if backend == BACKEND_BASALT:
+        # The server form (python -m serve.server) carries the serving name
+        # in --alias; the engine form (bin/basalt --serve) names the .basalt
+        # file in --model.  Prefer the alias so the short view shows the
+        # model name clients ask for.
+        alias = _flag_value(tokens, "--alias")
+        if alias:
+            return alias
+        model = _flag_value(tokens, "--model")
+        if model:
+            return model
+        return _flag_value(tokens, "--config")
     return None
 
 
@@ -96,6 +116,12 @@ def _backend_span(tokens, backend):
             return (start, end)
         if backend == BACKEND_SGLANG and _SGLANG.search(word):
             return (start, end)
+        if backend == BACKEND_BASALT and _BASALT_BIN.search(word):
+            return (start, end)
+    if backend == BACKEND_BASALT:
+        for word, start, end in tokens:
+            if _BASALT_SERVE_MODULE.search(word):
+                return (start, end)
     return None
 
 

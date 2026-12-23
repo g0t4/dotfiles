@@ -3,6 +3,7 @@ import test_support  # noqa: F401  (adds xonsh/lib to sys.path)
 import pytest
 
 from wes_gpu_processes import (
+    BACKEND_BASALT,
     BACKEND_LLAMA_SERVER,
     BACKEND_SGLANG,
     BACKEND_VLLM,
@@ -198,3 +199,64 @@ def test_highlight_cmdline_skips_unknown_fields():
     assert "bold" in styles
     # unknown_field has no mapping -> not styled
     assert len(text.spans) == 1
+
+
+
+# --- basalt ------------------------------------------------------------------
+
+BASALT_ENGINE = (
+    "/opt/q4speed/basalt-v0.10.0-linux-x64/bin/basalt --serve "
+    "--model /opt/q4speed/Inkling-2-Mini-NVFP4-MX8.basalt "
+    "--max-context 262144 --kv fp8 --spec 8 --vision --gpu 0 --grammar on"
+)
+BASALT_SERVER = (
+    "/opt/q4speed/basalt-v0.10.0-linux-x64/.venv/bin/python -m serve.server "
+    "--engine-bin /opt/q4speed/basalt-v0.10.0-linux-x64/bin/basalt "
+    "--model /opt/q4speed/Inkling-2-Mini-NVFP4-MX8.basalt "
+    "--alias inkling-2-mini --gpu 0 --host 127.0.0.1 --port 28017 "
+    "--web-host 127.0.0.1 --web-port 18017 --vision dynamic --max-context 262144 "
+    "--kv fp8 --spec 8"
+)
+BASALT_SERVER_QWEN = (
+    "/opt/q4speed/basalt-v0.10.0-linux-x64/.venv/bin/python -m serve.server "
+    "--engine-bin /opt/q4speed/basalt-v0.10.0-linux-x64/bin/basalt "
+    "--model /opt/q4speed/Qwen4-35B-A3B-NVFP4.basalt "
+    "--alias qwen4-35b-a3b --gpu 1 --host 127.0.0.1 --port 28032 "
+    "--vision dynamic --max-context 262144 --max-running 4 --kv int8 "
+    "--ple-io ram --resident-budget-gib 2 --drafter dflash2 --spec 8"
+)
+
+
+def test_detect_backend_recognizes_basalt():
+    assert detect_backend(BASALT_ENGINE) == BACKEND_BASALT
+    assert detect_backend(BASALT_SERVER) == BACKEND_BASALT
+
+
+def test_basalt_server_prefers_alias():
+    info = extract_process_info(BASALT_SERVER)
+    assert info["backend"] == BACKEND_BASALT
+    assert info["model"] == "inkling-2-mini"
+    assert info["host"] == "127.0.0.1"
+    assert info["port"] == "28017"
+
+
+def test_basalt_server_qwen_alias_and_port():
+    info = extract_process_info(BASALT_SERVER_QWEN)
+    assert info["model"] == "qwen4-35b-a3b"
+    assert info["port"] == "28032"
+
+
+def test_basalt_engine_model_flag_is_the_model_file():
+    info = extract_process_info(BASALT_ENGINE)
+    assert info["backend"] == BACKEND_BASALT
+    assert info["model"] == "/opt/q4speed/Inkling-2-Mini-NVFP4-MX8.basalt"
+    assert info["host"] is None
+    assert info["port"] is None
+
+
+def test_basalt_spans_cover_model_and_backend():
+    info, spans = parse_process(BASALT_ENGINE)
+    fields = {f for _, _, f in spans}
+    assert fields == {"backend", "model"}
+    assert BASALT_ENGINE[spans[0][0]:spans[0][1]] == \
+        "/opt/q4speed/basalt-v0.10.0-linux-x64/bin/basalt"
