@@ -36,10 +36,23 @@ Use `clank /rag where do we handle interrupted tool calls?` or type `/rag`
 in a sub-REPL prompt to attach ranked code excerpts before the model sees the
 request. Clanker searches with the prompt text and uses the `GLOBAL` language
 domains of the current Git repo's `.rag` index, including from subdirectories.
-In an indexed repo the model can also call `semantic_grep` on demand. Both use
-the same ask-openai.nvim language server, started on first query and replaced
-when a query targets a different repo. The server uses the existing index and
-the ask-openai.nvim checkout's Python environment.
+`/rag` and the `semantic_grep` shell command use the ask-openai.nvim language
+server, started on first query and replaced when a query targets a different
+repo. The server uses the existing index and the ask-openai.nvim checkout's
+Python environment.
+
+The model-facing search tool is `slop_grep`, available in every repo and
+outside repos. It calls `~/.local/bin/slop_grep` (semantic-grep-lab) as a
+subprocess with `--json --limit N --` before the search terms, a timeout, and
+bounded output citing each match's location (path with line or media
+timestamps), model/modality, score, and excerpt. By default the search passes
+the current Git repo root with `--prefer-root`, so an unindexed root falls
+back to all roots globally. Tool parameters select options explicitly:
+`model`/`reranker` (`jina` or `qwen`, mapped to `/rj`//`/rq`), `domain`,
+`kind` (`text`/`image`/`video`/`audio`/`fused`), `root` (a configured alias
+or `"global"` to skip the root filter; never a path), and `traces` for the
+isolated trace collection. The query itself is plain text: flags, slash
+options, and `/traces` cannot be smuggled through it.
 
 For a blind critique of a saved trace, press `C` in `browse_traces`.
 

@@ -150,7 +150,8 @@ def test_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkey
     (tmp_path / ".rag").mkdir()
     queries = []
 
-    def retrieve(root, query, instruct=rag.DEFAULT_INSTRUCTION, *, domain="GLOBAL"):
+    def retrieve(root, query, instruct=rag.DEFAULT_INSTRUCTION, *, domain="GLOBAL",
+                 trace_source="semantic-grep-cli"):
         queries.append((root, query, instruct, domain))
         return "result.py:1-3\nRelevant code"
 

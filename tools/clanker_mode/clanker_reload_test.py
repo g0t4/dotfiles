@@ -180,7 +180,7 @@ def test_reloaded_tool_definition_and_behavior_take_effect_next_turn(
 
     assert mode_now.get_model is profiles_now.get_model
     assert mode_now.resolve_profile is profiles_now.resolve_profile
-    assert mode_now.indexed_repo is retrieval_now.indexed_repo
+    assert mode_now.make_slop_grep_tool is retrieval_now.make_slop_grep_tool
     assert wes_path_count() == wes_count, "reload stacked another wes_package path"
     records = read_records(session.path)
     assert [r["type"] for r in records].count("turn_start") == 2

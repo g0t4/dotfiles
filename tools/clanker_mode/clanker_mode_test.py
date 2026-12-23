@@ -64,6 +64,7 @@ def test_agent_tool_roundtrip_and_trace(shell, tmp_path, monkeypatch):
                 "execute_in_current_xonsh",
                 "apply_patch",
                 "fetch",
+                "slop_grep",
                 "begin_investigation",
                 "conclude_investigation",
             }
@@ -548,6 +549,7 @@ def test_agent_queues_command_without_running_it(shell, tmp_path, monkeypatch):
                 "execute_in_current_xonsh",
                 "apply_patch",
                 "fetch",
+                "slop_grep",
                 "begin_investigation",
                 "conclude_investigation",
             }

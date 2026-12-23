@@ -17,7 +17,7 @@ def lookup(key: str):
 @pytest.mark.parametrize("automatic", [False, True])
 def test_live_context(shell, tmp_path, monkeypatch, automatic, profile):
     monkeypatch.setattr(cm, "make_shell_tool", lambda xsh: lookup)
-    monkeypatch.setattr(cm, "indexed_repo", lambda: None)
+    # slop_grep is registered unconditionally now; the Reader below filters it out.
     monkeypatch.setattr(cm, "apply_patch", lookup)
     from wes.ai import web
 

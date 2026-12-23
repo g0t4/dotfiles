@@ -1,3 +1,4 @@
+import pytest
 from types import SimpleNamespace
 
 from prompt_toolkit.document import Document
@@ -55,18 +56,13 @@ def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
     assert expanded.startswith("Where is the entry point?\n\n")
     assert expanded.endswith("result.py:1-3\nrelevant code")
     assert len(servers[0].requests) == 1
-
-    tool = rag.make_semantic_grep_tool(rag.indexed_repo())
-    assert "result.py:1-3" in tool.invoke({"query": "follow-up", "instruct": "Find the CLI"})
-    assert len(servers) == 1
     assert [request["query"] for request in servers[0].requests] == [
-        "Where is the entry point?", "follow-up",
+        "Where is the entry point?",
     ]
     assert [request["trace_source"] for request in servers[0].requests] == [
-        "clanker-rag", "clanker-agent-tool",
+        "clanker-rag",
     ]
     assert all(request["domains"] == "GLOBAL" for request in servers[0].requests)
-    assert servers[0].requests[1]["instruct"] == "Find the CLI"
 
     monkeypatch.chdir(roots[1])
     assert rag.semantic_grep_command(["CLI", "Find dispatch", "--domain", "py"]) == 0
@@ -79,6 +75,126 @@ def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
     assert "domains" not in request
 
 
+def test_slop_grep_argv_scoping_and_smuggling_guards(tmp_path):
+    # Default scope: prefer-root with fallback handled by the CLI.
+    assert rag.slop_grep_argv("find dispatch", 5, prefer_root=tmp_path) == [
+        "--json", "--limit", "5", "--prefer-root", str(tmp_path), "--", "find dispatch",
+    ]
+    # root="global" skips the root filter entirely.
+    assert rag.slop_grep_argv("find dispatch", 5, root="global") == [
+        "--json", "--limit", "5", "--", "find dispatch",
+    ]
+    # Options come only from validated parameters, before "--".
+    assert rag.slop_grep_argv("blue square", 3, options=("/video", "/domain:py"),
+                              root="global") == [
+        "--json", "--limit", "3", "--", "/video", "/domain:py", "blue square",
+    ]
+    # traces selects the separate collection before "--".
+    assert rag.slop_grep_argv("context overflow", 2, traces=True, root="global") == [
+        "--json", "--traces", "--limit", "2", "--", "context overflow",
+    ]
+    # Explicit aliases become /root:ALIAS after --, resolved by the CLI.
+    assert rag.slop_grep_argv("badge", 3, root="m2", options=("/video",)) == [
+        "--json", "--limit", "3", "--", "/root:m2", "/video", "badge",
+    ]
+    # Queries starting with / or - cannot smuggle options or flags.
+    for bad in ("/traces leak", "--json query", "-l query"):
+        with pytest.raises(rag.RetrievalError):
+            rag.slop_grep_argv(bad, 5, root="global")
+    # Interior slash words are plain text, not parsed options.
+    assert rag.slop_grep_argv("video /traces query", 5, root="global")[-1] == "video /traces query"
+    with pytest.raises(rag.RetrievalError):
+        rag.slop_grep_argv("query", 0, root="global")
+    with pytest.raises(rag.RetrievalError):
+        rag.slop_grep_argv("query", rag.SLOP_GREP_MAX_LIMIT + 1, root="global")
+    with pytest.raises(rag.RetrievalError):
+        rag.slop_grep_argv("query", 5, root="/tmp/escape")
+    with pytest.raises(rag.RetrievalError):
+        rag.slop_grep_argv("", 5)
+
+
+def test_slop_grep_tool_options_and_root_preference(monkeypatch, tmp_path):
+    import json
+
+    calls = []
+
+    class Completed:
+        returncode = 0
+        stdout = json.dumps([{
+            "root": "/somewhere", "path": "clip.mp4", "start": 10.0, "end": 20.0,
+            "text": "   a   notification   badge  \nmore ", "score": 0.62,
+            "model": "jina", "modality": "video",
+        }])
+        stderr = ""
+
+    monkeypatch.setattr(rag.subprocess, "run", lambda argv, **kw: (calls.append(argv), Completed())[1])
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").touch()
+    tool = rag.make_slop_grep_tool()
+
+    out = tool.invoke({"query": "badge", "kind": "video", "model": "qwen",
+                       "reranker": "jina", "domain": "py"})
+    argv = calls[-1][1:]
+    assert str(tmp_path) in argv  # --prefer-root VALUE
+    assert argv[argv.index("--prefer-root") + 1] == str(tmp_path)
+    assert set(("/qwen", "/video", "/domain:py")) <= set(argv)
+    assert argv[-1] == "badge"
+    assert "--" in argv and argv.index("--") < argv.index("/qwen")
+    assert "/somewhere/clip.mp4 @10.0-20.0s [jina/video 0.620]" in out
+    assert "a notification badge more" in out
+
+    # root="global" skips the root filter; paths and unsafe aliases are refused.
+    tool.invoke({"query": "badge", "root": "global"})
+    assert "--prefer-root" not in calls[-1][1:]
+    assert "/root:" not in calls[-1][1:]
+    tool.invoke({"query": "badge", "root": "m2"})
+    assert "/root:m2" in calls[-1][1:]
+    assert "alias" in tool.invoke({"query": "badge", "root": "/etc"})
+    assert "alias" in tool.invoke({"query": "badge", "root": "a/b"})
+
+    # traces are only searched with explicit opt-in.
+    tool.invoke({"query": "badge"})
+    assert "--traces" not in calls[-1][1:]
+    tool.invoke({"query": "badge", "traces": True})
+    assert "--traces" in calls[-1][1:] and calls[-1][1:].index("--traces") < calls[-1][1:].index("--")
+
+    # The query cannot smuggle options.
+    assert "plain text" in tool.invoke({"query": "/traces badge"})
+    assert "plain text" in tool.invoke({"query": "--json badge"})
+
+
+def test_slop_grep_reports_clear_failures(monkeypatch):
+    import subprocess
+
+    tool = rag.make_slop_grep_tool()
+    monkeypatch.setattr(rag.subprocess, "run",
+                        lambda *a, **kw: (_ for _ in ()).throw(
+                            subprocess.TimeoutExpired(cmd="slop_grep", timeout=1)))
+    assert "timed out" in tool.invoke({"query": "q"})
+
+    class Completed:
+        returncode = 1
+        stdout = ""
+        stderr = "Unknown search root: nope"
+
+    monkeypatch.setattr(rag.subprocess, "run", lambda *a, **kw: Completed())
+    assert "slop_grep failed: Unknown search root: nope" in tool.invoke({"query": "q"})
+
+    def missing(*a, **kw):
+        raise FileNotFoundError()
+
+    monkeypatch.setattr(rag.subprocess, "run", missing)
+    assert "not installed" in tool.invoke({"query": "q"})
+
+    class BadJson:
+        returncode = 0
+        stdout = "not json"
+        stderr = ""
+
+    monkeypatch.setattr(rag.subprocess, "run", lambda *a, **kw: BadJson())
+    assert "invalid JSON" in tool.invoke({"query": "q"})
+
+
 def test_rag_without_index_continues_prompt(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     errors = []
@@ -86,41 +202,62 @@ def test_rag_without_index_continues_prompt(tmp_path, monkeypatch):
     assert errors == ["/rag unavailable: The current Git repo needs a .rag index"]
 
 
-def test_indexed_turn_exposes_semantic_grep_to_model(shell, tmp_path, monkeypatch):
+def test_turn_exposes_slop_grep_tool_to_model_everywhere(shell, tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
     from langchain_core.messages import AIMessage
 
     from clanker_mode import run_agent
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".git").touch()
-    (tmp_path / ".rag").mkdir()
-    queries = []
+    calls = []
 
-    def retrieve(root, query, instruct, *, trace_source):
-        queries.append((root, query, instruct, trace_source))
-        return "result.py:1-3\nRelevant code"
+    class Completed:
+        def __init__(self, rows):
+            self.returncode = 0
+            self.stdout = json.dumps(rows)
+            self.stderr = ""
 
-    monkeypatch.setattr(rag, "retrieve", retrieve)
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return Completed([{
+            "root": str(tmp_path), "path": "result.py", "line": 3, "end_line": 3,
+            "text": "def dispatch(): ...", "score": 0.71, "model": "jina",
+        }])
+
+    monkeypatch.setattr(rag.subprocess, "run", fake_run)
 
     class Model:
         def bind_tools(self, tools):
-            assert any(tool["function"]["name"] == "semantic_grep" for tool in tools)
+            assert any(tool["function"]["name"] == "slop_grep" for tool in tools)
+            assert not any(tool["function"]["name"] == "semantic_grep" for tool in tools)
             return self
 
         def invoke(self, messages):
             if messages[-1].type == "human":
                 return AIMessage(content="", tool_calls=[{
                     "id": "search",
-                    "name": "semantic_grep",
+                    "name": "slop_grep",
                     "args": {"query": "find dispatch"},
                 }])
-            assert messages[-1].content == "result.py:1-3\nRelevant code"
+            content = messages[-1].content
+            assert f"{tmp_path}/result.py:3 [jina 0.710]" in content
+            assert "def dispatch(): ..." in content
             return AIMessage(content="Found dispatch.")
 
+    # Works in a Git repo (prefer-root scoped) and outside one (no scope).
     assert run_agent("Find the entry point", shell, model=Model(), trace_dir=tmp_path) == "Found dispatch."
-    assert queries == [(
-        tmp_path, "find dispatch", rag.DEFAULT_INSTRUCTION, "clanker-agent-tool",
-    )]
+    argv = calls[0][1:]
+    assert argv[:3] == ["--json", "--limit", "5"]
+    assert argv[3:] == ["--prefer-root", str(tmp_path), "--", "find dispatch"]
+
+    import os
+    monkeypatch.chdir(os.sep)
+    assert run_agent("again", shell, model=Model(), trace_dir=tmp_path) == "Found dispatch."
+    assert "--prefer-root" not in calls[1][1:]
+    assert calls[1][1:][-1] == "find dispatch"
 
 
 def test_terminal_highlights_each_snippet_by_filename(monkeypatch):

@@ -27,7 +27,7 @@ from clanker_profiles import (
 )
 from clanker_grep import GREP_HINT, recursive_option
 from clanker_investigation import Investigation
-from clanker_retrieval import indexed_repo, make_semantic_grep_tool
+from clanker_retrieval import make_slop_grep_tool
 from clanker_session import Session, get_session
 from clanker_stream import StreamingRound
 
@@ -452,9 +452,8 @@ def run_agent(
         tools = {t.name: t for t in (shell_tool, patch_tool, fetch)}
         if not automatic:
             tools.update(investigation.tools)
-        if root := indexed_repo():
-            semantic_grep = make_semantic_grep_tool(root)
-            tools[semantic_grep.name] = semantic_grep
+        slop = make_slop_grep_tool()
+        tools[slop.name] = slop
         if pair:
             tools.update({t.name: t for t in pair.tools()})
         definitions = [
