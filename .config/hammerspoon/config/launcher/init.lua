@@ -2450,7 +2450,7 @@ local function onChoice(choice)
         -- Reveal in Finder
         revealInFinder(choice.path)
     else
-        if (choice.grepLine or choice.grepStart) and require("config.launcher.semantic").open(choice) then return end
+        if choice.grepStart and require("config.launcher.semantic").open(choice) then return end
         -- Open with default app (directories open in Finder, focused tab)
         openPath(choice.path)
     end

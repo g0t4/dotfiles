@@ -19,7 +19,7 @@ function M.choice(hit)
         text = preview ~= "" and preview or ((hit.path:match("[^/]+$") or hit.path) .. pos),
         subText = "⌥→ Info  ·  " .. model .. "  ·  " .. (hit.root:match("[^/]+$") or hit.root) .. "/" .. hit.path .. pos,
         path = path, image = image or hs.image.iconForFile(path),
-        grepHit = metadata, grepLine = hit.line, grepStart = hit.start,
+        grepHit = metadata, grepStart = hit.start,
     }
 end
 
@@ -59,15 +59,11 @@ function M.search(query, id, callback)
 end
 
 function M.open(choice)
-    local cmd, args
-    if choice.grepStart then
-        cmd = home .. "/.nix-profile/bin/mpv"
-        args = {"--start=" .. choice.grepStart, "--", choice.path}
-    elseif choice.grepLine then
-        cmd = "/Applications/Zed.app/Contents/MacOS/cli"
-        args = {choice.path .. ":" .. choice.grepLine}
-    end
-    if not cmd or not hs.fs.attributes(cmd) then return false end
+    -- Text and images fall through to the launcher's default file handler.
+    if not choice.grepStart then return false end
+    local cmd = home .. "/.nix-profile/bin/mpv"
+    local args = {"--start=" .. choice.grepStart, "--", choice.path}
+    if not hs.fs.attributes(cmd) then return false end
     local task
     task = hs.task.new(cmd, function(code)
         running[task] = nil
