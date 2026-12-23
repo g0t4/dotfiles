@@ -14,6 +14,8 @@ local currentSearchId = 0  -- Track current search across all searchers
 local MAX_RESULTS = 30
 
 -- LLM WebView state (for rendering AI responses as markdown)
+local browserResponse = require("config.launcher.browser_response")
+local llmFinished = false
 local llmWebView = nil
 local llmWebViewReady = false
 local llmCurrentQuery = ""
@@ -438,6 +440,8 @@ local function getLLMWebViewHTML()
     var thinkingFrames = ['⠋','⠙','⠹','⠸','⠼','⠴','⠦','⠧','⠇','⠏'];
 
     function setQuery(q) {
+      streaming = true;
+      document.getElementById('content').textContent = '';
       document.getElementById('header').textContent = '💬 ' + q;
     }
 
@@ -471,6 +475,7 @@ local function getLLMWebViewHTML()
       streaming = false;
       hideThinking();
       document.querySelectorAll('.cursor').forEach(function(c) { c.remove(); });
+      const snapshot = ]=] .. browserResponse.capture .. [=[;
       // innerHTML doesn't execute scripts; re-create them so they run
       document.getElementById('content').querySelectorAll('script').forEach(function(s) {
         var t = document.createElement('script');
@@ -478,6 +483,7 @@ local function getLLMWebViewHTML()
         t.textContent = s.textContent;
         s.parentNode.replaceChild(t, s);
       });
+      return snapshot;
     }
 
     // TODO: support multiple parallel generations — each generation gets its own card/section,
@@ -501,7 +507,19 @@ local function pushLLMContent()
     llmWebView:evaluateJavaScript(js)
 end
 
+local function finishLLM()
+    if not llmWebView or not llmWebViewReady or not llmFinished then return end
+    local view, id = llmWebView, currentSearchId
+    view:evaluateJavaScript("setComplete()", function(html)
+        if view == llmWebView and id == currentSearchId and llmCurrentResponse ~= "" then
+            browserResponse.ready(html)
+        end
+    end)
+end
+
 local function closeLLMWebView()
+    browserResponse.reset()
+    llmFinished = false
     if llmWebView then
         llmWebView:delete()
         llmWebView = nil
@@ -558,12 +576,21 @@ local function createOrUpdateLLMWebView()
 
     llmWebView = hs.webview.new({x=x, y=y, w=w, h=h})
     llmWebView:windowStyle(mask)
+    browserResponse.attach(llmWebView)
+    llmWebView:windowCallback(function(action, view)
+        if action == "closing" and view == llmWebView then
+            llmWebView = nil
+            llmWebViewReady = false
+            browserResponse.reset()
+        end
+    end)
     llmWebView:level(hs.drawing.windowLevels.floating)
     llmWebView:navigationCallback(function(action, view)
         if action == "didFinishNavigation" then
             llmWebViewReady = true
             view:evaluateJavaScript(string.format("setQuery(%s)", jsStr(llmCurrentQuery)))
             pushLLMContent()
+            finishLLM()
         end
     end)
     llmWebView:html(getLLMWebViewHTML())
@@ -581,6 +608,8 @@ local function handleLLM(query, searchId, callback)
     end
 
     -- Open WebView and collapse chooser to input bar only
+    browserResponse.reset()
+    llmFinished = false
     llmCurrentQuery = query
     llmCurrentResponse = ""
     llmIsThinking = false
@@ -619,9 +648,8 @@ local function handleLLM(query, searchId, callback)
             llmCurrentResponse = "*Error connecting to LLM server*\n\n```\n" .. (stdErr or "Unknown") .. "\n```"
             llmIsThinking = false
         end
-        if llmWebView and llmWebViewReady then
-            llmWebView:evaluateJavaScript("setComplete()")
-        end
+        llmFinished = true
+        finishLLM()
     end, function(_, stdOut, _)
         if searchId ~= currentSearchId then return false end
         buffer = buffer .. stdOut

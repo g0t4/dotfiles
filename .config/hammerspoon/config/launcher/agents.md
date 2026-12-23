@@ -127,7 +127,11 @@ serving as a prototype for a future custom launcher UI.
 5. When streaming completes, `setComplete()` is called in the page JS; it removes
    the blinking cursor and **re-executes any `<script>` tags** found in the
    rendered content (browsers don't run scripts injected via `innerHTML`).
-6. Dismissing the launcher (escape or any `onChoice` call) invokes
+6. After streaming, **Open in browser** (⇧⌘O) saves a temporary HTML file
+   and opens it in the default browser. A single HTML or SVG fence runs as
+   an example, including its scripts. Other responses keep the rendered body.
+   Use Save As in the browser to keep a permanent copy.
+7. Dismissing the launcher (escape or any `onChoice` call) invokes
    `currentCancelFunc()` → terminates curl + calls `closeLLMWebView()` →
    deletes the webview and restores `chooser:rows(10)`.
 
