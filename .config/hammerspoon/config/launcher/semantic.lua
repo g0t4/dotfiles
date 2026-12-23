@@ -10,7 +10,7 @@ function M.choice(hit)
     local preview = (hit.text or ""):gsub("%s+", " "):gsub("^ ", "")
     local pos = hit.line and (":" .. hit.line) or ""
     if hit.start then pos = string.format("  %g–%gs", hit.start, hit["end"]) end
-    local model = hit.model .. (hit.reranker and (" → " .. hit.reranker) or "")
+    local model = hit.model .. (hit.modality and (" /" .. hit.modality) or "") .. (hit.reranker and (" → " .. hit.reranker) or "")
     local image
     if hit.kind ~= "text" then
         image = hs.image.imageFromPath(home .. "/.cache/semantic-grep-lab/thumbs/" .. hit.id .. ".jpg")
@@ -26,7 +26,7 @@ end
 function M.search(query, id, callback)
     local timer, task, cancelled
     local function status(text)
-        callback(id, {{text = text, subText = "sg green triangle   ·   /image   /video   /domain:py   /rj   /rq   /test"}})
+        callback(id, {{text = text, subText = "sg green triangle   ·   /video   /audio   /fused   /image   /domain:py   /rj   /rq   /test"}})
     end
     if not query:find("%S") then
         status("Search indexed files with slop_grep")

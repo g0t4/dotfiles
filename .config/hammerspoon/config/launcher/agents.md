@@ -277,6 +277,9 @@ source attribution are labelled as predating source tracking.
 
 ## Semantic search
 
+Use `sg /video funnel` for frames, `sg /audio urgency levels` for sound or
+`sg /fused alert badges` for both. Audio and fused require enriched clips.
+
 Option+Space, then type `sg green triangle`, `sg /video blue square` or
 `sg /rj clanker mode overrides for cat command`. Full prefixes `slop_grep `
 and `semantic_grep ` also work. Requires the optional ~/.local/bin/slop_grep

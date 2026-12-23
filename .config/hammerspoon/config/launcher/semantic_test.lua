@@ -26,6 +26,11 @@ assert(latest.grepHit.line == 9 and not m.open(latest))
 assert(args[1] == "--json") -- no editor task launched
 local video = m.choice({root="/a",path="movie.mov",kind="video",id="abc",model="jina", start=0,["end"]=10})
 assert(video.image=="thumbnail" and m.open(video) and args[1]=="--start=0")
+for _, mode in ipairs({"video", "audio", "fused"}) do
+    local choice = m.choice({root="/a",path="movie.mov",kind="video",id="abc",model="jina",modality=mode,start=7.63,["end"]=10})
+    assert(choice.subText:find("/" .. mode, 1, true) and choice.grepHit.modality == mode)
+    assert(m.open(choice) and args[1] == "--start=7.63")
+end
 local panel = dofile(".config/hammerspoon/config/launcher/semantic_panel.lua")
 assert(latest.grepHit.text == nil)
 local html = panel.html({path="<script>", model="jina", start=10, ["end"]=20, score=0.1234, is_test=false}, 2)
