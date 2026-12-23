@@ -4,6 +4,8 @@ local home = os.getenv("HOME")
 local running = {}
 
 function M.choice(hit)
+    local metadata = {}
+    for k, v in pairs(hit) do if k ~= "text" then metadata[k] = v end end
     local path = hit.root .. "/" .. hit.path
     local preview = (hit.text or ""):gsub("%s+", " "):gsub("^ ", "")
     local pos = hit.line and (":" .. hit.line) or ""
@@ -15,9 +17,9 @@ function M.choice(hit)
     end
     return {
         text = preview ~= "" and preview or ((hit.path:match("[^/]+$") or hit.path) .. pos),
-        subText = model .. "  ·  " .. (hit.root:match("[^/]+$") or hit.root) .. "/" .. hit.path .. pos,
+        subText = "⌥→ Info  ·  " .. model .. "  ·  " .. (hit.root:match("[^/]+$") or hit.root) .. "/" .. hit.path .. pos,
         path = path, image = image or hs.image.iconForFile(path),
-        grepLine = hit.line, grepStart = hit.start,
+        grepHit = metadata, grepLine = hit.line, grepStart = hit.start,
     }
 end
 

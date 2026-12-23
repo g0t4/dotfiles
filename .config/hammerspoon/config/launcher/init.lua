@@ -1964,6 +1964,7 @@ local function searchDefault(query, thisSearchId)
 end
 
 local function onQueryChange(query)
+    require("config.launcher.semantic_panel").close()
     if voice.busy() and voicePreview and query == voicePreview then return end
     voicePreview = nil
     voice.cancel()
@@ -2156,6 +2157,7 @@ local selectionModifiers = nil
 
 -- Delete active hotkeys
 local function deleteActiveHotkeys()
+    require("config.launcher.semantic_panel").close()
     voice.cancel()
     voicePreview = nil
     resetVoiceQuery = resetVoiceQuery or dictated
@@ -2479,6 +2481,10 @@ function M.show()
             if voice.busy() and (event:getKeyCode() == 36 or event:getKeyCode() == 76) then
                 voice.stop()
                 return true
+            end
+            local code, flags = event:getKeyCode(), event:getFlags()
+            if (code == 123 or code == 124) and flags.alt and not (flags.cmd or flags.ctrl or flags.shift) then
+                return require("config.launcher.semantic_panel").toggle(chooser, code == 124)
             end
             if event:getKeyCode() == 48 then -- Tab
                 if handleTabCompletion() then

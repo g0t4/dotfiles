@@ -279,3 +279,5 @@ and `semantic_grep ` also work. Requires the optional ~/.local/bin/slop_grep
 provider. Return opens text at the chunk line in Zed, video at the clip start
 in mpv, or the default app otherwise. Existing copy and reveal modifiers apply.
 Test with `lua .config/hammerspoon/config/launcher/semantic_test.lua` from dotfiles.
+
+With an sg result selected, press ⌥→ to toggle the metadata inspector. Up and Down follow results. ⌥← closes the panel. Editing the query also closes it.
