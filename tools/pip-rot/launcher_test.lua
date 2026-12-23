@@ -1,3 +1,4 @@
+package.path = './.config/hammerspoon/?.lua;' .. package.path
 local noop = function() end
 local log = setmetatable({}, {__index = function() return noop end})
 package.loaded['config.logs'] = {launcher=function() return log end, hammerspoons=function() return log end}
@@ -20,6 +21,8 @@ setmetatable(chooser, {__index=function(_, key)
 end})
 local shortcuts = {}
 hs = {
+    configdir="/test", fs={attributes=noop}, geometry={point=noop},
+    screen={mainScreen=function() return {frame=function() return {x=0,y=0,w=1440,h=900} end} end},
     shutdownCallback=function() previousShutdownCalled=previousShutdownCalled+1 end,
     image={imageFromName=noop, imageFromPath=noop},
     osascript={applescript=function(script) launched="finder"; return true, nil end},
