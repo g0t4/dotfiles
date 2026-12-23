@@ -14,6 +14,7 @@ from clanker_saved import SavedConversations
 ROOT_COMMANDS = {
     "manage": "Saved context and conversation controls",
     "--auto-investigate": "Automatically isolate tool work [on|off]",
+    "--rsi": "Open the gold self-improvement prompt (visual only)",
     "--pair": "Pair with a Neovim PID",
     "--profile": "Choose a model profile",
     "--retry": "Retry last turn in a separate conversation",

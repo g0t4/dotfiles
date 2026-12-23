@@ -1023,3 +1023,14 @@ def test_clanker_allows_nested_plain_grep(shell, tmp_path, monkeypatch):
     result = make_shell_tool(shell).invoke({"code": """import subprocess
 print(subprocess.check_output(['grep', '-n', 'needle', 'match'], text=True), end='')"""})
     assert result == "1:needle\n"
+
+
+def test_gold_rsi_prompt_is_opt_in():
+    from prompt_toolkit.formatted_text import fragment_list_to_text, to_formatted_text
+    from clanker_mode import repl_prompt
+
+    plain = to_formatted_text(repl_prompt("test"))
+    gold = to_formatted_text(repl_prompt("a&b", rsi=True))
+    assert fragment_list_to_text(plain) == "🐷🖕 clank [test] › "
+    assert fragment_list_to_text(gold) == "✦ Clanker  RSI  [a&b] › "
+    assert any("#ffcb48" in style for style, _ in gold)

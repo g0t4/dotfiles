@@ -19,6 +19,10 @@ only after the current turn is complete; entering `clank` again resumes the same
 in-shell conversation. `/rollback`, `/clear`, `/trace`, and `/exit` are available
 at the idle sub-REPL prompt.
 
+Run `clank --rsi` for a gold prompt during self-improvement experiments.
+It uses the same conversation, profile and permissions. This is a visual cue only.
+Exit and run `clank` to return to the usual prompt.
+
 Attach skills by typing a standalone `/name` anywhere in a prompt, for example
 `clank! /check_your_work review this diff`. Type `/` and press Tab in `clank`,
 `clank!`, or the sub-REPL to discover attachments. Clanker reads the selected

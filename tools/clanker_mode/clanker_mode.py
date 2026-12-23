@@ -614,6 +614,19 @@ def retry_agent(xsh, session, profile, **kwargs):
         session.active = False
 
 
+def repl_prompt(profile, *, rsi=False):
+    from prompt_toolkit.formatted_text import HTML
+
+    if rsi:
+        return HTML(
+            '<style fg="#d99925">✦ </style>'
+            '<b><style fg="#ffcb48">Clanker </style>'
+            '<style fg="#fff1ac" bg="#694000"> RSI </style></b>'
+            '<style fg="#edba5a"> [{}] </style><b fg="#ffdf76">› </b>'
+        ).format(profile)
+    return HTML("<ansiyellow>🐷🖕 clank [{}] › </ansiyellow>").format(profile)
+
+
 def clank(args, stdin=None, stdout=None, stderr=None):
     """Ask once, or enter Clanker's conversational sub-REPL with bare clank."""
     import sys
@@ -658,6 +671,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
             "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
+            "--rsi opens the gold self-improvement prompt in this session (visual only).\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
             "Type / and press Tab to discover prompt attachments, including /rag.\n"
             "Bare clank opens a sub-REPL; Ctrl+D exits. Clanker Mode can inspect "
@@ -766,6 +780,9 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         from clanker_display import TurnDisplay, assistant_panel, assistant_title
         from clanker_steering import TerminalSteering
 
+        rsi = args == ["--rsi"]
+        if rsi:
+            args = []
         review_context = None
         if args[:1] == ["--review-context"]:
             if len(args) != 2:
@@ -902,7 +919,6 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             return 1
 
         from prompt_toolkit import PromptSession
-        from prompt_toolkit.formatted_text import HTML
 
         from clanker_completion import ClankerReplCompleter
         from clanker_voice import PrivateDictation
@@ -919,9 +935,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         async def read_prompt():
             try:
                 return await repl.prompt_async(
-                    HTML("<ansiyellow>🐷🖕 clank [{}] › </ansiyellow>").format(
-                        XSH.env.get("CLANKER_PROFILE", DEFAULT_PROFILE)
-                    ),
+                    repl_prompt(XSH.env.get("CLANKER_PROFILE", DEFAULT_PROFILE), rsi=rsi),
                     default=session.pending_prompt,
                 )
             finally:
