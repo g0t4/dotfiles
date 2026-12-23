@@ -55,6 +55,7 @@ abbr('cmn', 'clank manage rename') # cm re[n]ame (b/c I suspect restore might be
 abbr('cml', 'clank manage list')
 abbr('cmc', 'clank manage compact')
 abbr('cmm', 'clank manage messages')
+abbr('cmms', 'clank manage messages --show')
 abbr('cms', 'clank manage save')
 
 
