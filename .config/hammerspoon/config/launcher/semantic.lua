@@ -9,6 +9,7 @@ function M.choice(hit)
     local path = hit.root .. "/" .. hit.path
     local preview = (hit.text or ""):gsub("%s+", " "):gsub("^ ", "")
     local pos = hit.line and (":" .. hit.line) or ""
+    if hit.part then pos = pos .. string.format(" · %d/%d", hit.part, hit.parts) end
     if hit.start then pos = string.format("  %g–%gs", hit.start, hit["end"]) end
     local model = hit.model .. (hit.modality and (" /" .. hit.modality) or "") .. (hit.reranker and (" → " .. hit.reranker) or "")
     local image

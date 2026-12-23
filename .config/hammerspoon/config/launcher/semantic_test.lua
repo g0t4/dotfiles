@@ -73,3 +73,8 @@ for _, height in ipairs({768,1080,1440}) do
     assert(frame.y + frame.h == height+22-8 and preview.y + preview.h < frame.y)
     assert(frame.x == preview.x and frame.w == preview.w and preview.h > 200)
 end
+
+local record = {path="example.jsonl",line=42,part=2,parts=3}
+local expanded = panel.source(record, "first\nsecond")
+assert(expanded:find("JSONL · LINE 42 · PART 2/3"))
+assert(expanded:find("<i>1</i>") and not expanded:find("<i>43</i>"))

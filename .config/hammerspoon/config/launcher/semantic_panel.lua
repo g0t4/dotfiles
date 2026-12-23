@@ -8,6 +8,7 @@ end
 function M.html(hit, rank)
     local pos = hit.start and string.format("%g–%g s", hit.start, hit["end"])
         or (hit.line and ("Lines " .. hit.line .. "–" .. hit.end_line)) or "Whole image"
+    if hit.part then pos = string.format("Line %d · Part %d/%d", hit.line, hit.part, hit.parts) end
     local keys = {}
     for key in pairs(hit) do
         if key ~= "text" then keys[#keys+1] = key end
@@ -35,6 +36,11 @@ local python = os.getenv("HOME") .. "/repos/github/g0t4/dotfiles/.venv/bin/pytho
 
 function M.source(hit, text, highlighted)
     local first = tonumber(hit.line) or 1
+    local title = "INDEXED SOURCE"
+    if hit.part then
+        first = 1
+        title = string.format("JSONL · LINE %d · PART %d/%d", hit.line, hit.part, hit.parts)
+    end
     local lines = {}
     local background = highlighted and highlighted.background or "#141921"
     local foreground = highlighted and highlighted.text or "#e3eaf1"
@@ -49,7 +55,7 @@ function M.source(hit, text, highlighted)
     main{padding:12px 16px 20px 0}main div{display:flex}main div:hover{background:#233145}
     i{color:#8395ae;text-align:right;flex:0 0 5em;margin-right:18px;user-select:none;font-style:normal}
     div>span{white-space:pre-wrap;tab-size:4;overflow-wrap:anywhere;min-width:0}
-    </style><header><b>INDEXED SOURCE</b>]] .. escape(hit.path) .. '</header><main>' .. table.concat(lines) .. '</main>'
+    </style><header><b>]] .. title .. [[</b>]] .. escape(hit.path) .. '</header><main>' .. table.concat(lines) .. '</main>'
 end
 
 local function clearCode()
@@ -81,7 +87,7 @@ local function preview(row, screen)
         if ok and type(result) == "table" and type(result.html) == "string" then
             code:html(M.source(hit, text, result))
         end
-    end, {"-I", "-m", "wes.syntax.web", hit.path})
+    end, {"-I", "-m", "wes.syntax.web", hit.part and "record.json" or hit.path})
     if task then
         highlighter = task
         task:setInput(text)
