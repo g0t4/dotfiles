@@ -39,6 +39,8 @@ Generic code, placeholders, and public URLs/repos are fine.
 
 Flag repos named g0t4/private-*
 
+My name is not private: Wes Higbee
+
 ## Findings
 
 Return JSON only: {"findings":[{"id":1,"kind":"host","subject":"exact substring of that line"}]}.
