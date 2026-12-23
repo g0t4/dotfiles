@@ -61,12 +61,9 @@ def strip_ansi(text: str, *, strip_all: bool = False) -> str:
     return text
 
 
-def main(
-    argv: list[str] | None = None,
-    stdin: Any = sys.stdin,
-    stdout: Any = None,
-) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        prog="plain",
         description="Strip ANSI escape sequences from a file (or stdin).",
         epilog="Without a file argument, reads stdin (e.g. `cat as | plain`).",
     )
@@ -87,6 +84,15 @@ def main(
         action="version",
         version="plain 0.1.0",
     )
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    stdin: Any = sys.stdin,
+    stdout: Any = None,
+) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
     stream = stdout if stdout is not None else sys.stdout
 
