@@ -19,7 +19,7 @@ function M.choice(hit)
         text = preview ~= "" and preview or ((hit.path:match("[^/]+$") or hit.path) .. pos),
         subText = "⌥→ Info  ·  " .. model .. "  ·  " .. (hit.root:match("[^/]+$") or hit.root) .. "/" .. hit.path .. pos,
         path = path, image = image or hs.image.iconForFile(path),
-        grepHit = metadata, grepStart = hit.start,
+        grepHit = metadata, grepStart = hit.start, grepCode = hit.text,
     }
 end
 

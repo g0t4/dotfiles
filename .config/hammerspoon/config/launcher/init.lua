@@ -517,6 +517,7 @@ local function finishLLM()
     end)
 end
 
+local layout = require("config.launcher.layout")
 local function closeLLMWebView()
     browserResponse.reset()
     llmFinished = false
@@ -529,23 +530,10 @@ local function closeLLMWebView()
     llmCurrentResponse = ""
     llmIsThinking = false
     -- Restore chooser results area
-    if chooser then chooser:rows(10) end
-end
-
--- Find the bottom edge of the chooser window so the webview can be placed flush below it
-local function getChooserBottom()
-    local screen = hs.screen.mainScreen():frame()
-    local expectedW = screen.w * 0.60
-    for _, win in ipairs(hs.window.allWindows()) do
-        if win:application():bundleID() == "org.hammerspoon.Hammerspoon" then
-            local f = win:frame()
-            -- Match chooser: ~60% screen width, near top of usable area
-            if math.abs(f.w - expectedW) < 30 and f.y < screen.y + 300 then
-                return f.y + f.h
-            end
-        end
+    if chooser and chooser:rows() == 0 then
+        local _, _, rows = layout.frames(hs.screen.mainScreen():frame())
+        chooser:rows(rows)
     end
-    return screen.y + 80  -- fallback if chooser window not found
 end
 
 local function createOrUpdateLLMWebView()
@@ -562,19 +550,13 @@ local function createOrUpdateLLMWebView()
 
     llmWebViewReady = false
 
-    -- Position flush below the chooser input, matching its width (chooser:width(60))
-    local screen = hs.screen.mainScreen():frame()
-    local w = screen.w * 0.60
-    local x = screen.x + (screen.w - w) / 2
-    local y = getChooserBottom()
-    local h = screen.h * 0.55
-
+    local _, preview = layout.frames(hs.screen.mainScreen():frame())
     local mask = hs.webview.windowMasks.titled
                + hs.webview.windowMasks.closable
                + hs.webview.windowMasks.resizable
                + hs.webview.windowMasks.nonactivating  -- don't steal focus from chooser input
 
-    llmWebView = hs.webview.new({x=x, y=y, w=w, h=h})
+    llmWebView = hs.webview.new(preview)
     llmWebView:windowStyle(mask)
     browserResponse.attach(llmWebView)
     llmWebView:windowCallback(function(action, view)
@@ -2531,7 +2513,9 @@ function M.show()
         resetVoiceQuery = false
         chooser:query("")
     end
-    chooser:show()
+    local frame, _, rows = layout.frames(hs.screen.mainScreen():frame())
+    if chooser:rows() ~= rows then chooser:rows(rows) end
+    chooser:show(hs.geometry.point(frame.x, frame.y))
 end
 
 function M.dictate()

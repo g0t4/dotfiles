@@ -61,3 +61,15 @@ assert(panel.toggle(chooser, false) and deleted == 1)
 assert(panel.toggle(chooser, true) and shown == 2)
 panel.close()
 print("semantic launcher tests passed")
+
+assert(latest.grepCode=="hello\nthere")
+local source = panel.source({path="file<&>.lua",line=9}, "<script>\n\nreturn 1\n")
+assert(source:find("file&lt;&amp;&gt;.lua") and source:find("&lt;script&gt;"))
+assert(source:find("<i>9</i>") and source:find("<i>11</i>"))
+assert(not source:find("<script>"))
+local layout = dofile(".config/hammerspoon/config/launcher/layout.lua")
+for _, height in ipairs({768,1080,1440}) do
+    local frame, preview = layout.frames({x=-1920,y=22,w=1920,h=height})
+    assert(frame.y + frame.h == height+22-8 and preview.y + preview.h < frame.y)
+    assert(frame.x == preview.x and frame.w == preview.w and preview.h > 200)
+end

@@ -30,7 +30,69 @@ function M.html(hit, rank)
         .. string.format(" · %.4f", hit.score) .. "</b><dl>" .. table.concat(rows) .. "</dl>"
 end
 
+local code, highlighter
+local lexers = {
+    py="python", xsh="python", lua="lua", sh="bash", bash="bash", zsh="bash",
+    fish="fish", go="go", rs="rust", js="javascript", ts="typescript", tsx="tsx",
+    swift="swift", java="java", md="markdown", json="json", html="html", css="css",
+    toml="toml", yml="yaml", yaml="yaml", rb="ruby", c="c", cpp="cpp", sql="sql",
+    svelte="html", vim="vim", nix="nix", jsx="jsx",
+}
+
+function M.source(hit, text, highlighted)
+    local first = tonumber(hit.line) or 1
+    local lines = {}
+    local body = (highlighted or escape(text)):gsub("\n$", "")
+    for line in (body .. "\n"):gmatch("(.-)\n") do
+        lines[#lines+1] = '<div><i>' .. (first+#lines) .. '</i><span>' .. line .. '</span></div>'
+    end
+    return [[<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
+    body{margin:0;background:#141921;color:#e3eaf1;font:14px/1.5 Menlo,monospace}
+    header{position:sticky;top:0;padding:12px 18px;background:#1d2631;color:#bed0e7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+    b{color:#81dfc2;margin-right:15px;letter-spacing:1px}
+    main{padding:12px 16px 20px 0}main div{display:flex}main div:hover{background:#233145}
+    i{color:#8395ae;text-align:right;flex:0 0 5em;margin-right:18px;user-select:none;font-style:normal}
+    div>span{white-space:pre-wrap;tab-size:4;overflow-wrap:anywhere;min-width:0}
+    </style><header><b>INDEXED SOURCE</b>]] .. escape(hit.path) .. '</header><main>' .. table.concat(lines) .. '</main>'
+end
+
+local function clearCode()
+    local old = highlighter
+    highlighter = nil
+    if old then old:terminate() end
+    if code then code:delete(); code = nil end
+end
+
+local function preview(row, screen)
+    if not row.grepCode or row.grepCode == "" then clearCode(); return end
+    local hit, text = row.grepHit, row.grepCode
+    if not code then
+        local _, frame = require("config.launcher.layout").frames(screen)
+        code = hs.webview.new(frame)
+        code:windowStyle(hs.webview.windowMasks.nonactivating)
+        code:level(hs.drawing.windowLevels.floating)
+    end
+    if highlighter then highlighter:terminate(); highlighter = nil end
+    code:html(M.source(hit, text))
+    code:show()
+    local lexer = lexers[hit.path:match("%.([%w]+)$")] or lexers[hit.domain]
+    local bin = "/opt/homebrew/bin/pygmentize"
+    if not lexer or not hs.fs.attributes(bin) then return end
+    local task
+    task = hs.task.new(bin, function(status, out)
+        if task ~= highlighter then return end
+        highlighter = nil
+        if code and status == 0 and out ~= "" then code:html(M.source(hit, text, out)) end
+    end, {"-l", lexer, "-f", "html", "-O", "nowrap=True,noclasses=True,style=monokai,stripnl=False,ensurenl=False,encoding=utf-8"})
+    if task then
+        highlighter = task
+        task:setInput(text)
+        if not task:start() then highlighter = nil end
+    end
+end
+
 function M.close()
+    clearCode()
     if timer then timer:stop(); timer = nil end
     if view then view:delete(); view = nil end
     last = nil
@@ -61,6 +123,7 @@ function M.open(chooser)
         if not row or not row.grepHit then M.close(); return end
         last = rank
         view:html(M.html(row.grepHit, rank))
+        preview(row, screen)
     end
     update()
     if view then

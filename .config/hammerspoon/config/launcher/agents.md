@@ -288,3 +288,9 @@ provider. Return opens videos at the clip start in mpv. Other results use macOS
 Test with `lua .config/hammerspoon/config/launcher/semantic_test.lua` from dotfiles.
 
 The metadata inspector opens automatically when sg results arrive and follows Up and Down. ⌥← closes it and ⌥→ reopens it. Editing the query closes it until the next results arrive.
+
+The chooser opens at the bottom of the active screen. Slop Grep text
+results show the indexed chunk with source line numbers above the chooser.
+Local Homebrew pygmentize adds syntax colors asynchronously. Unknown
+languages and missing Pygments fall back to escaped text. The inspector
+shortcuts control both panels. The o command also renders above the chooser.
