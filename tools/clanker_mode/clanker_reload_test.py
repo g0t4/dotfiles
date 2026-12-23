@@ -9,6 +9,7 @@ import shutil
 import sys
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -101,7 +102,6 @@ def reload_now(shell, clanker_pkg):
 
 
 def test_reload_preserves_live_state(shell, clanker_pkg, tmp_path):
-    import clanker_reload
     session = clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
     clanker_pkg.run_agent("first question", shell, model=Reply("first answer"),
                           trace_dir=clanker_pkg.TRACE_DIR)
@@ -134,7 +134,6 @@ def test_reload_preserves_live_state(shell, clanker_pkg, tmp_path):
 def test_reloaded_tool_definition_and_behavior_take_effect_next_turn(
     shell, clanker_pkg, tmp_path
 ):
-    import clanker_reload
     session = clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
     # Bootstrap once with the reload machinery in place.
     first = Reply("done")
@@ -190,7 +189,6 @@ def test_reloaded_tool_definition_and_behavior_take_effect_next_turn(
 def test_syntax_error_then_import_error_keep_previous_behavior(
     shell, clanker_pkg, tmp_path
 ):
-    import clanker_reload
     trace_dir = clanker_pkg.TRACE_DIR
     assert clanker_pkg.run_agent("q", shell, model=Reply("still works"),
                                  trace_dir=trace_dir) == "still works"
@@ -200,7 +198,7 @@ def test_syntax_error_then_import_error_keep_previous_behavior(
 
     # A syntax error: reported, previous behavior stays usable.
     target.write_text("def broken(:\n    pass\n" + original)
-    names, error = reload_now(shell, clanker_pkg)
+    _names, error = reload_now(shell, clanker_pkg)
     assert error is not None and "SyntaxError" in error
     assert callable(clanker_pkg.run_agent)
     assert clanker_pkg.run_agent("after syntax failure", shell, model=Reply("ok"),
@@ -210,14 +208,14 @@ def test_syntax_error_then_import_error_keep_previous_behavior(
     target.write_text(
         "import json\nraise RuntimeError(\"dependency blew up\")\n" + original
     )
-    names, error = reload_now(shell, clanker_pkg)
+    _names, error = reload_now(shell, clanker_pkg)
     assert error is not None
     assert "RuntimeError" in error and "dependency blew up" in error
     assert callable(clanker_pkg.run_agent)
 
     # Fix the edit and reload successfully.
     target.write_text(original)
-    names, error = reload_now(shell, clanker_pkg)
+    _names, error = reload_now(shell, clanker_pkg)
     assert error is None
     assert clanker_pkg.run_agent("after fix", shell, model=Reply("fixed"),
                                  trace_dir=trace_dir) == "fixed"
@@ -242,12 +240,128 @@ def test_reload_refuses_during_an_active_turn(shell, clanker_pkg, tmp_path):
                                  trace_dir=trace_dir) == "done"
     assert refused and "active turn" in refused[0]
     # Between turns, reload works again.
-    names, error = reload_now(shell, clanker_pkg)
+    _names, error = reload_now(shell, clanker_pkg)
     assert error is None
 
 
-def test_prompt_change_affects_fresh_conversations_only(shell, clanker_pkg, tmp_path):
+def test_reload_modules_refuses_mid_turn_even_when_called_directly(
+    shell, clanker_pkg, tmp_path
+):
     import clanker_reload
+    trace_dir = clanker_pkg.TRACE_DIR
+    session = clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
+
+    refused = []
+
+    class MidTurnModel(Reply):
+        def invoke(self, messages):
+            # The lower-level entry point must enforce the rule itself,
+            # not rely on the user-facing wrapper having checked first.
+            try:
+                clanker_reload.reload_modules(["clanker_mode"])
+            except RuntimeError as error:
+                refused.append(str(error))
+            return AIMessage(content="done", response_metadata={"finish_reason": "stop"})
+
+    assert clanker_pkg.run_agent("q", shell, model=MidTurnModel("x"),
+                                 trace_dir=trace_dir) == "done"
+    assert refused and "active turn" in refused[0]
+    # The module was never swapped mid-turn: still the original code object
+    # behavior, and the session finished cleanly.
+    assert session.active is False
+
+
+def test_reload_defaults_to_real_xsh_and_refuses_without_session(
+    shell, clanker_pkg, tmp_path
+):
+    from xonsh.built_ins import XSH
+
+    import clanker_reload
+
+    # Defaulting to the real XSH must not silently skip the guard: the shell
+    # fixture's XSH has no Clanker session, so a bare reload refuses before
+    # mutation instead of reloading unverified.
+    assert XSH is shell
+    with pytest.raises(RuntimeError, match="idle"):
+        clanker_reload.reload_clanker()
+
+    # An injected shell without the session attribute behaves the same.
+    with pytest.raises(RuntimeError, match="idle"):
+        clanker_reload.reload_clanker(SimpleNamespace())
+
+    # With an idle session located, the default path reloads successfully.
+    session = clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
+    session.active = False
+    assert clanker_reload.session_is_idle(session)
+    names, error = clanker_reload.reload_clanker(None, clanker_pkg.TRACE_DIR)
+    assert error is None
+    assert "clanker_mode" in names
+
+
+def test_same_second_same_size_edit_takes_effect(shell, clanker_pkg, tmp_path):
+    """A same-size source edit within one second still re-executes.
+
+    The default import machinery trusts the .pyc when source mtime (seconds)
+    and size match, so a cached bytecode check could serve stale code. The
+    regression guard re-executes source content instead.
+    """
+    import importlib.util
+    import os
+
+    # Attach a session so the idle check can locate the shell.
+    clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
+
+    package = tmp_path / "package"
+    target = package / "clanker_probe.py"
+    old = 'VALUE = "old"\n'
+    edited = 'VALUE = "new"\n'   # identical size
+    edited2 = 'VALUE = "nw!"\n'  # identical size again
+    assert len(old) == len(edited) == len(edited2)
+    stamp = 1000000.0  # one fixed "second"
+
+    target.write_text(old)
+    os.utime(target, (stamp, stamp))
+    import clanker_probe  # noqa: F401  (registers + caches bytecode)
+
+    pyc = Path(importlib.util.cache_from_source(str(target)))
+    if not pyc.exists():
+        pytest.skip("bytecode caching disabled (PYTHONDONTWRITEBYTECODE)")
+    assert sys.modules["clanker_probe"].VALUE == "old"
+
+    # Edit within the same second at the same size: the cached .pyc header
+    # (mtime seconds + size) still matches the source on disk.
+    target.write_text(edited)
+    os.utime(target, (stamp, stamp))
+
+    # 1. Reproduce the naive behavior: a fresh spec load trusts the stat
+    # match and executes the stale cached bytecode.
+    spec = importlib.util.spec_from_file_location("clanker_probe_naive", target)
+    naive = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(naive)
+    assert naive.VALUE == "old", "stale-cache scenario no longer reproduces"
+
+    # 2. The reload path executes source content, not the cache.
+    _names, error = reload_now(shell, clanker_pkg)
+    assert error is None
+    assert sys.modules["clanker_probe"].VALUE == "new"
+
+    # 3. A second same-size edit within the same second also takes effect.
+    target.write_text(edited2)
+    os.utime(target, (stamp, stamp))
+    _names, error = reload_now(shell, clanker_pkg)
+    assert error is None
+    assert sys.modules["clanker_probe"].VALUE == "nw!"
+
+    # 4. Content is genuinely read: a syntax error is still reported even
+    # though the stale cache would have masked nothing here.
+    target.write_text("def broken(:\n    pass\n")
+    os.utime(target, (stamp, stamp))
+    _names, error = reload_now(shell, clanker_pkg)
+    assert error is not None and "SyntaxError" in error
+    assert sys.modules["clanker_probe"].VALUE == "nw!"  # snapshot restored
+
+
+def test_prompt_change_affects_fresh_conversations_only(shell, clanker_pkg, tmp_path):
     prompt = tmp_path / "package" / "system_prompt.md"
     session = clanker_pkg.get_session(shell, clanker_pkg.TRACE_DIR)
     seen = []
@@ -263,7 +377,7 @@ def test_prompt_change_affects_fresh_conversations_only(shell, clanker_pkg, tmp_
     assert "RELOADED-PROMPT-MARKER" not in system_before
 
     prompt.write_text(prompt.read_text() + "\nRELOADED-PROMPT-MARKER\n")
-    names, error = reload_now(shell, clanker_pkg)
+    _names, error = reload_now(shell, clanker_pkg)
     assert error is None
 
     # The existing conversation keeps its original system message.
@@ -303,7 +417,10 @@ def test_clank_reload_command_reports_and_recovers(shell, clanker_pkg, tmp_path)
 
     out = io.StringIO()
     assert run_clank(stdout=out) == 0
-    assert "Reloaded" in out.getvalue()
+    output = out.getvalue()
+    assert "Reloaded" in output
+    # The visible proof names the real, dynamically-read process.
+    assert f"(PID {__import__('os').getpid()})" in output
 
     target = tmp_path / "package" / "clanker_grep.py"
     original = target.read_text()

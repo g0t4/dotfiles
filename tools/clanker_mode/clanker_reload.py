@@ -6,6 +6,7 @@ object (session, profile), not in reloaded module globals. A failed reload
 restores the previous module contents so earlier behavior stays usable.
 """
 
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -63,6 +64,19 @@ def top_level_imports(source):
     return found
 
 
+def source_file(name):
+    """On-disk source path for a module name, or None when it has none.
+
+    Always consults sys.modules: after a reload the module object's __file__
+    may point at a different checkout (tests import from a disposable copy),
+    and the source actually executed comes from sys.path, which is what a
+    fresh import follows.
+    """
+    module = sys.modules.get(name)
+    file = getattr(module, "__file__", None)
+    return file and str(Path(file)) or None
+
+
 def dependency_order(names):
     """Order modules so imported modules reload before importers.
 
@@ -72,9 +86,9 @@ def dependency_order(names):
     """
     sources = {}
     for name in names:
-        module = sys.modules.get(name)
         try:
-            sources[name] = Path(module.__file__).read_text(encoding="utf-8")
+            file = source_file(name)
+            sources[name] = Path(file).read_text(encoding="utf-8") if file else ""
         except (OSError, TypeError):
             sources[name] = ""
     edges = {
@@ -102,13 +116,22 @@ def dependency_order(names):
 def reload_modules(names):
     """Re-execute modules in the given order; restore snapshots on failure.
 
-    importlib.reload mutates the module in place, so each module's namespace
-    is snapshotted first. On any error the remaining modules are still
-    attempted, then every snapshot is restored and the first error is raised,
-    leaving the previous working behavior intact.
-    """
-    import importlib
+    Each module's namespace is mutated in place, so it is snapshotted first.
+    On any error the remaining modules are still attempted, then every
+    snapshot is restored and the first error is raised, leaving the previous
+    working behavior intact.
 
+    The guard runs before any mutation: a direct reload_modules() call during
+    an active turn is refused, not just the user-facing entry points.
+
+    Source content is executed directly instead of importlib.reload: a source
+    edit within the same second and at the same size leaves the cached .pyc
+    appearing current, so the stat-based cache check could serve stale code.
+    These modules are source-only, so plain exec(compile(...)) is enough.
+    """
+    session = locate_session()
+    if session is not None and session.active:
+        raise RuntimeError("Cannot reload Clanker during an active turn")
     snapshots = {}
     failed = None
     for name in names:
@@ -117,7 +140,13 @@ def reload_modules(names):
             continue
         snapshots.setdefault(name, dict(vars(module)))
         try:
-            importlib.reload(module)
+            file = source_file(name)
+            if not file:
+                raise ImportError(f"module {name!r} has no source file")
+            exec(  # noqa: S102 - hot reload executes our own package source
+                compile(Path(file).read_bytes(), str(file), "exec", dont_inherit=True),
+                vars(module),
+            )
         except BaseException as error:
             if failed is None:
                 failed = error
@@ -136,21 +165,53 @@ def error_report(error) -> str:
     return "".join(traceback.format_exception_only(type(error), error)).strip()
 
 
+def locate_session(xsh=None, trace_dir=None):
+    """Return the shell's existing Clanker session, or None when unprovable.
+
+    Defaults to the real XSH. Only an already-attached session proves this
+    is a Clanker shell between turns; a shell that never ran a turn (or an
+    injected test shell without the attribute) cannot be proven idle, so the
+    caller refuses before mutating anything instead of creating a session
+    just to satisfy the check. Ownership and pid are validated exactly as
+    get_session does, but no session is ever created here.
+    """
+    if xsh is None:
+        try:
+            from xonsh.built_ins import XSH as xsh
+        except ImportError:
+            return None
+    session = getattr(xsh, "_clanker_mode_session", None)
+    if session is None:
+        return None
+    if (
+        getattr(session, "owner_ctx", None) is not xsh.ctx
+        or session.pid != os.getpid()
+    ):
+        return None
+    return session
+
+
+def session_is_idle(session):
+    """True only for a real Session that reports itself between turns."""
+    return session is not None and not getattr(session, "active", False)
+
+
 def reload_clanker(xsh=None, trace_dir=None):
     """Hot reload the Clanker package between turns; return (reloaded, error).
 
-    Refuses while a Clanker turn is active so running code cannot be swapped
-    mid-request. With xsh, the live session is located first to enforce that.
+    Defaults to the real Xonsh shell so the between-turn rule is enforced
+    through its live session. Refuses while a Clanker turn is active, and
+    also when no session can be located, because the rule cannot be proven.
+    Tests pass their injected shell explicitly via trace_dir.
     """
-    if xsh is not None:
-        from clanker_session import get_session
-
-        if trace_dir is None:
-            mode = sys.modules.get("clanker_mode")
-            trace_dir = getattr(mode, "TRACE_DIR", None)
-        session = get_session(xsh, trace_dir)
-        if session.active:
-            raise RuntimeError("Cannot reload Clanker during an active turn")
+    session = locate_session(xsh, trace_dir)
+    if session is None:
+        raise RuntimeError(
+            "Cannot verify the shell is idle: no Clanker session found; "
+            "pass xsh (or run from the live shell)"
+        )
+    if not session_is_idle(session):
+        raise RuntimeError("Cannot reload Clanker during an active turn")
     names = dependency_order(clanker_modules())
     try:
         reload_modules(names)
@@ -169,7 +230,8 @@ def reload_clanker_command(xsh, trace_dir=None, *, stdout=None, stderr=None):
         )
         return 1
     print(
-        f"Reloaded {len(names)} Clanker modules: {', '.join(names)}",
+        f"Reloaded {len(names)} Clanker modules (PID {os.getpid()}): "
+        f"{', '.join(names)}",
         file=stdout or sys.stdout,
     )
     return 0

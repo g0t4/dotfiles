@@ -257,12 +257,21 @@ clank --reload   # from the shell
 
 Both take no arguments and run only between turns: a request mid-turn is
 refused, so running code never swaps underneath an in-flight response.
+Reloads default to the real Xonsh shell so the idle check always runs; when
+no session can be located the reload refuses before mutating anything. A
+successful reload prints the process ID, e.g.
+`Reloaded 14 Clanker modules (PID 82344): ...`, so repeated reloads in one
+shell can be told apart from the output itself.
 Modules reload in dependency order, so importers pick up re-executed
 definitions instead of stale `from ... import` references. Live state
 survives because it lives on the Xonsh object — the session, trace file,
 history, selected profile and token counts — not in module globals. A fresh
 conversation picks up prompt changes; an existing conversation keeps its
 original system message.
+
+Reload re-executes module source content directly rather than trusting the
+bytecode cache, so an edit made within the same second as an earlier one —
+even at identical size — cannot be masked by a stale `.pyc`.
 
 A failed reload (for example a syntax error while editing) reports the
 error, restores the previous module contents, and leaves Clanker usable;
