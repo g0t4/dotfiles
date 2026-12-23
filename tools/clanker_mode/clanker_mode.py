@@ -614,6 +614,18 @@ def retry_agent(xsh, session, profile, **kwargs):
         session.active = False
 
 
+def reload_clanker_command(xsh, trace_dir=None, *, stdout=None, stderr=None):
+    """Run the reload implementation imported at call time.
+
+    The local import resolves clanker_reload fresh on every call: the first
+    /reload may run before anything else imported it, and a reloaded
+    implementation handles later reloads even while this one dispatches.
+    """
+    from clanker_reload import reload_clanker_command as run_reload
+
+    return run_reload(xsh, trace_dir, stdout=stdout, stderr=stderr)
+
+
 def repl_prompt(profile, *, rsi=False):
     from prompt_toolkit.formatted_text import HTML
 
@@ -670,6 +682,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             f"{messages_help}\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
+            "--reload re-executes Clanker's own modules from disk; live state survives.\n"
             "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
             "--rsi opens the gold self-improvement prompt in this session (visual only).\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
@@ -728,6 +741,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 file=stdout,
             )
             return 0
+        if args == ["--reload"]:
+            return reload_clanker_command(XSH, stdout=stdout, stderr=stderr)
         if args and args[0] == "--save":
             snapshot = saved.save(session, " ".join(args[1:]).strip() or None)
             print(f"Saved Clanker conversation: {snapshot['title']}", file=stdout)
@@ -962,7 +977,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /pair PID, /exit. Ctrl+D exits.",
+                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /reload, /pair PID, /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)
@@ -973,6 +988,14 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                     enter_pair(value.split())
                 except Exception as error:
                     print(f"Clanker: {error}", file=stderr or sys.stderr)
+                continue
+            if control == "/reload":
+                if value.strip():
+                    print("Clanker: /reload takes no arguments.", file=stderr or sys.stderr)
+                    continue
+                # reload_clanker_command imports the implementation at call
+                # time, so the freshly reloaded code handles later reloads.
+                reload_clanker_command(XSH, stdout=stdout, stderr=stderr)
                 continue
             if control in {"/profile", "/retry", "/auto-investigate"}:
                 arguments = [f"--{control[1:]}", *value.split()]

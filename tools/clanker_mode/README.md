@@ -245,6 +245,31 @@ to verify its answer. A second premature answer ends the turn with an error.
 The usual round limit still applies. If the turn ends before the model concludes, all messages
 remain in context and the next turn starts with no investigation open.
 
+## Hot reload (`/reload`)
+
+Clanker can re-execute its own loaded modules from disk without restarting
+Xonsh:
+
+```xonsh
+clank --reload   # from the shell
+/reload          # in the sub-REPL
+```
+
+Both take no arguments and run only between turns: a request mid-turn is
+refused, so running code never swaps underneath an in-flight response.
+Modules reload in dependency order, so importers pick up re-executed
+definitions instead of stale `from ... import` references. Live state
+survives because it lives on the Xonsh object — the session, trace file,
+history, selected profile and token counts — not in module globals. A fresh
+conversation picks up prompt changes; an existing conversation keeps its
+original system message.
+
+A failed reload (for example a syntax error while editing) reports the
+error, restores the previous module contents, and leaves Clanker usable;
+fix the edit and reload again. Regression tests live in
+`clanker_reload_test.py`; the disposable real-Xonsh proof is
+`evals/reload_proof.py`.
+
 ## Saved conversations and compaction
 
 Infrequent context controls live under `clank manage`; `cm` expands to that prefix:
