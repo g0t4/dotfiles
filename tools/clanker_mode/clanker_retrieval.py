@@ -21,7 +21,6 @@ from threading import Lock, Thread
 
 from clanker_attachments import repo_root
 
-
 DEFAULT_INSTRUCTION = "Find code relevant to this request"
 
 SLOP_GREP_BIN = Path.home() / ".local/bin/slop_grep"
@@ -29,9 +28,6 @@ SLOP_GREP_TIMEOUT = 60
 SLOP_GREP_MAX_CHARS = 2000
 SLOP_GREP_MAX_TOTAL_CHARS = 8000
 SLOP_GREP_MAX_LIMIT = 10
-SLOP_GREP_OPTIONS = (
-    "/jina", "/qwen", "/rj", "/rq", "/image", "/text", "/video", "/audio", "/fused",
-)
 
 
 class RetrievalError(RuntimeError):
@@ -46,12 +42,9 @@ def indexed_repo():
 def slop_grep_argv(query, limit, *, options=(), root=None, traces=False, prefer_root=None):
     """Build the CLI argv for a model search.
 
-Slash options come only from validated tool parameters; the query is plain
-text and may not start with "/" or "-". traces=True selects the --traces
-collection before "--". Default scope (root=None) passes prefer_root, the
-current Git repo root; the CLI falls back to all roots when it is not
-indexed. root may also be "global" (no root filter) or a configured alias.
-"""
+    The query is plain text. Only validated parameters can select options.
+    An explicit alias or global scope overrides the preferred Git root.
+    """
     if not isinstance(limit, int) or not 1 <= limit <= SLOP_GREP_MAX_LIMIT:
         raise RetrievalError(f"Limit must be between 1 and {SLOP_GREP_MAX_LIMIT}")
     terms = query.strip()
@@ -83,7 +76,7 @@ def run_slop_grep(argv):
     try:
         completed = subprocess.run(
             [str(SLOP_GREP_BIN), *argv],
-            capture_output=True, text=True, timeout=SLOP_GREP_TIMEOUT,
+            capture_output=True, text=True, timeout=SLOP_GREP_TIMEOUT, check=False,
             start_new_session=True,
         )
     except FileNotFoundError:
@@ -123,15 +116,21 @@ def format_slop_grep_rows(rows, *, max_chars=SLOP_GREP_MAX_CHARS,
         source = row.get("model", "?")
         if row.get("modality"):
             source += f"/{row['modality']}"
-        text = " ".join(str(row.get("text", "")).split())
+        text = str(row.get("text") or "")
         if len(text) > max_chars:
             text = text[:max_chars] + "[...]"
-        block = f"{where}{position} [{source} {row.get('score', 0):.3f}]\n{text}"
-        if total + len(block) > max_total:
-            formatted.append("[...more matches omitted; lower limit or narrow the query]")
+        scores = f"{source} {row.get('score', 0):.3f}"
+        if row.get("rerank_score") is not None:
+            scores += f" → {row['reranker']} {row['rerank_score']:.3f}"
+        block = f"{where}{position} [{scores}]\n{text}"
+        remaining = max_total - total - (2 if formatted else 0)
+        if len(block) > remaining:
+            marker = "[...more matches omitted]"
+            if remaining >= len(marker):
+                formatted.append(marker)
             break
         formatted.append(block)
-        total += len(block)
+        total = max_total - remaining + len(block)
     return "\n\n".join(formatted) or "No matches."
 
 
@@ -149,7 +148,15 @@ def make_slop_grep_tool():
         kind: str | None = None,
         root: str | None = None,
     ) -> str:
-        """Search the private semantic index via slop_grep and return cited excerpts (location with line or timestamps, score, text). query is plain text: never include flags, slash options, or /root:. By default the search prefers the current Git repo root and falls back to all roots when it is unindexed; set root="global" to always search everywhere or root="<alias>" for a configured root alias (never a path). traces=true searches isolated trace messages; traces are excluded by default. Set model (jina/qwen), reranker (jina/qwen), domain, or kind (text/image/video/audio/fused) only when they help; all are off by default."""
+        """Search indexed files by meaning. Returns paths, lines or timestamps, scores and excerpts.
+
+        Use plain query text without flags or slash commands. Defaults to the current
+        Git repo if indexed, otherwise all roots. Use root="knowledge" for notes,
+        another configured alias, or "global" for all roots. Only set traces=true
+        when explicitly asked to search the separate trace collection.
+        Optional filters are domain and kind (text/image/video/audio/fused).
+        Text supports model (jina by default or qwen) and reranker (jina/qwen).
+        """
         try:
             options = []
             if model is not None:
@@ -174,7 +181,7 @@ def make_slop_grep_tool():
             )
             return format_slop_grep_rows(run_slop_grep(argv))
         except RetrievalError as error:
-            return f"slop_grep unavailable: {error}"
+            return f"slop_grep unavailable: {error}"[:SLOP_GREP_MAX_TOTAL_CHARS]
 
     return slop_grep
 
@@ -425,7 +432,6 @@ def print_snippets(snippets, stdout, *, compare_root=None):
 
     from rich.console import Console
     from rich.text import Text
-
     from wes.syntax import load_palette
     from wes.syntax.highlighting import highlight_source
     from wes.syntax.neovim_highlight import NeovimSession

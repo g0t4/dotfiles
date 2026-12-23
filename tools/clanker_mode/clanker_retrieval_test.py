@@ -1,6 +1,6 @@
-import pytest
 from types import SimpleNamespace
 
+import pytest
 from prompt_toolkit.document import Document
 
 import clanker_retrieval as rag
@@ -8,7 +8,7 @@ from clanker_attachments import expand_attachments
 from clanker_completion import ClankerReplCompleter
 
 
-def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
+def test_prompt_and_cli_share_server_and_switch_roots(tmp_path, monkeypatch):
     roots = [tmp_path / name for name in ("one", "two")]
     for root in roots:
         (root / ".rag/py").mkdir(parents=True)
@@ -49,8 +49,8 @@ def test_prompt_and_tool_share_server_and_switch_roots(tmp_path, monkeypatch):
     monkeypatch.chdir(roots[0] / "subdir")
     assert expand_attachments("Where is the entry point?") == "Where is the entry point?"
     assert servers == []
-    [candidate] = ClankerReplCompleter(tmp_path).get_completions(Document("Please /ra"), None)
-    assert candidate.text == "/rag"
+    candidates = ClankerReplCompleter(tmp_path).get_completions(Document("Please /ra"), None)
+    assert "/rag" in {candidate.text for candidate in candidates}
 
     expanded = expand_attachments("/rag Where is the entry point? /rag")
     assert expanded.startswith("Where is the entry point?\n\n")
@@ -132,21 +132,20 @@ def test_slop_grep_tool_options_and_root_preference(monkeypatch, tmp_path):
     (tmp_path / ".git").touch()
     tool = rag.make_slop_grep_tool()
 
-    out = tool.invoke({"query": "badge", "kind": "video", "model": "qwen",
-                       "reranker": "jina", "domain": "py"})
-    argv = calls[-1][1:]
-    assert str(tmp_path) in argv  # --prefer-root VALUE
-    assert argv[argv.index("--prefer-root") + 1] == str(tmp_path)
-    assert set(("/qwen", "/video", "/domain:py")) <= set(argv)
-    assert argv[-1] == "badge"
-    assert "--" in argv and argv.index("--") < argv.index("/qwen")
+    out = tool.invoke({"query": "badge", "kind": "video"})
+    assert calls[-1][1:] == [
+        "--json", "--limit", "5", "--prefer-root", str(tmp_path), "--", "/video", "badge"
+    ]
     assert "/somewhere/clip.mp4 @10.0-20.0s [jina/video 0.620]" in out
-    assert "a notification badge more" in out
+    assert "a   notification   badge  \nmore" in out
+    tool.invoke({"query": "dispatch", "kind": "text", "model": "qwen",
+                 "reranker": "jina", "domain": "py"})
+    assert calls[-1][-6:] == ["--", "/qwen", "/rj", "/text", "/domain:py", "dispatch"]
 
     # root="global" skips the root filter; paths and unsafe aliases are refused.
     tool.invoke({"query": "badge", "root": "global"})
     assert "--prefer-root" not in calls[-1][1:]
-    assert "/root:" not in calls[-1][1:]
+    assert not any(arg.startswith("/root:") for arg in calls[-1])
     tool.invoke({"query": "badge", "root": "m2"})
     assert "/root:m2" in calls[-1][1:]
     assert "alias" in tool.invoke({"query": "badge", "root": "/etc"})
@@ -204,7 +203,6 @@ def test_rag_without_index_continues_prompt(tmp_path, monkeypatch):
 
 def test_turn_exposes_slop_grep_tool_to_model_everywhere(shell, tmp_path, monkeypatch):
     import json
-    from types import SimpleNamespace
 
     from langchain_core.messages import AIMessage
 
@@ -212,6 +210,7 @@ def test_turn_exposes_slop_grep_tool_to_model_everywhere(shell, tmp_path, monkey
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".git").touch()
+    (tmp_path / ".rag").mkdir()
     calls = []
 
     class Completed:
@@ -384,3 +383,11 @@ def test_diff_compares_recorded_lines_and_tree_sitter_byte_columns(tmp_path, mon
     assert rag.semantic_grep_command(["query"], stdout=output) == 0
     assert "[Indexed chunk differs" not in output.getvalue()
     assert "missing.py:1-1\nsaved" in output.getvalue()
+
+
+def test_slop_grep_preserves_code_and_reports_both_scores():
+    row = {"root": "/repo", "path": "test.py", "line": 1, "end_line": 2, "model": "qwen",
+               "score": 0.55, "reranker": "jina", "rerank_score": 0.89, "text": "if x:\n    return x"}
+    result = rag.format_slop_grep_rows([row])
+    assert result == "/repo/test.py:1-2 [qwen 0.550 → jina 0.890]\nif x:\n    return x"
+    assert len(rag.format_slop_grep_rows([row] * 3, max_total=2 * len(result))) <= 2 * len(result)

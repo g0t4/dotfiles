@@ -48,7 +48,7 @@ bounded output citing each match's location (path with line or media
 timestamps), model/modality, score, and excerpt. By default the search passes
 the current Git repo root with `--prefer-root`, so an unindexed root falls
 back to all roots globally. Tool parameters select options explicitly:
-`model`/`reranker` (`jina` or `qwen`, mapped to `/rj`//`/rq`), `domain`,
+`model` and optional text `reranker` (each accepts `jina` or `qwen`), `domain`,
 `kind` (`text`/`image`/`video`/`audio`/`fused`), `root` (a configured alias
 or `"global"` to skip the root filter; never a path), and `traces` for the
 isolated trace collection. The query itself is plain text: flags, slash
