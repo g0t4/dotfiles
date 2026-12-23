@@ -291,6 +291,6 @@ The metadata inspector opens automatically when sg results arrive and follows Up
 
 The chooser opens at the bottom of the active screen. Slop Grep text
 results show the indexed chunk with source line numbers above the chooser.
-Local Homebrew pygmentize adds syntax colors asynchronously. Unknown
-languages and missing Pygments fall back to escaped text. The inspector
+The dotfiles Python environment runs `wes.syntax.web` asynchronously with
+the shared source palette. Unknown languages fall back to escaped text. The inspector
 shortcuts control both panels. The o command also renders above the chooser.
