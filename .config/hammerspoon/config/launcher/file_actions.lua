@@ -378,6 +378,9 @@ local function onChoice(choice)
             M.openPath({"-a", "iTerm", dir})
         end
 
+    elseif choice.action == "dropbox_offline" then
+        require("config.launcher.dropbox").offline(paths)
+
     elseif choice.action == "reveal_pip_rot" then
         require("config.launcher.pip_rot").reveal(paths)
 
@@ -513,6 +516,15 @@ function M.show()
     local context = require("config.launcher.action_context").capture()
     local paths = context and context.paths or {}
     local actions = buildActions(paths)
+    local targets = require("config.launcher.dropbox").targets(context)
+    if targets then
+        table.insert(actions, {
+            text = "Dropbox · Make available offline",
+            subText = buildSummary(targets),
+            action = "dropbox_offline",
+            paths = targets,
+        })
+    end
     -- A current-directory fallback is useful for navigation, never for Trash.
     if context and context.source == "pip-rot" and context.selection_explicit ~= true then
         for index = #actions, 1, -1 do

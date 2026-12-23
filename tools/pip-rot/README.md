@@ -896,3 +896,11 @@ Check the Pip Rot interaction from its project directory:
 ```sh
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest shortcut_help_test.py -q
 ```
+
+### Make Dropbox files available offline
+
+Select one or more Dropbox items in the same folder, press Option+Command+/,
+type `offline` and press Return. The shared Hammerspoon file action briefly
+reveals the selection in Finder. Use Finder List view with the English Dropbox
+extension enabled. The notification confirms dispatch. Check Dropbox for
+download completion. Selecting a folder requests its contents too.

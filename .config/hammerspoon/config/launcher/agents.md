@@ -294,3 +294,13 @@ results show the indexed chunk with source line numbers above the chooser.
 The dotfiles Python environment runs `wes.syntax.web` asynchronously with
 the shared source palette. Unknown languages fall back to escaped text. The inspector
 shortcuts control both panels. The o command also renders above the chooser.
+
+## Dropbox files
+
+In Finder or Pip Rot select files or folders under ~/wesdropbox, press
+Option+Command+/, type `offline`, then Return. **Dropbox · Make available offline**
+uses Finder List view and the English Dropbox extension menu. The picker
+requires a selection in one directory. Finder briefly takes focus. The action
+checks every selected AXURL before pressing the command and returns focus
+when the menu closes. Dropbox downloads asynchronously. Folders can be large.
+Selective-sync exclusions have no local entry to select.

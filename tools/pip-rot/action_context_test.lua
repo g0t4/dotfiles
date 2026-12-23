@@ -32,6 +32,12 @@ payload.window_title='wrong'; assert(provider.capture()==nil); payload.window_ti
 local real_title=title; title='not Pip Rot'; assert(provider.capture()==nil); title=real_title
 package.loaded['config.launcher.action_context']=provider
 package.loaded['config.launcher.app_actions']={choices=function() return {} end}
+local dropbox=assert(loadfile('.config/hammerspoon/config/launcher/dropbox.lua'))()
+package.loaded['config.launcher.dropbox']=dropbox
+hs.fs.pathToAbsolute=function(path)
+    if path == os.getenv("HOME").."/wesdropbox" then return "/Dropbox" end
+    return path
+end
 local file_actions=assert(loadfile('.config/hammerspoon/config/launcher/file_actions.lua'))()
 file_actions.show()
 for _, action in ipairs(actions) do assert(action.action~='trash', 'root fallback must not offer Trash') end
@@ -88,3 +94,26 @@ local powerpoint=provider.capture()
 assert(powerpoint.kind=='app' and powerpoint.source=='powerpoint' and powerpoint.pid==123)
 assert(#powerpoint.paths==0 and powerpoint.capabilities[1]=='restart')
 print('PASS: PowerPoint app-only restart context')
+
+local function offlineChoice()
+    file_actions.show()
+    for _, action in ipairs(actions) do
+        if action.action=='dropbox_offline' then return action end
+    end
+end
+app.bundleID=function() return 'com.g0t4.pip-rot' end
+payload.paths={'/Dropbox/a','/Dropbox/b'}
+payload.selection_explicit=false
+assert(not offlineChoice())
+payload.selection_explicit=true
+local choice=assert(offlineChoice())
+local requested
+dropbox.offline=function(paths) requested=paths end
+callback(choice)
+assert(requested[1]=='/Dropbox/a' and requested[2]=='/Dropbox/b')
+payload.paths={'/Dropbox/a','/Dropbox/sub/b'}
+assert(not offlineChoice())
+payload.paths={'/Dropbox-other/a'}
+assert(not offlineChoice())
+assert(dropbox.targets({source='finder',paths={'/Dropbox/files'}}))
+print('PASS: Dropbox action requires an explicit same-folder Dropbox selection')
