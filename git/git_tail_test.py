@@ -147,3 +147,43 @@ def test_wes_focus_flags_for_unified_and_column_views(monkeypatch):
                                ("edits", ["--dim-context", "--dim-unchanged"])]:
             git_tail["render_patch"]("wes-diff", "wes-diff", ".", b"patch", 100, columns, True, mode)
             assert [flag for flag in commands[-1] if flag.startswith("--dim-")] == expected
+
+
+def test_syntax_applies_to_grouped_patches_and_respects_word_toggle(monkeypatch):
+    commands = []
+
+    def capture(command, **kwargs):
+        commands.append(command)
+        return kwargs["input"]
+
+    monkeypatch.setattr(subprocess, "check_output", capture)
+    for columns in (False, True):
+        regions = (b"", [("one", b"patch"), ("two", b"second")])
+        git_tail["render_regions"]("wes-diff", "wes-diff", ".", regions, 100, columns,
+                                   word_diff=False, emphasis="shared", syntax=True)
+    assert len(commands) == 4
+    for command in commands:
+        assert {"--syntax", "--dim-changed", "--no-word-diff"} <= set(command)
+
+
+def test_annotated_syntax_uses_wes_terminal_defaults(monkeypatch):
+    from wes.diff import side_by_side
+
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: b"patch")
+    monkeypatch.setattr(side_by_side, "render_side_by_side", lambda patch, **kwargs: kwargs)
+    for emphasis in (None, "shared", "edits"):
+        style = git_tail["render"](["git"], ".", "wes-diff", "wes-diff", "HEAD", 100,
+                                   side_by_side=True, files_only=False, function_context=False,
+                                   word_diff=True, annotations=["note"], emphasis=emphasis, syntax=True)
+        assert style["syntax"] and style["changed_bg"]
+        assert style["annotations"] == ["note"]
+        assert style["dim_changed"] == (emphasis == "shared")
+        assert style["dim_unchanged"] == style["dim_context"] == (emphasis != "shared")
+
+
+def test_keymap_only_lists_available_review_actions():
+    basic = b"\n".join(git_tail["keymap"](False, False))
+    full = b"\n".join(git_tail["keymap"](True, True))
+    assert b"Toggle Wes syntax" in basic
+    for action in (b"Dismiss current queue", b"Rerun sensitive review"):
+        assert action in full and action not in basic
