@@ -37,8 +37,15 @@ function M.close()
 end
 
 function M.toggle(chooser, right)
-    if view then M.close(); return true end
-    if not right or not chooser:isVisible() then return false end
+    if right then return M.open(chooser) end
+    if not view then return false end
+    M.close()
+    return true
+end
+
+function M.open(chooser)
+    if view then return true end
+    if not chooser:isVisible() then return false end
     local choice = chooser:selectedRowContents()
     if not choice or not choice.grepHit then return false end
     local screen = hs.screen.mainScreen():frame()

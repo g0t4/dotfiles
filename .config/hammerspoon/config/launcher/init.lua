@@ -2001,6 +2001,9 @@ local function onQueryChange(query)
 
         if chooser then
             chooser:choices(results)
+            if results[1] and results[1].grepHit then
+                require("config.launcher.semantic_panel").open(chooser)
+            end
         end
     end
 

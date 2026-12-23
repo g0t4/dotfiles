@@ -25,9 +25,33 @@ assert(latest.text == "hello there" and latest.path=="/a/file.lua")
 assert(m.open(latest) and args[1]=="/a/file.lua:9")
 local video = m.choice({root="/a",path="movie.mov",kind="video",id="abc",model="jina", start=0,["end"]=10})
 assert(video.image=="thumbnail" and m.open(video) and args[1]=="--start=0")
-print("semantic launcher tests passed")
 local panel = dofile(".config/hammerspoon/config/launcher/semantic_panel.lua")
 assert(latest.grepHit.text == nil)
 local html = panel.html({path="<script>", model="jina", start=10, ["end"]=20, score=0.1234, is_test=false}, 2)
 assert(html:find("&lt;script&gt;") and html:find("10–20 s") and html:find("false"))
 assert(not html:find("<script>"))
+
+local row, shown, deleted = nil, 0, 0
+local chooser = {
+    isVisible = function() return true end,
+    selectedRowContents = function() return row end,
+    selectedRow = function() return 1 end,
+}
+hs.screen = {mainScreen = function() return {frame = function() return {x=0,y=0,w=1920,h=1080} end} end}
+hs.drawing = {windowLevels = {floating=1}}
+hs.timer.doEvery = function() return {stop=function() end} end
+hs.webview = {windowMasks={nonactivating=1}, new=function()
+    return {windowStyle=function() end, level=function() end, html=function() end,
+        show=function() shown=shown+1 end, delete=function() deleted=deleted+1 end}
+end}
+assert(not panel.open(chooser))
+row = {text="Searching…"}
+assert(not panel.open(chooser))
+row = video
+row.grepHit.score = 0.24
+assert(panel.open(chooser) and shown == 1)
+assert(panel.toggle(chooser, true) and shown == 1 and deleted == 0)
+assert(panel.toggle(chooser, false) and deleted == 1)
+assert(panel.toggle(chooser, true) and shown == 2)
+panel.close()
+print("semantic launcher tests passed")
