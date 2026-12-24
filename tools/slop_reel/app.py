@@ -47,7 +47,7 @@ from take_review import cached_review
 from take_review import review as review_take
 from timecode import copy_timecode_actions, format_timecode
 from timeline import Waveform
-from video_tools import VideoTools
+from video_tools import ReviewIndex, VideoTools
 from voice import Dictation
 from word_alignment import align_words
 
@@ -106,8 +106,9 @@ class Window(QMainWindow):
         self.review_busy = False
         self.busy = False
         self.chat = Chat(trace_dir)
+        self.review_index = ReviewIndex()
         self.chat.video = VideoTools(
-            path, Commands(), self.chat.cancelled, self.tool_status.emit
+            path, Commands(), self.chat.cancelled, self.tool_status.emit, index=self.review_index
         )
         self.chat.notify = self.tool_status.emit
         self.tool_status.connect(self.show_tool_status)
@@ -546,9 +547,11 @@ class Window(QMainWindow):
         if self.closed:
             return
         if error:
+            self.review_index.changes.set_exception(error)
             self.change_error = str(error)
             self.change_status.setText(f"Change scan unavailable: {error}")
         else:
+            self.review_index.changes.set_result(tuple(changes))
             self.changes = changes
             self.change_status.setText(
                 f"{len(changes)} changed frames · Shift+Z sequence"
@@ -811,8 +814,10 @@ class Window(QMainWindow):
                 media.close()
             return
         if error:
+            self.review_index.times.set_exception(error)
             self.notice("Frame decoding unavailable", str(error))
         else:
+            self.review_index.times.set_result(tuple(media.times))
             self.media = media
             self.take_review_jobs.submit(
                 lambda: review_take(self.path, self.commands), self.take_review_ready

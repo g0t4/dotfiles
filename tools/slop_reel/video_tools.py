@@ -3,6 +3,7 @@
 import json
 import math
 from bisect import bisect_left, bisect_right
+from concurrent.futures import Future
 from io import BytesIO
 from typing import Literal
 
@@ -13,8 +14,26 @@ from changes import scan
 from media import Media
 
 
+class ReviewIndex:
+    """Publish immutable results from the review without sharing its decoder."""
+
+    def __init__(self):
+        self.times = Future()
+        self.changes = Future()
+
+    @staticmethod
+    def wait(future, cancelled):
+        while not future.done():
+            if cancelled.wait(0.05):
+                raise RuntimeError("Inspection cancelled")
+        return future.result()
+
+
 class VideoTools:
-    def __init__(self, path, commands, cancelled, notify=lambda text: None):
+    def __init__(
+        self, path, commands, cancelled, notify=lambda text: None, *, index=None
+    ):
+        self.index = index
         self.path, self.commands = path, commands
         self.cancelled, self.notify = cancelled, notify
         self.media = None
@@ -73,7 +92,12 @@ class VideoTools:
             )
         self.notify(f"Inspecting video: {mode}, page offset {offset}…")
         if self.media is None:
-            self.media = Media(self.path, self.commands)
+            times = (
+                self.index.wait(self.index.times, self.cancelled)
+                if self.index
+                else None
+            )
+            self.media = Media(self.path, self.commands, times=times)
         media = self.media
         center = media.index_at(self.position)
         info = {
@@ -125,7 +149,11 @@ class VideoTools:
                 )
             else:
                 if self.changes is None:
-                    self.changes = scan(media.path, media.times, self.commands)
+                    self.changes = (
+                        self.index.wait(self.index.changes, self.cancelled)
+                        if self.index
+                        else scan(media.path, media.times, self.commands)
+                    )
                 indices = [
                     i
                     for i in [0, *(c.index for c in self.changes)]

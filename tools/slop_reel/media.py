@@ -23,29 +23,31 @@ class Frame:
 class Media:
     """One worker owns this object. Never share its decoder across threads."""
 
-    def __init__(self, path, commands=None):
+    def __init__(self, path, commands=None, *, times=None):
         self.commands = commands or Commands()
         self.path = Path(path).resolve(strict=True)
-        probe = self.commands.output(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_frames",
-                "-show_entries",
-                "frame=best_effort_timestamp_time",
-                "-of",
-                "json",
-                str(self.path),
-            ],
-        )
-        self.times = [
-            float(f["best_effort_timestamp_time"])
-            for f in json.loads(probe)["frames"]
-            if "best_effort_timestamp_time" in f
-        ]
+        if times is None:
+            probe = self.commands.output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_frames",
+                    "-show_entries",
+                    "frame=best_effort_timestamp_time",
+                    "-of",
+                    "json",
+                    str(self.path),
+                ],
+            )
+            times = [
+                float(f["best_effort_timestamp_time"])
+                for f in json.loads(probe)["frames"]
+                if "best_effort_timestamp_time" in f
+            ]
+        self.times = list(times)
         if not self.times:
             self.close()
             raise ValueError("No timestamped video frames found")

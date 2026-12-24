@@ -156,3 +156,32 @@ def test_cancelled_tool_is_closed_and_next_turn_can_continue(tmp_path, video):
     assert chat.ask("Continue") == "Ready for another request."
     assert not access.commands.stopped
     chat.close()
+
+
+def test_chat_reuses_review_index_without_sharing_decoder(video, monkeypatch):
+    from changes import Change
+    from media import Media
+    from video_tools import ReviewIndex
+
+    index = ReviewIndex()
+    cancelled = Event()
+    access = VideoTools(video, Commands(), cancelled, index=index)
+    cancelled.set()
+    with pytest.raises(RuntimeError, match="cancelled"):
+        index.wait(index.times, cancelled)
+    cancelled.clear()
+    review = Media(video)
+    index.times.set_result(tuple(review.times))
+    index.changes.set_result((Change(15, 0.5, 1.0, 1.0),))
+    monkeypatch.setattr("video_tools.scan", lambda *args: pytest.fail("duplicate scan"))
+    original = access.commands.output
+
+    def no_probe(command, *args, **kwargs):
+        assert command[0] != "ffprobe"
+        return original(command, *args, **kwargs)
+
+    monkeypatch.setattr(access.commands, "output", no_probe)
+    page, _ = access.execute({"mode": "changes"})
+    assert json.loads(page)["returned_indices"] == [0, 15]
+    assert access.media is not review and access.media.cache is not review.cache
+    assert access.media.times == review.times
