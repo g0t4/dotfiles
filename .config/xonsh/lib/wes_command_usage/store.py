@@ -27,8 +27,12 @@ class Store:
         return sqlite3.connect(self.path, timeout=2)
 
     def append(self, event):
+        self.append_many([event])
+
+    def append_many(self, events):
+        rows = [(event['id'], json.dumps(event)) for event in events]
         with closing(self.connect()) as db, db:
-            db.execute('INSERT INTO events VALUES (?, ?)', (event['id'], json.dumps(event)))
+            db.executemany('INSERT INTO events VALUES (?, ?)', rows)
 
     def events(self):
         with closing(self.connect()) as db:

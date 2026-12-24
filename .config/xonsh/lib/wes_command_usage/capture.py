@@ -41,17 +41,27 @@ class Recorder:
 
     def _write(self):
         while True:
-            event = self.queue.get()
+            batch = [self.queue.get()]
+            # Drain only the existing backlog. Never wait to fill a batch.
+            while batch[-1] is not None and len(batch) < 128:
+                try:
+                    batch.append(self.queue.get_nowait())
+                except queue.Empty:
+                    break
+            stopping = batch[-1] is None
             try:
-                if event is None:
-                    return
-                self.store.append(event)
+                events = batch[:-1] if stopping else batch
+                if events:
+                    self.store.append_many(events)
             except Exception as error:
                 if not self.errors:
                     self.errors.append(str(error))
                     print(f'command usage capture: {error}', file=sys.stderr)
             finally:
-                self.queue.task_done()
+                for _ in batch:
+                    self.queue.task_done()
+            if stopping:
+                return
 
     def emit(self, kind, **data):
         if self.closed:
@@ -151,7 +161,7 @@ class Recorder:
                         print(f'command usage capture: {error}', file=sys.stderr)
             event(handler)
             self.handlers.append((event, handler))
-        atexit.register(self.close)
+        atexit.register(self._at_exit)
         return self
 
     def execute(self, source):
@@ -171,7 +181,16 @@ class Recorder:
     def flush(self):
         self.queue.join()
 
-    def close(self):
+    def _at_exit(self):
+        # Only disposable usage evidence may be lost on a slow shutdown.
+        try:
+            self.close(timeout=0.25)
+            if self.worker.is_alive():
+                print('command usage: exiting with unsaved events', file=sys.stderr)
+        except KeyboardInterrupt:
+            pass
+
+    def close(self, *, timeout=5):
         global _active
         if self.closed:
             return
@@ -182,4 +201,4 @@ class Recorder:
         self.handlers.clear()
         self.closed = True
         self.queue.put(None)
-        self.worker.join(timeout=5)
+        self.worker.join(timeout=timeout)

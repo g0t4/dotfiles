@@ -169,7 +169,7 @@ def test_incompatible_store_requires_reset_not_migration(tmp_path):
 
 def test_storage_failure_cannot_break_the_command(tmp_path):
     completed, store = run_capture(tmp_path, '''from unittest.mock import patch
-with patch.object(r.store, 'append', side_effect=OSError('storage unavailable')):
+with patch.object(r.store, 'append_many', side_effect=OSError('storage unavailable')):
     $[touch still-created.txt]
     r.flush()
 ''')
@@ -184,3 +184,31 @@ def test_historical_evidence_is_pure_and_has_no_runtime_expansion():
     assert not analyze([event])['resources']
     assert analyze([event])['unknown']
     assert event['argv'] == ['cat', '*.txt']
+
+
+def test_recorder_drains_backlog_in_order_before_close(tmp_path):
+    from wes_command_usage import Recorder
+
+    recorder = Recorder(tmp_path / 'batch.sqlite3')
+    for i in range(4001):
+        recorder.emit('example', number=i)
+    recorder.close()
+    assert not recorder.worker.is_alive()
+    assert recorder.queue.unfinished_tasks == 0
+    assert [e['number'] for e in recorder.store.events()] == list(range(4001))
+
+
+def test_shell_exit_does_not_wait_for_sqlite_writer_timeout(tmp_path, capsys):
+    from contextlib import closing
+    from wes_command_usage import Recorder
+
+    recorder = Recorder(tmp_path / 'locked.sqlite3')
+    with closing(recorder.store.connect()) as lock:
+        lock.execute('BEGIN IMMEDIATE')
+        recorder.emit('example')
+        recorder._at_exit()
+        assert recorder.worker.is_alive()
+        assert 'unsaved events' in capsys.readouterr().err
+    recorder.worker.join(timeout=3)
+    assert not recorder.worker.is_alive()
+    assert len(recorder.store.events()) == 1

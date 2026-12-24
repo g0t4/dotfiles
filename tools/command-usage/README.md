@@ -21,6 +21,11 @@ from Python's audit-hook registry. Recorder-generated metadata checks are
 suppressed from audit capture. Background writer errors are reported once and
 must not change command execution.
 
+The writer groups queued events into transactions of up to 128. On shell exit,
+the recorder waits up to 250 ms for pending writes, then warns if events may
+be lost. This affects only command-usage evidence. Xonsh manages its own
+history separately.
+
 ## Diagnostics
 
 ```xonsh
