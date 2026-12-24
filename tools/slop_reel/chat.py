@@ -112,7 +112,7 @@ class Chat:
             session.add_message(HumanMessage(content), media=media_metadata or {})
             if self.model is None:
                 self.model = connect(
-                    os.getenv("SLOP_REEL_BASE_URL", "http://build21.lan:8011/v1"),
+                    os.getenv("SLOP_REEL_BASE_URL", "http://build21.lan:8016/v1"),
                     os.getenv("SLOP_REEL_MODEL"),
                     os.getenv("SLOP_REEL_API_KEY", "none"),
                     "$SLOP_REEL_MODEL",

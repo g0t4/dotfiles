@@ -516,10 +516,15 @@ throughout this window's lifetime; a new window starts a fresh conversation.
 
 ## Models
 
-Default: `http://build21.lan:8011/v1`, currently serving Gemma 4 E4B Q8_0 through
-llama-server. The model ID is discovered from `/v1/models`.
+Chat defaults to `http://build21.lan:8016/v1`, serving Muse Glimmer 1.5 30B Q8_0
+with vision on llama-server. Chat discovers the model ID from `/v1/models`.
+Automatic take review keeps its separate Gemma default on port 8011.
 Overrides: `SLOP_REEL_BASE_URL`, `SLOP_REEL_MODEL`, `SLOP_REEL_API_KEY`.
-The same `ChatLlamaServer` provider as Clanker is used, with read-only video inspection tools.
+To compare frame answers with Gemma for one launch, run from the repository root.
+
+```sh
+SLOP_REEL_BASE_URL=http://build21.lan:8011/v1 ./tools/slop_reel/slop-reel '/path/to/video.mp4'
+```
 
 Attached images are individual JPEGs capped at 640 pixels on the longest edge.
 Frame inspection uses 1280-pixel previews and an approximately 42-frame JPEG cache.
