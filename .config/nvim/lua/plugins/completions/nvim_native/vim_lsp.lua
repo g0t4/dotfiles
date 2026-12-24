@@ -45,6 +45,15 @@ vim.diagnostic.config({
 --    so they seem intertwined?
 vim.lsp.semantic_tokens.enable(false) -- FYI can also set this per LS IIRC
 -- vim.lsp.log.set_level("trace")
+vim.lsp.config("clangd", {
+    cmd = { "clangd" },
+    filetypes = { "c", "cpp", "cuda" },
+    root_markers = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" },
+    get_language_id = function(_, filetype)
+        return filetype == "cuda" and "cuda-cpp" or filetype
+    end,
+})
+
 vim.lsp.config("lua", {
     cmd = { "lua-language-server" },
     filetypes = { "lua" },
@@ -482,6 +491,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
 })
 
 vim.lsp.enable({
+    "clangd",
     "lua",
     "basedpyright",
     "xonsh",
