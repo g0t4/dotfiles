@@ -4,6 +4,18 @@ Run `./stage turntable` for a double barrel next to the pointer. The launcher
 compiles the Swift sources on first use with the macOS developer tools.
 Run `./stage --help` for live commands and frame export.
 
+## Books
+
+Run `./stage books` to leave a clock running beside two bookcases. At constant
+rates of 30,000 input and 700 output tokens per second, how many novels could
+the model process or generate in that time? A book here represents 100,000
+tokens (roughly 75,000 English words). Each case holds 50 books. The totals
+continue across cases. Press **Space** to pause, **R** to restart or **Esc** to close.
+
+```sh
+swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift Books.swift Books_test.swift -o /tmp/books-test && /tmp/books-test
+```
+
 ## Tokens
 
 Run `./stage tokens` to compare one second of prefill (processing a prompt)

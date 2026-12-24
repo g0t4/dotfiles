@@ -3,6 +3,10 @@ import SceneKit
 let help = """
   Run from tools/clanker_stage
 
+  Watch books read and written accumulate on a continuous clock
+    ./stage books
+    R restart    Space pause    C center    Esc close
+
   Compare one second of prompt processing with one second of generation
     ./stage tokens
     R replay    Space pause    ← → step    F fill both stacks    C center    Esc close
@@ -154,7 +158,7 @@ class Stage {
 
   func teach(lab: (any InteractiveLab)? = nil) {
     let extra = lab?.frame.height ?? 0
-    let size: CGFloat = hands.diffLesson != nil || lab is SeeGitLab || lab is TokenLab ? 520 : 320
+    let size: CGFloat = hands.diffLesson != nil || lab is SeeGitLab || lab is TokenLab || lab is BooksLab ? 520 : 320
     panel.setContentSize(NSSize(width: size, height: size + 84 + extra))
     view.setFrameSize(NSSize(width: size, height: size))
     view.frame.origin.y = 84 + extra
@@ -226,14 +230,14 @@ if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
 } else if args.count == 1
   || (args.count == 2 && ["coordinates", "diff", "compare", "algorithms"].contains(args[0])),
-  ["live", "lesson", "coordinates", "pivot", "orbit", "seegit", "tokens", "easing", "diff", "compare", "algorithms"]
+  ["live", "lesson", "coordinates", "pivot", "orbit", "seegit", "tokens", "books", "easing", "diff", "compare", "algorithms"]
     .contains(args[0])
     || Clip(rawValue: args[0]) != nil
 {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let stage = Stage(live: args[0] == "live")
-  if ["lesson", "coordinates", "pivot", "orbit", "seegit", "tokens", "easing", "diff", "compare", "algorithms"]
+  if ["lesson", "coordinates", "pivot", "orbit", "seegit", "tokens", "books", "easing", "diff", "compare", "algorithms"]
     .contains(args[0])
   {
     if args[0] == "coordinates" { stage.hands.showCoordinates(label: args.dropFirst().first) }
@@ -257,6 +261,7 @@ if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
     }
     if args[0] == "pivot" { stage.hands.showPivot() }
     switch args[0] {
+    case "books": stage.teach(lab: BooksLab(hands: stage.hands))
     case "tokens": stage.teach(lab: TokenLab(hands: stage.hands))
     case "seegit":
       do {
