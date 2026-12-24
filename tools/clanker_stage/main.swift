@@ -5,6 +5,7 @@ let help = """
 
   Follow five warps writing checkpoints in slow motion
     ./stage warps
+    E edit math (try 31 - x or b * 32 + x)    V color by value or block
     B compare    ← → step    Space pause    R replay    Esc close
 
   Watch pages fly out at 90 pages/s and land at 2.1 pages/s

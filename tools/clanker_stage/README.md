@@ -6,9 +6,18 @@ Run `./stage --help` for live commands and frame export.
 
 ## Warps
 
-Run `./stage warps` to follow `increment<<<5, 32>>>`. Each color is a
-block containing one warp. Follow the highlighted lane 7 in each block.
+Run `./stage warps` to follow `increment<<<5, 32>>>`. Each row of threads
+is one block containing one warp. Follow the highlighted lane 7 in each block.
 All five threads in that column start at 7 and increment to 8.
+
+Press **E** and type an integer expression, then **Return** to apply it.
+The preview evaluates the formula locally. It leaves your CUDA source alone.
+Use `x` for the lane, `b` for the block, parentheses and `+ - * / %`.
+Try `31 - x` to reverse the gradient, `(x % 2) * 31` for alternating stripes
+or `b * 32 + x` for 160 distinct outputs. Green brightness tracks absolute
+magnitude on one linear scale from zero to the maximum across both checkpoints.
+**V** switches between value and block colors. Contested cells show all writers
+side by side.
 
 Press **Space** to pause, then **B** to compare layouts at the same instant.
 Use **← →** to step, drag the slider to scrub or press **R** to replay.
@@ -17,7 +26,7 @@ addresses and program order. It does not measure hardware timing or imply
 that the blocks execute simultaneously.
 
 - With five allocated rows and a fixed base of zero, all five warps write
-  rows 0 and 1. The stripes show competing writers, even though the values
+  rows 0 and 1. The stripes show competing writers, even when the values
   agree. Rows 2 through 4 go untouched.
 - With ten rows and `base = 2 * blockIdx.x`, each warp owns a pair.
   Write the input to `rows[base].values[i]` and the result to

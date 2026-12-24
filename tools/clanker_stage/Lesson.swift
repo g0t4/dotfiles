@@ -179,6 +179,10 @@ final class LessonPanel: NSPanel {
       }
     default: break
     }
+    if event.type == .keyDown, firstResponder is NSTextView {
+      super.sendEvent(event)
+      return
+    }
     if event.type == .keyDown
       && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
     {
