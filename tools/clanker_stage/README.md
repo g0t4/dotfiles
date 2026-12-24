@@ -4,6 +4,20 @@ Run `./stage turntable` for a double barrel next to the pointer. The launcher
 compiles the Swift sources on first use with the macOS developer tools.
 Run `./stage --help` for live commands and frame export.
 
+## Tokens
+
+Run `./stage tokens` to compare one second of prefill (processing a prompt)
+with one second of decode (generating a reply). Each cube represents one token.
+The two clocks start together for comparison. In a request, prefill comes first.
+The simulation assumes constant rates of 30,000 and 700 tokens per second.
+
+Press **F** to let both stacks reach 30,000 tokens, **R** to replay, or
+**Space** to pause. Scrub or use **← →** to step. Press **Esc** to close.
+
+```sh
+swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift Tokens.swift Tokens_test.swift -o /tmp/tokens-test && /tmp/tokens-test
+```
+
 ## SeeGit
 
 Run `./stage seegit` to build a tiny Git history. Each new step runs Git in a
