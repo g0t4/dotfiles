@@ -1,22 +1,112 @@
 import SceneKit
 
+// A page takes less than one writing interval to land. At the reading
+// rate, many sheets are airborne at once. Reuse the same nodes on replay.
+private final class OpenBook {
+  static let pagesPerBook = 300.0
+  private let flight = 0.44
+  private let writing: Bool
+  let rate: Double
+  private var sheets = [SCNNode]()
+  private let counter = SCNNode()
+  private var previous = -1
+  private let board: LessonBoard
+  private let color: NSColor
+
+  init(_ b: LessonBoard, column: SCNNode, writing: Bool, color: NSColor) {
+    board = b
+    self.color = color
+    self.writing = writing
+    rate = (writing ? 700.0 : 30000.0) * Self.pagesPerBook / 100000
+    column.addChildNode(counter)
+    b.label(writing ? "PAGES WRITTEN" : "PAGES READ", column, 0, 217, color, size: 16, centered: true)
+    b.label(rate.formatted() + " pages/s", column, 0, 153, b.muted, size: 16, centered: true)
+
+    let paper = NSColor(srgbRed: 1, green: 0.96, blue: 0.85, alpha: 1)
+    let ink = NSColor(srgbRed: 0.29, green: 0.26, blue: 0.36, alpha: 1)
+    func rect(_ parent: SCNNode, _ w: CGFloat, _ h: CGFloat, _ x: CGFloat,
+              _ y: CGFloat, _ z: CGFloat, _ tint: NSColor) {
+      let plane = SCNPlane(width: w, height: h)
+      plane.cornerRadius = min(2, h/2)
+      plane.firstMaterial = b.material(tint)
+      plane.firstMaterial?.isDoubleSided = true
+      let node = SCNNode(geometry: plane)
+      node.position = SCNVector3(x, y, z)
+      parent.addChildNode(node)
+    }
+    let page = SCNNode()
+    rect(page, 50, 62, 0, 0, 0, ink)
+    rect(page, 49, 61, 0, 0, 0.2, paper)
+    rect(page, 20, 3, -9, 22, 0.5, color.blended(withFraction: 0.4, of: ink)!)
+    for i in 0..<8 {
+      let w: CGFloat = i == 3 || i == 7 ? 24 : 38
+      rect(page, w, 1.6, w/2-19, CGFloat(14-5*i), 0.5, ink)
+    }
+    let sheet = page.flattenedClone()
+    let y: CGFloat = writing ? 13 : 98
+    for side: CGFloat in [-1, 1] {
+      let cover = SCNNode()
+      column.addChildNode(cover)
+      cover.position = SCNVector3(side*26, y, 0)
+      cover.eulerAngles.z = side * 0.09
+      rect(cover, 55, 69, 0, -2, -3, color)
+      rect(cover, 51, 64, 0, -1, -1, .lightGray)
+      cover.addChildNode(sheet.clone())
+    }
+    for _ in 0..<Int(ceil(rate * flight)) {
+      let leaf = sheet.clone()
+      leaf.name = writing ? "incoming" : "outgoing"
+      column.addChildNode(leaf)
+      sheets.append(leaf)
+    }
+  }
+
+  func show(_ seconds: Double) {
+    let pages = seconds * rate
+    let done = Int(pages)
+    if done != previous {
+      previous = done
+      counter.childNodes.forEach { $0.removeFromParentNode() }
+      board.label(done.formatted(), counter, 0, 185, color, size: done < 10000000 ? 34 : 26, centered: true)
+    }
+    for (offset, leaf) in sheets.enumerated() {
+      // Count a read page at release and a written page on landing.
+      let number = writing ? done + 1 : done - offset
+      let t = CGFloat((pages - Double(number)) / (rate * flight) + (writing ? 1 : 0))
+      leaf.isHidden = number < 1 || t < 0 || t >= 1
+      if leaf.isHidden { continue }
+      let arc = sin(.pi*t)
+      let side: CGFloat = number.isMultiple(of: 2) ? 1 : -1
+      let spread = CGFloat((number * 37) % 97) / 96 * 2 - 1
+      let x = writing ? side * (26 + 42*arc) : side*26*(1-t) + spread*96*t
+      let y = writing ? 13 + 87*(1-t*t) : 98 - 118*t*t
+      let scale = writing ? 0.48 + 0.52*t : 1 - 0.78*sqrt(t)
+      leaf.position = SCNVector3(x, y, 45 + CGFloat(sheets.count-offset))
+      leaf.scale = SCNVector3(scale, scale, scale)
+      leaf.eulerAngles = SCNVector3(arc*0.52, side*arc*0.7, side*0.09 + spread*arc*0.9)
+    }
+  }
+}
+
 private final class BookShelf {
   private let total = SCNNode()
+  private let openBook: OpenBook
   private let progress = SCNNode()
   private var books = [SCNNode]()
   private var previous = ""
   private let board: LessonBoard
   private let color: NSColor
 
-  init(_ b: LessonBoard, x: CGFloat, title: String, rate: String, color: NSColor) {
+  init(_ b: LessonBoard, x: CGFloat, writing: Bool, rate: String, color: NSColor) {
     board = b
     self.color = color
     let column = SCNNode()
     column.position.x = x
     b.stage.addChildNode(column)
-    b.label(title, column, 0, 207, color, size: 19, centered: true)
-    b.label(rate, column, 0, 134, b.muted, size: 14, centered: true)
+    openBook = OpenBook(b, column: column, writing: writing, color: color)
+    b.label(rate, column, 0, -218, b.muted, size: 14, centered: true)
     column.addChildNode(total)
+    b.label("books", column, 56, -41, b.muted, size: 15, centered: true)
 
     func box(_ parent: SCNNode, _ w: CGFloat, _ h: CGFloat, _ d: CGFloat,
       _ x: CGFloat, _ y: CGFloat, _ z: CGFloat, _ tint: NSColor) -> SCNNode {
@@ -31,7 +121,8 @@ private final class BookShelf {
     }
     let wood = NSColor(srgbRed: 0.26, green: 0.24, blue: 0.4, alpha: 1)
     let shelf = SCNNode()
-    shelf.position = SCNVector3(0, -21, 60)
+    shelf.position = SCNVector3(0, -133, 60)
+    shelf.scale = SCNVector3(0.84, 0.49, 0.6)
     shelf.eulerAngles.x = 0.14
     column.addChildNode(shelf)
     for i in 0...5 {
@@ -54,13 +145,15 @@ private final class BookShelf {
       shelf.addChildNode(volume)
       books.append(volume)
     }
-    _ = box(column, 200, 6, 1, 0, -171, 1, wood)
+    _ = box(column, 200, 6, 1, 0, -58, 1, wood)
     column.addChildNode(progress)
-    progress.position = SCNVector3(-100,-171,4)
+    progress.position = SCNVector3(-100,-58,4)
     _ = box(progress, 200, 6, 1, 100, 0, 0, color)
   }
 
-  func show(_ count: Double) {
+  func show(_ seconds: Double) {
+    openBook.show(seconds)
+    let count = seconds * openBook.rate / OpenBook.pagesPerBook
     let whole = Int(count)
     let fraction = count - Double(whole)
     let current = whole % books.count
@@ -74,28 +167,26 @@ private final class BookShelf {
     guard previous != value else { return }
     previous = value
     total.childNodes.forEach { $0.removeFromParentNode() }
-    board.label(value, total, 0, 169, color, size: 36, centered: true)
+    board.label(value, total, -30, -41, color, size: 18, centered: true)
   }
 }
 
 final class BooksLab: NSView, InteractiveLab {
   var onChange: (() -> Void)?
-  let instruction = "1 book ≈ 75,000 words ≈ 100,000 tokens\n50 books per case   ·   R restart"
+  let instruction = "300 pages/book  ·  ≈250 words/page\n50 books per case   ·   R restart"
   private(set) var paused = false
   private(set) var elapsed = 0.0
   private var last = ProcessInfo.processInfo.systemUptime
   private let read, written: BookShelf
+  private var lastTenths = -1
   private let clock = NSTextField(labelWithString: "")
 
   required init?(coder: NSCoder) { fatalError() }
   init(hands: Hands) {
     let b = LessonBoard(hands)
-    read = BookShelf(b, x: -124, title: "BOOKS READ", rate: "30,000 tokens/s", color: b.mint)
-    written = BookShelf(b, x: 124, title: "BOOKS WRITTEN", rate: "700 tokens/s", color: b.amber)
+    read = BookShelf(b, x: -124, writing: false, rate: "30,000 tokens/s", color: b.mint)
+    written = BookShelf(b, x: 124, writing: true, rate: "700 tokens/s", color: b.amber)
     super.init(frame: NSRect(x: 0, y: 26, width: 520, height: 45))
-    b.label("Progress through the current book", b.footer, 0, 13, b.muted, size: 15, centered: true)
-    b.label("3.33 s per book", b.footer, -124, -12, b.mint, size: 16, centered: true)
-    b.label("2 min 23 s per book", b.footer, 124, -12, b.amber, size: 16, centered: true)
     clock.frame = NSRect(x: 0, y: 3, width: 520, height: 37)
     clock.font = .monospacedDigitSystemFont(ofSize: 29, weight: .bold)
     clock.textColor = .white
@@ -107,16 +198,18 @@ final class BooksLab: NSView, InteractiveLab {
 
   func render(_ seconds: Double) {
     elapsed = seconds
-    read.show(seconds * 30000 / 100000)
-    written.show(seconds * 700 / 100000)
+    read.show(seconds)
+    written.show(seconds)
     let tenths = Int(seconds * 10)
+    guard tenths != lastTenths else { return }
+    lastTenths = tenths
     clock.stringValue = String(format: "%02d:%02d:%02d.%d", tenths/36000, tenths/600%60,
       tenths/10%60, tenths%10)
   }
 
   func tick() {
     let now = ProcessInfo.processInfo.systemUptime
-    guard !paused, now - last >= 0.1 else { return }
+    guard !paused else { return }
     render(elapsed + (now - last))
     last = now
   }

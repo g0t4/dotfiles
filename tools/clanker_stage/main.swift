@@ -3,7 +3,7 @@ import SceneKit
 let help = """
   Run from tools/clanker_stage
 
-  Watch books read and written accumulate on a continuous clock
+  Watch pages fly out at 90 pages/s and land at 2.1 pages/s
     ./stage books
     R restart    Space pause    C center    Esc close
 

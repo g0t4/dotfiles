@@ -9,7 +9,11 @@ Run `./stage --help` for live commands and frame export.
 Run `./stage books` to leave a clock running beside two bookcases. At constant
 rates of 30,000 input and 700 output tokens per second, how many novels could
 the model process or generate in that time? A book here represents 100,000
-tokens (roughly 75,000 English words). Each case holds 50 books. The totals
+tokens (roughly 75,000 English words) spread over 300 pages. Every sheet
+leaving the left book counts as one page read. Each sheet landing on the
+right counts as one page written. At ten seconds that adds up to 900 pages
+read and 21 written. These rates illustrate a scenario using a clock,
+independent of live model activity. Each case holds 50 books. The totals
 continue across cases. Press **Space** to pause, **R** to restart or **Esc** to close.
 
 ```sh
