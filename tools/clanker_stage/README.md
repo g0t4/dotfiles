@@ -4,6 +4,40 @@ Run `./stage turntable` for a double barrel next to the pointer. The launcher
 compiles the Swift sources on first use with the macOS developer tools.
 Run `./stage --help` for live commands and frame export.
 
+## Warps
+
+Run `./stage warps` to follow `increment<<<5, 32>>>`. Each color is a
+block containing one warp. Follow the highlighted lane 7 in each block.
+All five threads in that column start at 7 and increment to 8.
+
+Press **Space** to pause, then **B** to compare layouts at the same instant.
+Use **← →** to step, drag the slider to scrub or press **R** to replay.
+Playback alternates layouts every ten seconds. The animation illustrates
+addresses and program order. It does not measure hardware timing or imply
+that the blocks execute simultaneously.
+
+- With five allocated rows and a fixed base of zero, all five warps write
+  rows 0 and 1. The stripes show competing writers, even though the values
+  agree. Rows 2 through 4 go untouched.
+- With ten rows and `base = 2 * blockIdx.x`, each warp owns a pair.
+  Write the input to `rows[base].values[i]` and the result to
+  `rows[base + 1].values[i]`, where `i = threadIdx.x`.
+
+Read the second layout on the CPU after the default-stream launch.
+Here `checkpoints` points to ten device rows allocated with cudaMalloc.
+
+```cpp
+Row host[10];
+cudaError_t err = cudaMemcpy(host, checkpoints, sizeof host, cudaMemcpyDeviceToHost);
+if (err != cudaSuccess) throw std::runtime_error(cudaGetErrorString(err));
+printf("Block 3, lane 7: %d -> %d\n", host[6].values[7], host[7].values[7]);
+cudaFree(checkpoints);
+```
+
+```sh
+swiftc Hands.swift Lesson.swift Orbit.swift Easing.swift Diff.swift Algorithms.swift Warps.swift Warps_test.swift -o /tmp/warps-test && /tmp/warps-test
+```
+
 ## Books
 
 Run `./stage books` to leave a clock running beside two bookcases. At constant
