@@ -1,5 +1,50 @@
 import SceneKit
 
+// Draw the ink in reading order. Each pair of triangles adds one short
+// stroke, so revealing a prefix also works when the clock skips frames.
+private final class Handwriting {
+  private let strokes: SCNGeometryElement
+  private let nib = SCNNode()
+  private var points = [SCNVector3]()
+
+  init(on page: SCNNode, board: LessonBoard, ink: NSColor) {
+    var edges = [SCNVector3]()
+    var indices = [Int32]()
+    for line in 0..<10 {
+      let width: CGFloat = line == 9 ? 26 : 39
+      for i in 0...80 {
+        let x = width * CGFloat(i) / 80 - 19.5
+        let phase = CGFloat(i) + CGFloat(line) * 3.7
+        let y = CGFloat(17 - 5*line) + sin(phase * 1.2) * (0.9 + 0.6*cos(phase*0.35))
+        let n = Int32(edges.count)
+        edges.append(SCNVector3(x, y-0.55, 0.5))
+        edges.append(SCNVector3(x, y+0.55, 0.5))
+        if i == 0 { continue }
+        indices += [n-2, n-1, n, n, n-1, n+1]
+        points.append(SCNVector3(x, y, 1))
+      }
+    }
+    strokes = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+    let lines = SCNGeometry(sources: [SCNGeometrySource(vertices: edges)], elements: [strokes])
+    lines.firstMaterial = board.material(ink)
+    lines.firstMaterial?.isDoubleSided = true
+    let node = SCNNode(geometry: lines)
+    node.name = "handwriting"
+    page.addChildNode(node)
+    nib.geometry = SCNPlane(width: 2.8, height: 2.8)
+    nib.geometry?.firstMaterial = board.material(.systemOrange)
+    nib.eulerAngles.z = .pi / 4
+    page.addChildNode(nib)
+  }
+
+  func show(_ fraction: CGFloat) {
+    let count = Int(CGFloat(points.count) * fraction)
+    strokes.primitiveRange = NSRange(location: 0, length: 2 * count)
+    nib.isHidden = fraction >= 1
+    nib.position = points[max(0, count-1)]
+  }
+}
+
 // A page takes less than one writing interval to land. At the reading
 // rate, many sheets are airborne at once. Reuse the same nodes on replay.
 private final class OpenBook {
@@ -7,6 +52,7 @@ private final class OpenBook {
   private let flight = 0.44
   private let writing: Bool
   let rate: Double
+  private var handwriting: Handwriting?
   private var sheets = [SCNNode]()
   private let counter = SCNNode()
   private var previous = -1
@@ -37,7 +83,8 @@ private final class OpenBook {
     let page = SCNNode()
     rect(page, 50, 62, 0, 0, 0, ink)
     rect(page, 49, 61, 0, 0, 0.2, paper)
-    rect(page, 20, 3, -9, 22, 0.5, color.blended(withFraction: 0.4, of: ink)!)
+    rect(page, 20, 3, -9, 24, 0.5, color.blended(withFraction: 0.4, of: ink)!)
+    let blank = page.flattenedClone()
     for i in 0..<8 {
       let w: CGFloat = i == 3 || i == 7 ? 24 : 38
       rect(page, w, 1.6, w/2-19, CGFloat(14-5*i), 0.5, ink)
@@ -51,10 +98,17 @@ private final class OpenBook {
       cover.eulerAngles.z = side * 0.09
       rect(cover, 55, 69, 0, -2, -3, color)
       rect(cover, 51, 64, 0, -1, -1, .lightGray)
-      cover.addChildNode(sheet.clone())
+      if writing {
+        let filled = blank.clone()
+        Handwriting(on: filled, board: b, ink: ink).show(1)
+        cover.addChildNode(filled)
+      } else {
+        cover.addChildNode(sheet.clone())
+      }
     }
     for _ in 0..<Int(ceil(rate * flight)) {
-      let leaf = sheet.clone()
+      let leaf = writing ? blank : sheet.clone()
+      if writing { handwriting = Handwriting(on: leaf, board: b, ink: ink) }
       leaf.name = writing ? "incoming" : "outgoing"
       column.addChildNode(leaf)
       sheets.append(leaf)
@@ -75,15 +129,17 @@ private final class OpenBook {
       let t = CGFloat((pages - Double(number)) / (rate * flight) + (writing ? 1 : 0))
       leaf.isHidden = number < 1 || t < 0 || t >= 1
       if leaf.isHidden { continue }
+      handwriting?.show(min(1, t / 0.96))
       let arc = sin(.pi*t)
       let side: CGFloat = number.isMultiple(of: 2) ? 1 : -1
       let spread = CGFloat((number * 37) % 97) / 96 * 2 - 1
-      let x = writing ? side * (26 + 42*arc) : side*26*(1-t) + spread*96*t
-      let y = writing ? 13 + 87*(1-t*t) : 98 - 118*t*t
-      let scale = writing ? 0.48 + 0.52*t : 1 - 0.78*sqrt(t)
+      let x = writing ? side * (26 + 30*arc) : side*26*(1-t) + spread*96*t
+      let y = writing ? 13 + 76*(1-t*t*t) : 98 - 118*t*t
+      let scale = writing ? 1 + 0.5*arc : 1 - 0.78*sqrt(t)
       leaf.position = SCNVector3(x, y, 45 + CGFloat(sheets.count-offset))
       leaf.scale = SCNVector3(scale, scale, scale)
-      leaf.eulerAngles = SCNVector3(arc*0.52, side*arc*0.7, side*0.09 + spread*arc*0.9)
+      let tilt = writing ? arc*0.14 : arc
+      leaf.eulerAngles = SCNVector3(tilt*0.52, side*tilt*0.7, side*0.09 + spread*tilt*0.9)
     }
   }
 }

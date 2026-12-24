@@ -28,6 +28,18 @@ struct BooksTest {
       precondition(names.filter { $0 == "outgoing" }.count == outgoing)
       precondition(labels.contains(read) && labels.contains(written))
     }
+    let incoming = hands.scene.rootNode.childNode(withName: "incoming", recursively: true)!
+    let ink = incoming.childNode(withName: "handwriting", recursively: true)!.geometry!.elements[0]
+    func checkInk(_ fraction: Double, page: Int = 1) {
+      lab.render(Double(page) / 2.1 - 0.44 * (1 - fraction))
+      precondition(!incoming.isHidden)
+      let drawn = Double(ink.primitiveRange.length) / Double(ink.primitiveCount)
+      precondition(abs(drawn - min(1, fraction / 0.96)) < 0.002)
+    }
+    checkInk(0.02)
+    checkInk(0.48)
+    checkInk(0.99)
+    checkInk(0.02, page: 2)
     checkPages(0, "0", "0", incoming: 0, outgoing: 0)
     checkPages(0.25, "22", "0", incoming: 1, outgoing: 22)
     checkPages(0.5, "45", "1", incoming: 0, outgoing: 40)
