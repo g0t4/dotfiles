@@ -281,3 +281,50 @@ def test_invalid_sources_do_not_hide_valid_ones(manager, tmp_path):
     (tmp_path / "GNUmakefile").write_text("ok:\n")
     manager.update(tmp_path).result(3)
     assert commands(manager.registry) == {"make_ok": "make ok"}
+
+
+def test_just_fallback_shadowing_and_private_recipes(manager, tmp_path):
+    import shutil
+
+    if not shutil.which("just"):
+        pytest.skip("Just is not installed")
+    (tmp_path / "justfile").write_text("hidden_by_parent:\n    true\n")
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "justfile").write_text("test:\n    echo parent\nbuild:\n    echo build\n")
+    child = root / "child"
+    child.mkdir()
+    (child / "justfile").write_text(
+        "set fallback\n"
+        "value := `touch should-not-run`\n"
+        "alias t := test\n"
+        "test *args:\n    echo child\n"
+        "[private]\nhelper:\n    true\n"
+        "_internal:\n    true\n"
+    )
+    manager.update(child).result(5)
+    assert commands(manager.registry) == {
+        "just_test": "just test",
+        "just_build": "just build",
+        "just_t": "just t",
+    }
+    assert len(manager.registry.project) == 3
+    paths = {a.trigger: Path(a.source_file).parent for a in manager.registry.project}
+    assert paths == {"just_test": child, "just_t": child, "just_build": root}
+    assert not (child / "should-not-run").exists()
+    for recipe, expected in [("test", "child"), ("build", "build")]:
+        result = subprocess.run(
+            ["just", "--dry-run", recipe],
+            cwd=child,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert f"echo {expected}" in result.stderr
+
+
+def test_broken_justfile_does_not_hide_other_sources(manager, tmp_path):
+    project(tmp_path, "dev")
+    (tmp_path / "justfile").write_text("unfinished :=")
+    manager.update(tmp_path).result(5)
+    assert commands(manager.registry) == {"run_dev": "npm run dev"}

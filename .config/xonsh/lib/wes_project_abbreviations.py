@@ -7,6 +7,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import subprocess
 from threading import Lock
 import tomllib
 from typing import Callable, Iterable
@@ -22,7 +23,7 @@ class Source:
     filenames: tuple[str, ...]
     prefix: str
     command: str | Callable[[Path, Path], str]
-    names: Callable[[str], Iterable[str]]
+    load: Callable[[Path], tuple[Iterable[str], bool]]
 
 
 def _script_names(section):
@@ -59,61 +60,99 @@ def make_command(directory, path):
     return "make -C " + "/".join([".."] * depth) if depth else "make"
 
 
+def from_text(names):
+    """Most formats only expose commands from the nearest file."""
+
+    def load(path):
+        return names(path.read_text(encoding="utf-8")), False
+
+    return load
+
+
+def just_recipes(path):
+    # Ask Just to parse its own syntax, including imports. Dumping the AST
+    # does not run recipes or evaluate backtick assignments.
+    result = subprocess.run(
+        ["just", "--justfile", str(path), "--dump", "--dump-format", "json"],
+        cwd=path.parent,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=True,
+        timeout=2,
+    )
+    data = json.loads(result.stdout)
+    names = [name for name, recipe in data["recipes"].items() if not recipe["private"]]
+    names.extend(
+        name
+        for name, alias in data["aliases"].items()
+        if not name.startswith("_") and "private" not in alias["attributes"]
+    )
+    return names, data["settings"]["fallback"]
+
+
 SOURCES = (
-    Source(("package.json",), "run_", "npm run", npm_scripts),
-    Source(("pyproject.toml",), "py_", "uv run", python_scripts),
+    Source(("package.json",), "run_", "npm run", from_text(npm_scripts)),
+    Source(("pyproject.toml",), "py_", "uv run", from_text(python_scripts)),
     Source(
-        ("GNUmakefile", "makefile", "Makefile"), "make_", make_command, make_targets
+        ("GNUmakefile", "makefile", "Makefile"),
+        "make_",
+        make_command,
+        from_text(make_targets),
+    ),
+    Source(
+        ("justfile", "Justfile", ".justfile", ".Justfile"),
+        "just_",
+        "just",
+        just_recipes,
     ),
 )
 
 
 def _parse(source, path, mtime_ns, size, inode):
+    names, fallback = source.load(path)
     # Only interpolate simple literal arguments into editable shell commands.
     return tuple(
-        dict.fromkeys(
-            name
-            for name in source.names(path.read_text(encoding="utf-8"))
-            if re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:/-]*", name)
-        )
-    )
+        name for name in names if re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:/-]*", name)
+    ), fallback
 
 
 def discover(
     directory: Path, sources=SOURCES, parse=_parse
 ) -> tuple[Abbreviation, ...]:
     directory = directory.resolve()
-    entries = []
+    entries = {}
     for source in sources:
-        path = next(
-            (
-                parent / name
-                for parent in (directory, *directory.parents)
-                for name in source.filenames
-                if (parent / name).is_file()
-            ),
-            None,
-        )
-        if path is None:
-            continue
-        try:
-            stat = path.stat()
-            names = parse(source, path, stat.st_mtime_ns, stat.st_size, stat.st_ino)
-        except (OSError, ValueError) as error:
-            log.debug("Cannot read %s: %s", path, error)
-            continue
-        command = source.command
-        if callable(command):
-            command = command(directory, path)
-        for name in names:
-            entries.append(
-                Abbreviation(
-                    source.prefix + name,
-                    f"{command} {name}",
-                    source_file=str(path),
-                )
+        for parent in (directory, *directory.parents):
+            path = next(
+                (
+                    parent / name
+                    for name in source.filenames
+                    if (parent / name).is_file()
+                ),
+                None,
             )
-    return tuple(entries)
+            if path is None:
+                continue
+            try:
+                stat = path.stat()
+                names, fallback = parse(
+                    source, path, stat.st_mtime_ns, stat.st_size, stat.st_ino
+                )
+            except (OSError, ValueError, subprocess.SubprocessError, KeyError) as error:
+                log.debug("Cannot read %s: %s", path, error)
+                break
+            command = source.command
+            if callable(command):
+                command = command(directory, path)
+            for name in names:
+                trigger = source.prefix + name
+                if trigger not in entries:
+                    entries[trigger] = Abbreviation(
+                        trigger, f"{command} {name}", source_file=str(path)
+                    )
+            if not fallback:
+                break
+    return tuple(entries.values())
 
 
 class ProjectAbbreviations:

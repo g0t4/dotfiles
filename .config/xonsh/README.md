@@ -244,10 +244,11 @@ this picker change and were not repaired here.
 ## Project abbreviations
 
 Type a prefix and use the usual abbreviation completion or picker. Expanding a
-trigger puts an editable command on the line. Discovery reads text only.
+trigger puts an editable command on the line. Discovery never runs a recipe.
 
 | Nearest file | Example trigger | Expansion |
 | --- | --- | --- |
+| justfile recipes and aliases | `just_test` | `just test` |
 | package.json scripts | `run_test:unit` | `npm run test:unit` |
 | pyproject.toml [project.scripts] | `py_view_trace` | `uv run view_trace` |
 | GNUmakefile, makefile, Makefile | `make_test` | `make test` or `make -C ../.. test` two levels down |
@@ -256,6 +257,14 @@ Each source searches ancestors independently. A nested web app can contribute
 npm scripts while keeping the parent Makefile targets. Explicit abbreviations
 win ties. Only simple literal names are supported. Make discovery reads literal
 rules and `.PHONY` declarations, skipping recipes, includes and computed names.
+
+Install Just with `brew install just` on macOS. Run `just --list` in a project
+and `just --show test` to inspect a local recipe. The worker uses
+`just --dump --dump-format json` to discover public recipes and aliases.
+A child with `set fallback` inherits missing names from its parent. This
+also works when the parent isn't visible in the child's `just --list`.
+Inspect inherited recipes from their owning directory. If you edit an imported
+file, run `project-abbr refresh` to invalidate the cached parse.
 
 On startup and each directory change, the registry swaps in the last snapshot
 for that directory, or an empty tuple on a first visit. A single worker checks
@@ -276,7 +285,8 @@ project-abbr flush
 ```
 
 To add a source, define a text parser yielding names in
-`lib/wes_project_abbreviations.py` and add a `Source` to `SOURCES`. The command
-can be a string or a function of the current directory and manifest path.
+`lib/wes_project_abbreviations.py` and add a `Source` to `SOURCES` with `from_text(parser)`.
+The command can be a string or a function of the current directory and
+manifest path.
 Keep parsers side-effect free. Anything needed by the very next command,
 including virtual environment activation, belongs in a synchronous hook.
