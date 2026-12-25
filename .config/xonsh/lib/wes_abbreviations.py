@@ -172,10 +172,23 @@ class Abbreviation:
 
 class AbbreviationRegistry:
     def __init__(self, abbreviations: list[Abbreviation] | None = None):
-        self.abbreviations = list(abbreviations or ())
+        self._manual = list(abbreviations or ())
+        self.project: tuple[Abbreviation, ...] = ()
+
+    @property
+    def abbreviations(self) -> list[Abbreviation]:
+        # Readers see one complete project snapshot. Explicit registrations
+        # come last so they win ties even if discovery finished later.
+        return [*self.project, *self._manual]
+
+    def remove(self, abbreviation: Abbreviation) -> None:
+        for index, current in enumerate(self._manual):
+            if current is abbreviation:
+                del self._manual[index]
+                break
 
     def add(self, abbreviation: Abbreviation) -> Abbreviation:
-        self.abbreviations.append(abbreviation)
+        self._manual.append(abbreviation)
         return abbreviation
 
     @staticmethod
