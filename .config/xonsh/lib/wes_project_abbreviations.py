@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 from threading import Lock
+import tomllib
 from typing import Callable, Iterable
 
 from wes_abbreviations import Abbreviation, AbbreviationRegistry
@@ -20,18 +21,51 @@ log = get_wes_logger("project_abbreviations")
 class Source:
     filenames: tuple[str, ...]
     prefix: str
-    command: str
+    command: str | Callable[[Path, Path], str]
     names: Callable[[str], Iterable[str]]
 
 
-def npm_scripts(text):
-    data = json.loads(text)
-    scripts = data.get("scripts") if isinstance(data, dict) else None
+def _script_names(section):
+    scripts = section.get("scripts") if isinstance(section, dict) else None
     if isinstance(scripts, dict):
         yield from (key for key, value in scripts.items() if isinstance(value, str))
 
 
-SOURCES = (Source(("package.json",), "run_", "npm run", npm_scripts),)
+def npm_scripts(text):
+    return _script_names(json.loads(text))
+
+
+def python_scripts(text):
+    return _script_names(tomllib.loads(text).get("project"))
+
+
+def make_targets(text):
+    # Never invoke make for discovery. Even a dry run can execute $(shell ...).
+    for line in text.replace("\\\n", " ").splitlines():
+        if line.startswith("\t"):
+            continue
+        head, colon, tail = line.partition("#")[0].partition(":")
+        if not colon or tail.startswith(("=", ":=")):
+            continue
+        if head.strip() == ".PHONY":
+            yield from tail.split()
+        elif re.fullmatch(r"[ A-Za-z0-9_./-]+", head):
+            yield from head.split()
+
+
+def make_command(directory, path):
+    # make doesn't search parent directories. Only emit literal '..' segments.
+    depth = len(directory.relative_to(path.parent).parts)
+    return "make -C " + "/".join([".."] * depth) if depth else "make"
+
+
+SOURCES = (
+    Source(("package.json",), "run_", "npm run", npm_scripts),
+    Source(("pyproject.toml",), "py_", "uv run", python_scripts),
+    Source(
+        ("GNUmakefile", "makefile", "Makefile"), "make_", make_command, make_targets
+    ),
+)
 
 
 def _parse(source, path, mtime_ns, size, inode):
@@ -68,11 +102,14 @@ def discover(
         except (OSError, ValueError) as error:
             log.debug("Cannot read %s: %s", path, error)
             continue
+        command = source.command
+        if callable(command):
+            command = command(directory, path)
         for name in names:
             entries.append(
                 Abbreviation(
                     source.prefix + name,
-                    f"{source.command} {name}",
+                    f"{command} {name}",
                     source_file=str(path),
                 )
             )

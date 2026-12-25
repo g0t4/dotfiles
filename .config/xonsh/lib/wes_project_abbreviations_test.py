@@ -66,13 +66,14 @@ def test_old_read_cannot_publish_after_invalidation(
     manager, tmp_path, monkeypatch, action
 ):
     a = project(tmp_path / "a", "old")
+    b = project(tmp_path / "b", "other")
     entered, release = Event(), Event()
     next_started, finish = Event(), Event()
     read = Path.read_text
 
     def paused_read(path, *args, **kwargs):
         text = read(path, *args, **kwargs)
-        if path == a / "package.json":
+        if path in (a / "package.json", b / "package.json"):
             if not entered.is_set():
                 entered.set()
                 release.wait(5)
@@ -88,23 +89,25 @@ def test_old_read_cannot_publish_after_invalidation(
         if action == "flush":
             manager.flush()
         else:
-            second = manager.update(tmp_path)
+            second = manager.update(b)
             if action == "return":
                 project(a, "new-name")
                 latest = manager.update(a)
                 assert second.cancelled()
         release.set()
         first.result(3)
-        if action == "return":
-            # Same path again. Inspect the registry BEFORE the newest read finishes.
+        if action != "flush":
+            # Inspect the registry BEFORE the newest read can mask a stale result.
             assert next_started.wait(3)
             assert manager.registry.project == ()
             finish.set()
+        if action == "return":
             latest.result(3)
             assert commands(manager.registry) == {"run_new-name": "npm run new-name"}
+        elif action == "leave":
+            second.result(3)
+            assert commands(manager.registry) == {"run_other": "npm run other"}
         else:
-            if action == "leave":
-                second.result(3)
             assert manager.registry.project == ()
     finally:
         release.set()
@@ -174,17 +177,26 @@ def test_only_literal_script_names(manager, tmp_path):
 
 
 def test_xonsh_startup_cd_flush_refresh(tmp_path):
-    a = project(tmp_path / "a", "one")
+    a = project(tmp_path / "a", "test:unit")
     b = project(tmp_path / "b", "two")
+    (b / "Makefile").write_text("check:\n")
+    (b / "pyproject.toml").write_text('[project.scripts]\nhello-world = "app:main"\n')
     lib = Path(__file__).resolve().parent
     loader = lib.parent / "rc.d/project-abbreviations.py"
-    show = "print([a.trigger for a in _wes_project_abbreviations.registry.project])"
+    show = (
+        "print([expander.expand(Buffer(document=Document(a.trigger)), on_space=True).text "
+        "for a in _wes_project_abbreviations.registry.project])"
+    )
     wait = "_wes_project_abbreviations.pending.result(3)"
     command = "; ".join(
         [
             "import sys",
             f"sys.path.insert(0, {str(lib)!r})",
             f"source {loader}",
+            "from prompt_toolkit.buffer import Buffer",
+            "from prompt_toolkit.document import Document",
+            "from wes_xonsh_abbreviations import XonshAbbreviationExpander",
+            "expander = XonshAbbreviationExpander(_wes_project_abbreviations.registry)",
             wait,
             show,
             f"cd {b}",
@@ -205,8 +217,67 @@ def test_xonsh_startup_cd_flush_refresh(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "['run_one']",
-        "['run_two']",
+        "['npm run test:unit']",
+        "['npm run two', 'uv run hello-world', 'make check']",
         "[]",
-        "['run_two']",
+        "['npm run two', 'uv run hello-world', 'make check']",
     ]
+
+
+def test_nearest_per_source_and_make_in_subdirectory(manager, tmp_path):
+    project(tmp_path, "outer")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project.scripts]\nhello-world = "app:main"\n'
+    )
+    (tmp_path / "Makefile").write_text("test:\n\t@echo from-root\n")
+    inner = project(tmp_path / "web", "inner")
+    child = inner / "src"
+    child.mkdir()
+    manager.update(child).result(3)
+    assert commands(manager.registry) == {
+        "run_inner": "npm run inner",
+        "py_hello-world": "uv run hello-world",
+        "make_test": "make -C ../.. test",
+    }
+    result = subprocess.run(
+        commands(manager.registry)["make_test"].split(),
+        cwd=child,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert "from-root" in result.stdout
+    (inner / "Makefile").write_text("dev:\n")
+    manager.update(inner).result(3)
+    assert commands(manager.registry)["make_dev"] == "make dev"
+    assert "make_test" not in commands(manager.registry)
+
+
+def test_literal_make_targets_only(manager, tmp_path):
+    (tmp_path / "Makefile").write_text(
+        "VAR := $(shell touch unexpected)\n"
+        "export VERSION := 1\n"
+        ".PHONY: lint check # ignore\n"
+        "lint fmt: src\n\t@echo recipe: nope\n"
+        "lint: more\n"
+        "%.o: %.c\n"
+        "$(VAR):\n"
+        "clean::\n"
+        "# comment: ignored\n"
+    )
+    manager.update(tmp_path).result(3)
+    assert [a.trigger for a in manager.registry.project] == [
+        "make_lint",
+        "make_check",
+        "make_fmt",
+        "make_clean",
+    ]
+    assert not (tmp_path / "unexpected").exists()
+
+
+def test_invalid_sources_do_not_hide_valid_ones(manager, tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[bad")
+    (tmp_path / "package.json").write_text("[]")
+    (tmp_path / "GNUmakefile").write_text("ok:\n")
+    manager.update(tmp_path).result(3)
+    assert commands(manager.registry) == {"make_ok": "make ok"}

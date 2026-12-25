@@ -240,3 +240,43 @@ The broader root suite was interrupted after stalling: 611 passed, 49 failed,
 3 errors, 1 skipped. Observed problems include missing `nvim`, live model capability
 tests, and an undefined `sed_command` in `rc.d/processes.py`; those were outside
 this picker change and were not repaired here.
+
+## Project abbreviations
+
+Type a prefix and use the usual abbreviation completion or picker. Expanding a
+trigger puts an editable command on the line. Discovery reads text only.
+
+| Nearest file | Example trigger | Expansion |
+| --- | --- | --- |
+| package.json scripts | `run_test:unit` | `npm run test:unit` |
+| pyproject.toml [project.scripts] | `py_view_trace` | `uv run view_trace` |
+| GNUmakefile, makefile, Makefile | `make_test` | `make test` or `make -C ../.. test` two levels down |
+
+Each source searches ancestors independently. A nested web app can contribute
+npm scripts while keeping the parent Makefile targets. Explicit abbreviations
+win ties. Only simple literal names are supported. Make discovery reads literal
+rules and `.PHONY` declarations, skipping recipes, includes and computed names.
+
+On startup and each directory change, the registry swaps in the last snapshot
+for that directory, or an empty tuple on a first visit. A single worker checks
+for changes, reuses unchanged parsed files and publishes one complete result.
+Cached entries can briefly reflect an older file. Each request has a generation
+number, so even a return to the same path invalidates the earlier request.
+
+To reload after editing a manifest and wait for the new commands, run
+
+```xonsh
+project-abbr refresh
+```
+
+To clear generated entries and both caches until the next cd or refresh, run
+
+```xonsh
+project-abbr flush
+```
+
+To add a source, define a text parser yielding names in
+`lib/wes_project_abbreviations.py` and add a `Source` to `SOURCES`. The command
+can be a string or a function of the current directory and manifest path.
+Keep parsers side-effect free. Anything needed by the very next command,
+including virtual environment activation, belongs in a synchronous hook.
