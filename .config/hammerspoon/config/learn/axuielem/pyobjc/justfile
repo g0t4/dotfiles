@@ -1,0 +1,6 @@
+set default-list
+set fallback
+
+# Inspect accessibility attributes of the focused macOS element
+run:
+    uv run --locked python copy-attrs.py

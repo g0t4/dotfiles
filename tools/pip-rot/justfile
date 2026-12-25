@@ -1,0 +1,22 @@
+set default-list
+set fallback
+set positional-arguments
+
+# Run the pytest modules and one offscreen file browser smoke check
+test: test-python smoke
+
+# Run pytest checks without importing standalone QApplication scripts
+test-python *args:
+    QT_QPA_PLATFORM=offscreen PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest media_metadata_test.py shortcut_help_test.py "$@"
+
+# Run a standalone Qt check in its own process, e.g. just smoke preview_test.py
+smoke file="smoke_test.py":
+    QT_QPA_PLATFORM=offscreen .venv/bin/python "$1"
+
+# Launch Pip Rot from this checkout
+run *args:
+    .venv/bin/python pip_rot.py "$@"
+
+# Prepare the app environment
+setup:
+    uv sync --locked --inexact

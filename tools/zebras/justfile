@@ -1,0 +1,7 @@
+set default-list
+set fallback
+set positional-arguments
+
+# Start the macOS clipping overlay (requires Screen Recording access)
+run *args:
+    uv run python zebras.py "$@"

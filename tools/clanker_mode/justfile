@@ -1,0 +1,11 @@
+set default-list
+set fallback
+set positional-arguments
+
+# Run Clanker Mode tests in its own environment
+test *args:
+    .venv/bin/python -m pytest -m "not live" "$@"
+
+# Exercise configured live models
+test-live *args:
+    CLANKER_LIVE_TEST=1 .venv/bin/python -m pytest -m live "$@"

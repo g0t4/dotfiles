@@ -1,0 +1,15 @@
+set default-list
+set fallback
+set positional-arguments
+
+# Run Slop Reel tests offscreen in the app environment
+test *args:
+    QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -c pyproject.toml "$@"
+
+# Launch Slop Reel from this checkout
+run *args:
+    .venv/bin/python app.py "$@"
+
+# Prepare the app environment
+setup:
+    uv sync --locked --inexact

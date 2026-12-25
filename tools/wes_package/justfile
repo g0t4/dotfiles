@@ -1,0 +1,11 @@
+set default-list
+set fallback
+set positional-arguments
+
+# Test the shared package with the dotfiles test environment
+test *args:
+    ../../.venv/bin/python -m pytest -c pyproject.toml "$@"
+
+# Compare files with the local WesDiff implementation
+diff *args:
+    .venv/bin/python -m wes.diff "$@"
