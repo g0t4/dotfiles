@@ -1,5 +1,24 @@
 # wes_package
 
+## wes.clippy
+
+Cross-platform clipboard text (`copy`/`paste`). **Prefer this over shelling
+out to `xclip`/`xsel`/etc.** — it mirrors the pbcopy/pbpaste shims from
+`.config/xonsh/rc.d/pbcopy-specific.xsh`: native `pbcopy`/`pbpaste` on
+macOS, OSC 52 via `osc` when `SSH_CLIENT` is set, then Wayland/X11 tools.
+
+```python
+from wes.clippy import copy, paste
+copy("hello")
+paste()  # "hello"
+```
+
+CLI: `clippy "text"`, `echo text | clippy`, or `clippy --paste`.
+
+Over plain SSH (no tty) the OSC 52 copy direction cannot work — run
+interactively (`ssh -t ...`) for that; paste queries aren't answered by
+most terminals anyway.
+
 ## wes.ai
 
 Reusable AI modules to streamline new AI tools with a consistent feel.

@@ -28,6 +28,7 @@ tree = "tools.tree.__main__:main"
 wes-diff = "wes.diff.__main__:main"
 terminal-to-web = "wes.printing.terminal_web:main"
 clanker-box = "wes.clanker_box:main"
+clippy = "wes.clippy:main"
 walk-of-shame = "wes.ai.walk_of_shame:main"
 spotlight = "wes.spotlight.__main__:main"
 
