@@ -29,6 +29,7 @@ Don't reply until I say "go," then act on everything I've said.
 
 ## Git repos
 
+- In projects with a justfile, use `just --list` to discover workflows and `just --show NAME` to inspect a recipe before using it.
 - Commit after each task. Stage only your changes, never `git add -A` or `commit -a`.
 - Use `git commit --author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>"`
 - I will review and push.
