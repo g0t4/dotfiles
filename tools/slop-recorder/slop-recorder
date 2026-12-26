@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Direct iTerm launches skip shell startup. Keep user overrides first.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
 here="$(cd "$(dirname "$0")" && pwd)"
 mode=--screen
 test_mode=0
