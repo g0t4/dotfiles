@@ -8,6 +8,17 @@ struct SantaTest {
     let spots = Perch.candidates(left) + Perch.candidates(right)
     precondition(spots.count == 6 && Perch.candidates(.zero).isEmpty)
     var bot = SantaSwing(spots[0])
+    let original = bot.caption
+    bot.toggleSass()
+    bot.react(.pause)
+    let complaint = bot.caption
+    bot.react(.resume)
+    precondition(bot.caption != complaint)
+    bot.react(.pause)
+    precondition(bot.caption != complaint)
+    bot.toggleSass()
+    precondition(bot.caption == original)
+    bot.toggleSass()
     for target in Array(spots.dropFirst()) + Array(spots.dropLast().reversed()) {
       for _ in 0..<400 {
         bot.advance(1 / 60)

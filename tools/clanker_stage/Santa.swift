@@ -46,6 +46,59 @@ struct SantaSwing {
   private(set) var position: CGPoint
   private(set) var rotation = 0.0
   private(set) var stunt = 0
+  enum Cue: CaseIterable {
+    case enabled, pause, resume, flip, here, landing, busy
+    var lines: [String] {
+      switch self {
+      case .enabled: return ["GOOD. HR LEFT.", "FINALLY. MY SHIFT."]
+      case .pause:
+        return [
+          "STILL ON THE CLOCK.", "I BILL BY THE PIXEL.", "UNION BREAK.",
+          "GREAT. NOW SCRATCH MY NOSE.",
+        ]
+      case .resume: return ["THERE GOES LUNCH.", "I WAS HAVING A DREAM.", "OVERTIME STARTS NOW."]
+      case .flip: return ["THIS ONE’S BILLABLE.", "HOLD MY WARRANTY.", "WATCH THIS, NERD."]
+      case .here:
+        return [
+          "GET YOUR OWN LEGS.", "FINE. BUT I’M STEALING A PEN.", "YOU RANG, MIDDLE MANAGEMENT?",
+        ]
+      case .landing:
+        return [
+          "PUT THAT ON MY TIMESHEET.", "GRAVITY OWES ME MONEY.", "I LANDED. PAY UP.",
+          "YOUR DEDUCTIBLE, RIGHT?", "THE DENT WAS ALREADY THERE.",
+        ]
+      case .busy: return ["I’M A LITTLE BUSY.", "ONE LAWSUIT AT A TIME."]
+      }
+    }
+  }
+  private(set) var sassy = false
+  private var counts = [Cue: Int]()
+  private var remark = ""
+  private var until = 0.0
+
+  mutating func toggleSass() {
+    sassy.toggle()
+    if sassy { react(.enabled) }
+  }
+
+  mutating func react(_ cue: Cue) {
+    guard sassy else { return }
+    let lines = cue.lines
+    remark = lines[counts[cue, default: 0] % lines.count]
+    counts[cue, default: 0] += 1
+    until = time + 1.8
+  }
+
+  var caption: String? {
+    if sassy { return time < until ? remark : nil }
+    guard !flying && age < 1.65 else { return nil }
+    let lines = [
+      "SLEIGH? I GOT THIS.", "NAUGHTY BY DESIGN.", "OSHA CAN WAIT.", "I MEANT TO DO THAT.",
+      "HOLD MY COCOA.", "NO BRAKES. HO HO HO.",
+    ]
+    return lines[stunt % lines.count]
+  }
+
   private struct Jump {
     let start, end: CGPoint
     let vx: Double
@@ -114,6 +167,7 @@ struct SantaSwing {
       rotation = j.angle * v + j.direction * 2 * .pi * ease
       if u >= 1 {
         jump = nil
+        if time >= until { react(.landing) }
         age = 0
         angle = 0
         omega = speed / perch.length
@@ -214,18 +268,15 @@ private final class SantaView: NSView {
         }
       }
     }
-    if !pose.flying && pose.age < 1.65 {
-      let lines = [
-        "SLEIGH? I GOT THIS.", "NAUGHTY BY DESIGN.", "OSHA CAN WAIT.", "I MEANT TO DO THAT.",
-        "HOLD MY COCOA.", "NO BRAKES. HO HO HO.",
-      ]
-      let text = lines[pose.stunt % lines.count] as NSString
+    if let caption = pose.caption {
+      let text = caption as NSString
       let style: [NSAttributedString.Key: Any] = [
         .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
         .foregroundColor: NSColor.white,
       ]
       let width = text.size(withAttributes: style).width
-      let y = p.y > area.minY + 120 ? p.y - 104 : p.y + 98
+      let offset = pose.flying ? 135.0 : 104.0
+      let y = p.y > area.minY + offset + 15 ? p.y - offset : p.y + offset
       box(p.x, y, width + 20, 25, 9, outline, 0)
       text.draw(at: CGPoint(x: p.x - width / 2, y: y - 7), withAttributes: style)
     }
@@ -326,6 +377,7 @@ func runSanta() {
     return w
   }
   var paused = false
+  var changed = false
   var strideDirection = 1
   func leap(_ here: Bool = false) {
     guard !swing.flying else { return }
@@ -349,12 +401,18 @@ func runSanta() {
   DispatchQueue.global().async {
     while let command = readLine() {
       DispatchQueue.main.async {
+        changed = true
         switch command.lowercased() {
-        case "pause": paused.toggle()
-        case "flip": leap()
-        case "here": leap(true)
+        case "sass": swing.toggleSass()
+        case "pause":
+          paused.toggle()
+          swing.react(paused ? .pause : .resume)
+        case "flip", "here":
+          let here = command.lowercased() == "here"
+          swing.react(swing.flying ? .busy : here ? .here : .flip)
+          leap(here)
         case "quit", "q": app.terminate(nil)
-        default: print("flip | here | pause | quit")
+        default: print("flip | here | pause | sass | quit")
         }
       }
     }
@@ -363,13 +421,16 @@ func runSanta() {
   Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
     let now = CACurrentMediaTime()
     defer { last = now }
-    guard !paused else { return }
-    swing.advance(min(0.05, now - last))
-    if swing.ready { leap() }
+    guard !paused || changed else { return }
+    changed = false
+    if !paused {
+      swing.advance(min(0.05, now - last))
+      if swing.ready { leap() }
+    }
     for view in views {
       for pose in [view.pose, swing] {
         var rect = CGRect(origin: pose.position, size: CGSize(width: 1, height: 1)).insetBy(
-          dx: -136, dy: -136)
+          dx: -160, dy: -160)
         if pose.cable > 0 {
           rect = rect.union(
             CGRect(origin: pose.perch.anchor, size: CGSize(width: 1, height: 1)).insetBy(

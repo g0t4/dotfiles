@@ -21,6 +21,9 @@ The interactive prompt uses prompt_toolkit from the root environment
 goes into session history. Use **↑ ↓** to recall it, **Tab** to complete and
 **Return** to run the line.
 
+Use **s Space** or type `sass` to toggle wisecracks on pause, resume, flips,
+summons and landings. The command works even while Santa is paused.
+
 You can also type **flip** to launch early, **here** to aim
 for the perch nearest the pointer, **pause** to stop or resume, or **quit**
 to close. Press Return after each command. **Ctrl-C** exits immediately.

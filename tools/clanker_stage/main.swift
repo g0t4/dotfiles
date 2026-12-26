@@ -5,7 +5,7 @@ let help = """
 
   Let Santa Clanker swing from your windows
     ./stage santa
-    p Space pause    f Space flip    h Space here    ↑ ↓ history    Tab complete
+    p Space pause    f Space flip    h Space here    s Space sass    ↑ ↓ history    Tab complete
     Or type a command and press Return in the terminal
     flip    here (near pointer)    pause (toggle)    quit    Ctrl-C exit
 
