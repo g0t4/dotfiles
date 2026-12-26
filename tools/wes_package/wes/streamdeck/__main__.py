@@ -26,13 +26,16 @@ def _button_label(btn) -> str:
     return "  ".join(bits)
 
 
-def _print_profile_node(root: TreeWrapper, prof, hits, names) -> None:
+def _print_profile_node(root: TreeWrapper, prof, hits, names, verbose=False) -> None:
     """Level 1: device + profile; level 2: one node per page; level 3: the
     matching buttons (each already shows controller + position), with
     grouped-button sub-actions nested below.
 
     Grouped buttons (Multi Action routines, Key Logic) dump their sub-actions
     as extra levels, since Button.children() walks nested Actions.
+
+    With ``verbose=True`` each button's Settings are nested beneath it as a
+    key/value sub-tree (dial Hotkeys arrays, etc.).
     """
     name = names.get(prof.device_id, prof.device_id)
     counts = Counter(
@@ -56,7 +59,9 @@ def _print_profile_node(root: TreeWrapper, prof, hits, names) -> None:
     for page_uuid in order:
         page = node.add(f"page {page_uuid[:8]}")
         for b in by_page[page_uuid]:
-            page.add(_button_label(b))
+            btn_node = page.add(_button_label(b))
+            if verbose and b.settings:
+                btn_node.add("Settings:").list_key_value_pairs(b.settings)
 
 
 def main(argv=None):
@@ -81,6 +86,10 @@ def main(argv=None):
     parser.add_argument(
         "--recursive", action="store_true", help="include container children"
     )
+    parser.add_argument(
+        "--verbose", action="store_true",
+        help="nest each button's Settings beneath it as a key/value sub-tree",
+    )
     args = parser.parse_args(argv)
     query = " ".join(args.query)
     if args.command in ("show", "find") and not query:
@@ -90,7 +99,9 @@ def main(argv=None):
     options = dict(controller=args.controller, recursive=args.recursive)
     if args.command == "show":
         prof = profile(query, device=args.device)
-        _print_profile_node(root, prof, list(prof.buttons(**options)), names)
+        _print_profile_node(
+            root, prof, list(prof.buttons(**options)), names, args.verbose
+        )
     else:
         for p in list_profiles():
             name = names.get(p.device_id, p.device_id)
@@ -102,7 +113,7 @@ def main(argv=None):
                     continue
             else:
                 hits = list(p.buttons(**options))
-            _print_profile_node(root, p, hits, names)
+            _print_profile_node(root, p, hits, names, args.verbose)
     console.print(root)
     return 0
 
