@@ -27,8 +27,9 @@ def _button_label(btn) -> str:
 
 
 def _print_profile_node(root: TreeWrapper, prof, hits, names) -> None:
-    """Level 1: device + profile; level 2: page/controller/pos groups;
-    level 3: matching buttons, with grouped-button sub-actions nested below.
+    """Level 1: device + profile; level 2: one node per page; level 3: the
+    matching buttons (each already shows controller + position), with
+    grouped-button sub-actions nested below.
 
     Grouped buttons (Multi Action routines, Key Logic) dump their sub-actions
     as extra levels, since Button.children() walks nested Actions.
@@ -43,21 +44,19 @@ def _print_profile_node(root: TreeWrapper, prof, hits, names) -> None:
             f"app={prof.app}  {dict(counts)}"
         )
     )
-    # group hits by page + controller + position so grouped-button children
-    # nest under their container
-    by_pos: dict[tuple, list] = {}
-    order: list[tuple] = []
+    # group hits by page so each page appears once, then buttons under it
+    by_page: dict[str, list] = {}
+    order: list[str] = []
     for b in hits:
-        key = (b.layout.page_uuid, b.controller, b.pos)
-        if key not in by_pos:
-            by_pos[key] = []
-            order.append(key)
-        by_pos[key].append(b)
-    for key in order:
-        page_uuid, controller, pos = key
-        group = node.add(f"page {page_uuid[:8]}  {controller}  {pos}")
-        for b in by_pos[key]:
-            group.add(_button_label(b))
+        page_uuid = b.layout.page_uuid
+        if page_uuid not in by_page:
+            by_page[page_uuid] = []
+            order.append(page_uuid)
+        by_page[page_uuid].append(b)
+    for page_uuid in order:
+        page = node.add(f"page {page_uuid[:8]}")
+        for b in by_page[page_uuid]:
+            page.add(_button_label(b))
 
 
 def main(argv=None):
