@@ -3,6 +3,11 @@ import SceneKit
 let help = """
   Run from tools/clanker_stage
 
+  Grow a living fractal across all displays
+    ./stage fractal
+    1 hub    2 peers    3 spores    X remove origin    drag to draw barriers
+    Space pause    ↑ ↓ speed    R regrow    H hide controls    Esc quit
+
   Follow five warps writing checkpoints in slow motion
     ./stage warps
     E edit math (try 31 - x or b * 32 + x)    V color by value or block
@@ -231,7 +236,9 @@ class Stage {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
+if args == ["fractal"] {
+  runFractal()
+} else if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
 } else if args.count == 1
   || (args.count == 2 && ["coordinates", "diff", "compare", "algorithms"].contains(args[0])),
