@@ -21,8 +21,16 @@ seed so you can compare the two runs. **R** picks a fresh seed.
 
 Pause with **Space** and drag a wall across the route to another display.
 Leave a narrow opening and watch which tips find it. Walls block local growth.
-Spores can land beyond them. Use **↑ ↓** for speed, **H** for hints and
+Spores can land beyond them. Use **H** for hints and
 **Esc** to quit. Restart after changing the display layout.
+
+**↑** doubles the requested speed, **↓** halves it and **U** toggles
+uncapped growth. At 1× the target is 18 ticks per second. Each tick gives
+every existing tip a turn. Resting and trapped tips add no segments. Watch
+segments per second rise as the colony branches, then fall as space runs out.
+The display reports measured rates. Busy frames yield to input between ticks.
+With the same seed and interventions at the same ticks, changing speed alone
+leaves the shape unchanged.
 
 The Swift CPU model in `Fractal.swift` resolves competing claims in tip order.
 For a CUDA experiment, separate proposals from claims, then compare how many

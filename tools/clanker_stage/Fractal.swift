@@ -24,6 +24,7 @@ final class Colony {
   let mode: Growth
   private(set) var alive = true
   private(set) var tips = [Tendril]()
+  private(set) var ticks = 0
   private(set) var steps = 0
   private(set) var spores = 0
   private var occupied = Set<Cell>()
@@ -107,6 +108,8 @@ final class Colony {
   }
 
   func tick(draw: (Tendril, CGPoint, Bool) -> Void) {
+    guard !tips.isEmpty else { return }
+    ticks += 1
     let current = tips
     tips = []
     for var t in current {
@@ -163,6 +166,8 @@ private final class Habitat: NSView {
   var colony: Colony
   var hints = true
   var speed = 1.0
+  var unlimited = false
+  var rates = ""
   var paused = false
   private var previous: CGPoint?
 
@@ -228,11 +233,13 @@ private final class Habitat: NSView {
     }
     c.restoreGState()
     if hints && area == colony.screens[0] {
-      let state = paused ? "paused" : colony.tips.isEmpty ? "still" : "\(speed)×"
+      let state =
+        paused ? "paused" : colony.tips.isEmpty ? "still" : unlimited ? "uncapped" : "\(speed)×"
       let status =
-        "\(colony.mode.rawValue.uppercased())    /    \(colony.alive ? "origin alive" : "origin lost")    /    \(colony.tips.count) tips    /    \(state)"
+        "\(colony.mode.rawValue.uppercased())    /    \(colony.alive ? "origin alive" : "origin lost")    /    \(colony.tips.count) tips    /    tick \(colony.ticks)    /    \(state)"
+        + (paused || colony.tips.isEmpty ? "" : rates)
       let keys =
-        "1 hub   2 peers   3 spores   X cut origin   Drag block   Space pause   ↑↓ speed   R reset   H hide   Esc quit"
+        "1 hub   2 peers   3 spores   X cut origin   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
       for (text, y) in [(status, 48.0), (keys, 22.0)] {
         (text as NSString).draw(
           at: CGPoint(x: 24, y: y),
@@ -304,18 +311,30 @@ func runFractal() {
   windows[0].makeKeyAndOrderFront(nil)
   let main = views[0]
   var credit = 0.0
+  var sample = (time: CACurrentMediaTime(), ticks: 0, steps: 0)
+  func resetRates() {
+    main.rates = ""
+    sample = (CACurrentMediaTime(), colony.ticks, colony.steps)
+  }
   func restart(_ mode: Growth, _ newSeed: UInt64) {
     seed = newSeed
     colony = Colony(screens, mode: mode, seed: newSeed)
     views.forEach { $0.reset(colony) }
     main.paused = false
     credit = 0
+    resetRates()
   }
   NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
     switch event.keyCode {
     case 53: app.terminate(nil)
-    case 126: main.speed = min(4, main.speed * 2)
-    case 125: main.speed = max(0.125, main.speed / 2)
+    case 126:
+      main.unlimited = false
+      if (main.speed * 2).isFinite { main.speed *= 2 }
+      resetRates()
+    case 125:
+      main.unlimited = false
+      main.speed = max(0.125, main.speed / 2)
+      resetRates()
     default:
       switch event.charactersIgnoringModifiers?.lowercased() {
       case "q": app.terminate(nil)
@@ -324,7 +343,12 @@ func runFractal() {
       case "3": restart(.spores, seed)
       case "r": restart(colony.mode, .random(in: 0...UInt64.max))
       case "x": colony.removeOrigin()
-      case " ": main.paused.toggle()
+      case " ":
+        main.paused.toggle()
+        resetRates()
+      case "u":
+        main.unlimited.toggle()
+        resetRates()
       case "h": main.hints.toggle()
       default: return event
       }
@@ -334,12 +358,27 @@ func runFractal() {
   }
   Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { _ in
     guard !main.paused && !colony.tips.isEmpty && app.isActive else { return }
+    // Yield to input and painting even at an impossible requested rate.
+    // Keep only fractional credit so slowing down takes effect immediately.
+    let deadline = CACurrentMediaTime() + 0.025
     credit += main.speed * 0.6
-    while credit >= 1 {
+    guard main.unlimited || credit >= 1 else { return }
+    repeat {
       colony.tick { tip, end, fork in views.forEach { $0.paint(tip, end, fork) } }
       credit -= 1
-      views.forEach { $0.needsDisplay = true }
+    } while (main.unlimited || credit >= 1) && !colony.tips.isEmpty
+      && CACurrentMediaTime() < deadline
+    credit = main.unlimited ? 0 : credit.truncatingRemainder(dividingBy: 1)
+    let now = CACurrentMediaTime()
+    let elapsed = now - sample.time
+    if elapsed >= 0.5 {
+      main.rates = String(
+        format: "    /    %.1f ticks/s    %.0f segments/s",
+        Double(colony.ticks - sample.ticks) / elapsed, Double(colony.steps - sample.steps) / elapsed
+      )
+      sample = (now, colony.ticks, colony.steps)
     }
+    views.forEach { $0.needsDisplay = true }
   }
   withExtendedLifetime(windows) { app.run() }
 }
