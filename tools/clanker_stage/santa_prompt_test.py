@@ -20,6 +20,7 @@ def test_shortcuts_submit_full_commands_and_arrows_recall_them():
             assert await enter("\x1b[A\x1b[A\r") == "pause"
             assert await enter("\x1b[A\x1b[A\x1b[B\r") == "pause"
             assert await enter("s ") == "sass"
+            assert await enter("c ") == "close"
             assert await enter("h ") == "here"
             assert await enter("quit\r") == "quit"
 

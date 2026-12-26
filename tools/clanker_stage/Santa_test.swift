@@ -19,6 +19,12 @@ struct SantaTest {
     bot.toggleSass()
     precondition(bot.caption == original)
     bot.toggleSass()
+    let previous = bot.position
+    bot.rehearseClose()
+    bot.advanceRehearsal(1.4)
+    precondition(bot.caption == "I’M KEEPING THE BUTTON.")
+    bot.advanceRehearsal(1.4)
+    precondition(bot.rehearsal == nil && bot.position == previous && bot.time == 0)
     for target in Array(spots.dropFirst()) + Array(spots.dropLast().reversed()) {
       for _ in 0..<400 {
         bot.advance(1 / 60)

@@ -8,7 +8,7 @@ from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.validation import Validator
 
-SHORTCUTS = {"p": "pause", "f": "flip", "h": "here", "s": "sass"}
+SHORTCUTS = {"p": "pause", "f": "flip", "h": "here", "s": "sass", "c": "close"}
 COMMANDS = (*SHORTCUTS.values(), "quit", "q")
 
 
@@ -33,7 +33,7 @@ def santa_prompt(**io):
         complete_while_typing=False,
         validator=Validator.from_callable(
             lambda text: not text.strip() or text.strip().lower() in COMMANDS,
-            error_message="Try pause, flip, here, sass or quit",
+            error_message="Try pause, flip, here, sass, close or quit",
         ),
         validate_while_typing=False,
         **io,
@@ -57,7 +57,7 @@ async def control(prompt, writer):
 async def main(binary):
     prompt = santa_prompt()
     print(
-        "Space after p / f / h / s runs pause / flip / here / sass   ↑↓ history   Tab complete   Ctrl-C quit"
+        "Space after p/f/h/s/c runs pause/flip/here/sass/close (prop)   ↑↓ history   Tab complete   Ctrl-C quit"
     )
     stage = await asyncio.create_subprocess_exec(
         binary, "santa", stdin=asyncio.subprocess.PIPE

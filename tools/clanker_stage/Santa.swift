@@ -89,7 +89,17 @@ struct SantaSwing {
     until = time + 1.8
   }
 
+  private(set) var rehearsal: Double?
+  mutating func rehearseClose() { rehearsal = 0 }
+  mutating func advanceRehearsal(_ dt: Double) {
+    guard let t = rehearsal else { return }
+    rehearsal = t + dt >= 2.6 ? nil : t + dt
+  }
+
   var caption: String? {
+    if let t = rehearsal {
+      return t < 1.2 ? "⌘W? ON IT." : sassy ? "I’M KEEPING THE BUTTON." : "ONE LESS WINDOW!"
+    }
     if sassy { return time < until ? remark : nil }
     guard !flying && age < 1.65 else { return nil }
     let lines = [
@@ -268,6 +278,65 @@ private final class SantaView: NSView {
         }
       }
     }
+    let armY = pose.flying ? 22 + wave * 10 : -12 + 18 * wave
+    var button: (Double, Double, Double)?
+    // A prop only. The second cable runs from the free mitten to the red button.
+    if let t = pose.rehearsal, area.contains(p) {
+      func progress(_ start: Double, _ duration: Double) -> Double {
+        let u = min(1, max(0, (t - start) / duration))
+        return u * u * (3 - 2 * u)
+      }
+      let side: Double = p.x + 350 < area.maxX ? 1 : -1
+      let x = p.x + side * 212
+      let y = max(area.minY + 84, min(p.y, area.maxY - 100))
+      let bx = x - 85
+      let by = y + 51
+      let hx = p.x + 43 * cos(pose.rotation) - armY * sin(pose.rotation)
+      let hy = p.y + 43 * sin(pose.rotation) + armY * cos(pose.rotation)
+      let take = progress(0.72, 0.5)
+      let crush = progress(0.83, 0.48)
+      if crush < 1 {
+        c.saveGState()
+        c.translateBy(x: x, y: y)
+        c.rotate(by: side * crush * 0.8)
+        c.scaleBy(x: 1 - crush, y: 1 - crush * crush)
+        box(0, 0, 210, 130, 12, steel)
+        box(0, -11, 202, 100, 8, outline, 0)
+        for i in 0..<4 {
+          let row = Double(i)
+          line(-80, 18 - row * 19, 58 - row * 17, 18 - row * 19, 6, i == 0 ? led : steel)
+        }
+        dot(-85, 51, 7, outline, 0)
+        dot(-64, 51, 7, brass, 1)
+        dot(-43, 51, 7, led, 1)
+        c.restoreGState()
+      }
+      if t > 1 && t < 1.7 {
+        let f = (t - 1) / 0.7
+        for i in 0..<18 {
+          let a = Double(i) * 2.4
+          let r = f * (85 + Double(i % 4) * 15)
+          let px = x + r * cos(a)
+          let py = y + r * sin(a) - 90 * f * f
+          line(px, py, px + 8 * cos(a), py + 8 * sin(a), 4 * (1 - f), [brass, led, suit][i % 3])
+        }
+      }
+      if t < 1.7 {
+        let pocket = progress(1.3, 0.4)
+        let dx = bx - p.x
+        let dy = by - p.y
+        let localX = dx * cos(pose.rotation) + dy * sin(pose.rotation)
+        let localY = dy * cos(pose.rotation) - dx * sin(pose.rotation)
+        button = (
+          (localX * (1 - take) + 43 * take) * (1 - pocket),
+          (localY * (1 - take) + armY * take) * (1 - pocket) - 28 * pocket,
+          7 + 5 * take
+        )
+      }
+      let pull = progress(0.28, 0.36) * (1 - take)
+      line(hx, hy, hx + (bx - hx) * pull, hy + (by - hy) * pull, 4, outline)
+      line(hx, hy, hx + (bx - hx) * pull, hy + (by - hy) * pull, 2, brass)
+    }
     if let caption = pose.caption {
       let text = caption as NSString
       let style: [NSAttributedString.Key: Any] = [
@@ -305,7 +374,6 @@ private final class SantaView: NSView {
         line(x, y - 9, x, y - 19, 5, .white)
       }
     }
-    let armY = pose.flying ? 22 + wave * 10 : -12 + 18 * wave
     for end in [CGPoint(x: -39, y: 36), CGPoint(x: 43, y: armY)] {
       let side: Double = end.x < 0 ? -1 : 1
       line(side * 14, -10, end.x, -9, 14, outline)
@@ -347,6 +415,12 @@ private final class SantaView: NSView {
     shape(hat, suit)
     box(0, 34, 64, 13, 6, .white)
     dot(tip, 47, 9, .white)
+    if let (bx, by, radius) = button {
+      dot(bx, by, radius, suit, 2)
+      line(bx - 3, by - 3, bx + 3, by + 3, 2, .white)
+      line(bx + 3, by - 3, bx - 3, by + 3, 2, .white)
+    }
+
   }
 }
 
@@ -403,6 +477,7 @@ func runSanta() {
       DispatchQueue.main.async {
         changed = true
         switch command.lowercased() {
+        case "close": swing.rehearseClose()
         case "sass": swing.toggleSass()
         case "pause":
           paused.toggle()
@@ -412,7 +487,7 @@ func runSanta() {
           swing.react(swing.flying ? .busy : here ? .here : .flip)
           leap(here)
         case "quit", "q": app.terminate(nil)
-        default: print("flip | here | pause | sass | quit")
+        default: print("flip | here | pause | sass | close | quit")
         }
       }
     }
@@ -421,16 +496,18 @@ func runSanta() {
   Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
     let now = CACurrentMediaTime()
     defer { last = now }
-    guard !paused || changed else { return }
+    guard !paused || changed || swing.rehearsal != nil else { return }
     changed = false
-    if !paused {
+    if swing.rehearsal != nil {
+      swing.advanceRehearsal(min(0.05, now - last))
+    } else if !paused {
       swing.advance(min(0.05, now - last))
       if swing.ready { leap() }
     }
     for view in views {
       for pose in [view.pose, swing] {
         var rect = CGRect(origin: pose.position, size: CGSize(width: 1, height: 1)).insetBy(
-          dx: -160, dy: -160)
+          dx: pose.rehearsal == nil ? -160 : -400, dy: pose.rehearsal == nil ? -160 : -340)
         if pose.cable > 0 {
           rect = rect.union(
             CGRect(origin: pose.perch.anchor, size: CGSize(width: 1, height: 1)).insetBy(
