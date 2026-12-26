@@ -46,7 +46,22 @@ struct SantaSwing {
   private(set) var position: CGPoint
   private(set) var rotation = 0.0
   private(set) var stunt = 0
-  enum Cue: CaseIterable {
+  enum Activity: String {
+    case listening, thinking, tool, done, interrupted
+  }
+  private(set) var activity: Activity?
+  private var activityUntil = 0.0
+  private var answer: String?
+  mutating func signal(_ state: Activity, answer: String? = nil) {
+    until = 0
+    self.answer = answer
+    activity = state
+    activityUntil = time + (answer == nil ? 2.5 : 8)
+    if state == .done && !flying { launch(to: perch) }
+    if state == .tool && abs(omega) < 1 { omega += omega < 0 ? -0.4 : 0.4 }
+  }
+
+  enum Cue {
     case enabled, pause, resume, flip, here, landing, busy
     var lines: [String] {
       switch self {
@@ -100,7 +115,19 @@ struct SantaSwing {
     if let t = rehearsal {
       return t < 1.2 ? "⌘W? ON IT." : sassy ? "I’M KEEPING THE BUTTON." : "ONE LESS WINDOW!"
     }
-    if sassy { return time < until ? remark : nil }
+    if sassy && time < until { return remark }
+    if let activity {
+      switch activity {
+      case .thinking: return sassy ? "BILLABLE THINKING…" : "THINKING…"
+      case .tool: return sassy ? "THEY GAVE ME TOOLS." : "USING A TOOL…"
+      case .done:
+        guard time < activityUntil else { return nil }
+        return answer ?? (sassy ? "YOUR STUPID THING IS DONE." : "ANSWER READY!")
+      case .interrupted: return time < activityUntil ? "TURN STOPPED." : nil
+      case .listening: return time < activityUntil ? "YOU RANG?" : nil
+      }
+    }
+    if sassy { return nil }
     guard !flying && age < 1.65 else { return nil }
     let lines = [
       "SLEIGH? I GOT THIS.", "NAUGHTY BY DESIGN.", "OSHA CAN WAIT.", "I MEANT TO DO THAT.",
@@ -122,15 +149,19 @@ struct SantaSwing {
   var flying: Bool { jump != nil }
   var ready: Bool { !flying && age > 3.4 && abs(angle) < 0.35 }
 
-  init(_ perch: Perch) {
+  init(_ perch: Perch, companion: Bool = false) {
     self.perch = perch
     position = perch.anchor
+    if companion { signal(.listening) }
     swingPose()
   }
 
   private mutating func swingPose() {
     position = CGPoint(
       x: perch.anchor.x + perch.length * sin(angle), y: perch.anchor.y - perch.length * cos(angle))
+    if activity != nil && time < 0.7 {
+      position.y += (perch.length + 100) * pow(1 - time / 0.7, 2)
+    }
     rotation = angle
   }
 
@@ -177,7 +208,7 @@ struct SantaSwing {
       rotation = j.angle * v + j.direction * 2 * .pi * ease
       if u >= 1 {
         jump = nil
-        if time >= until { react(.landing) }
+        if activity == nil && time >= until { react(.landing) }
         age = 0
         angle = 0
         omega = speed / perch.length
@@ -189,6 +220,7 @@ struct SantaSwing {
       let h = dt / Double(n)
       for _ in 0..<n {
         omega -= h * 1450 / perch.length * sin(angle)
+        if activity != nil { omega *= exp(-0.75 * h) }
         angle += h * omega
       }
       swingPose()
@@ -337,17 +369,25 @@ private final class SantaView: NSView {
       line(hx, hy, hx + (bx - hx) * pull, hy + (by - hy) * pull, 4, outline)
       line(hx, hy, hx + (bx - hx) * pull, hy + (by - hy) * pull, 2, brass)
     }
-    if let caption = pose.caption {
+    if let caption = pose.caption, !caption.isEmpty, area.contains(p) {
       let text = caption as NSString
       let style: [NSAttributedString.Key: Any] = [
         .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
         .foregroundColor: NSColor.white,
       ]
-      let width = text.size(withAttributes: style).width
-      let offset = pose.flying ? 135.0 : 104.0
-      let y = p.y > area.minY + offset + 15 ? p.y - offset : p.y + offset
-      box(p.x, y, width + 20, 25, 9, outline, 0)
-      text.draw(at: CGPoint(x: p.x - width / 2, y: y - 7), withAttributes: style)
+      let width = min(270, ceil(text.size(withAttributes: style).width))
+      let height = ceil(
+        text.boundingRect(
+          with: CGSize(width: width, height: 200), options: .usesLineFragmentOrigin,
+          attributes: style
+        ).height)
+      let offset = (pose.flying ? 135.0 : 104.0) + height / 2
+      let y = p.y > area.minY + offset + height / 2 + 10 ? p.y - offset : p.y + offset
+      let x = min(area.maxX - width / 2 - 12, max(area.minX + width / 2 + 12, p.x))
+      box(x, y, width + 20, height + 10, 9, outline, 0)
+      text.draw(
+        with: CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height),
+        options: .usesLineFragmentOrigin, attributes: style)
     }
     c.translateBy(x: p.x, y: p.y)
     c.rotate(by: pose.rotation)
@@ -424,7 +464,7 @@ private final class SantaView: NSView {
   }
 }
 
-func runSanta() {
+func runSanta(companion: Bool = false) {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
   let screens = NSScreen.screens.map(\.visibleFrame)
@@ -433,7 +473,7 @@ func runSanta() {
     print("No room for a swing")
     return
   }
-  var swing = SantaSwing(first)
+  var swing = SantaSwing(first, companion: companion)
   let views = screens.map { SantaView($0, swing) }
   let panels = views.map { view in
     let w = NSPanel(
@@ -476,6 +516,14 @@ func runSanta() {
     while let command = readLine() {
       DispatchQueue.main.async {
         changed = true
+        if companion && command.hasPrefix("answer ") {
+          swing.signal(.done, answer: String(command.dropFirst(7).prefix(96)))
+          return
+        }
+        if companion, let state = SantaSwing.Activity(rawValue: command) {
+          swing.signal(state)
+          return
+        }
         switch command.lowercased() {
         case "close": swing.rehearseClose()
         case "sass": swing.toggleSass()
@@ -491,6 +539,7 @@ func runSanta() {
         }
       }
     }
+    if companion { DispatchQueue.main.async { app.terminate(nil) } }
   }
   var last = CACurrentMediaTime()
   Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
@@ -502,12 +551,12 @@ func runSanta() {
       swing.advanceRehearsal(min(0.05, now - last))
     } else if !paused {
       swing.advance(min(0.05, now - last))
-      if swing.ready { leap() }
+      if !companion && swing.ready { leap() }
     }
     for view in views {
       for pose in [view.pose, swing] {
         var rect = CGRect(origin: pose.position, size: CGSize(width: 1, height: 1)).insetBy(
-          dx: pose.rehearsal == nil ? -160 : -400, dy: pose.rehearsal == nil ? -160 : -340)
+          dx: pose.rehearsal == nil ? -310 : -400, dy: -350)
         if pose.cable > 0 {
           rect = rect.union(
             CGRect(origin: pose.perch.anchor, size: CGSize(width: 1, height: 1)).insetBy(

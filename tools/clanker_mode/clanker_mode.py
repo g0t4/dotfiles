@@ -683,6 +683,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
             "--reload re-executes Clanker's own modules from disk; live state survives.\n"
             "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
+            "clank --stage opens the interactive prompt with a desktop companion. /stage off dismisses it.\n"
+            "In chat, /stage sass toggles wisecracks. /stage answers toggles desktop answer excerpts.\n"
             "--rsi opens the gold self-improvement prompt in this session (visual only).\n"
             "--pair PID starts voice pairing with a Neovim instance in this Git repo.\n"
             "Type / and press Tab to discover prompt attachments, including /rag.\n"
@@ -691,6 +693,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             file=stdout,
         )
         return 0
+    companion = None
     try:
         from clanker_display import TerminalConsole
         from clanker_saved import SavedConversations
@@ -795,7 +798,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         from clanker_steering import TerminalSteering
 
         rsi = args == ["--rsi"]
-        if rsi:
+        staged = args == ["--stage"]
+        if rsi or staged:
             args = []
         review_context = None
         if args[:1] == ["--review-context"]:
@@ -893,7 +897,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 else None
             )
             with display if display is not None else nullcontext():
-                kwargs = {"on_event": display}
+                observer = companion.observe(display) if companion and companion.process else display
+                kwargs = {"on_event": observer}
                 if steering is not None:
                     kwargs["steering"] = steering
                     display.steering = steering
@@ -907,6 +912,13 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                         answer = run_agent(prompt, XSH, **kwargs)
                     else:
                         answer = retry_agent(XSH, session, retry_profile, **kwargs)
+                except (Exception, KeyboardInterrupt):
+                    if companion:
+                        companion.send("interrupted")
+                    raise
+                else:
+                    if companion:
+                        companion.finish(answer)
                 finally:
                     if steering is not None:
                         session.pending_prompt = steering.unsent_text
@@ -935,8 +947,12 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         from prompt_toolkit import PromptSession
 
         from clanker_completion import ClankerReplCompleter
+        from clanker_companion import Companion
         from clanker_voice import PrivateDictation
 
+        companion = Companion(lambda text: print(text, file=stderr or sys.stderr))
+        if staged:
+            companion.control("on")
         voice = PrivateDictation(status=session.usage_line)
         repl = PromptSession(
             key_bindings=voice.bindings(),
@@ -976,12 +992,15 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /reload, /pair PID, /exit. Ctrl+D exits.",
+                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /reload, /pair PID, /stage [on|off|answers|sass|pause|flip|here|close], /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)
                 continue
             control, _, value = prompt.partition(" ")
+            if control == "/stage":
+                companion.control(value.strip() or "on")
+                continue
             if control == "/pair":
                 try:
                     enter_pair(value.split())
@@ -1023,6 +1042,9 @@ def clank(args, stdin=None, stdout=None, stderr=None):
     except Exception as error:
         print(f"Clanker: {error}", file=stderr or sys.stderr)
         return 1
+    finally:
+        if companion:
+            companion.stop()
 
 
 # Xonsh must keep this alias on its foreground thread, including piped use.

@@ -19,6 +19,33 @@ only after the current turn is complete; entering `clank` again resumes the same
 in-shell conversation. `/rollback`, `/clear`, `/trace`, and `/exit` are available
 at the idle sub-REPL prompt.
 
+### Invite Santa Clanker into a conversation on macOS
+
+Run `clank --stage` in Xonsh or type `/stage` at the Clanker prompt. The
+click-through character swings in, reacts to thinking and tool use, and
+backflips when an answer is ready. The first launch compiles Clanker Stage
+with the macOS developer tools. The overlay closes with the prompt.
+
+Try these at the Clanker prompt. Tab completes the controls.
+
+```text
+/stage sass
+What is 6 times 7?
+/stage answers
+What is 6 times 7?
+/stage off
+```
+
+**Sass** toggles wisecracks. **Answers** toggles showing up to 96 characters
+of each final answer on the desktop for eight seconds of animation time.
+Anyone looking at the screen can read them. By default the overlay receives
+only control and activity cues. Turning the stage off resets both toggles.
+Use `/stage pause` to freeze or resume the animation, `/stage flip` to jump,
+`/stage here` to move near the pointer or `/stage close` to steal a button
+from a prop window. These controls stay local to the shell.
+
+### Other conversation options
+
 Run `clank --rsi` for a gold prompt during self-improvement experiments.
 It uses the same conversation, profile and permissions. This is a visual cue only.
 Exit and run `clank` to return to the usual prompt.

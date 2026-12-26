@@ -10,6 +10,10 @@ Run `./stage santa` to let a small robot with rocket boots and questionable
 judgment loose on your desktop. He swings from a candy-cane cable, lets go
 and backflips to the next perch. His overlays pass clicks through to your apps.
 
+For a companion that reacts to real Clanker Mode turns, run `clank --stage`
+in Xonsh. Try `/stage sass` or opt in to short on-screen answer excerpts with
+`/stage answers`. See the [Clanker Mode controls](../clanker_mode/README.md#invite-santa-clanker-into-a-conversation-on-macos).
+
 He checks the bounds of the frontmost suitable window on each display before
 each leap. If none fits, he uses the display's visible frame. Moving a window
 mid-swing leaves the cable in the old spot until the next leap. Restart after

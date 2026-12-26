@@ -14,6 +14,7 @@ from clanker_saved import SavedConversations
 ROOT_COMMANDS = {
     "manage": "Saved context and conversation controls",
     "--auto-investigate": "Automatically isolate tool work [on|off]",
+    "--stage": "Chat with the desktop companion",
     "--rsi": "Open the gold self-improvement prompt (visual only)",
     "--pair": "Pair with a Neovim PID",
     "--profile": "Choose a model profile",
@@ -46,6 +47,7 @@ MANAGE_COMMANDS = {
 REPL_COMMANDS = {
     "/auto-investigate": "Automatically isolate tool work [on|off]",
     "/investigate": "Start the request inside an investigation",
+    "/stage": "Control the desktop companion",
     "/pair": "Pair with a Neovim PID",
     "/list": "List saved conversations",
     "/save": "Save the active conversation",
@@ -153,6 +155,14 @@ class ClankerReplCompleter(Completer):
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
+        if text.startswith("/stage "):
+            from clanker_companion import CONTROLS
+
+            prefix = text.partition(" ")[2]
+            for name in CONTROLS:
+                if _matches(name, prefix):
+                    yield Completion(name, start_position=-len(prefix))
+            return
         if text.startswith("/messages "):
             prefix = text.partition(" ")[2]
             if _matches("--show", prefix):

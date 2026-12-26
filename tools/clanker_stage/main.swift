@@ -10,6 +10,10 @@ let help = """
     Or type a command and press Return in the terminal
     flip    here (near pointer)    pause (toggle)    quit    Ctrl-C exit
 
+  Bring Clanker into the Xonsh conversation
+    clank --stage
+    /stage flip    /stage pause    /stage off
+
   Grow a living fractal across all displays
     ./stage fractal
     1 hub    2 peers    3 spores    4 worlds    X remove origin (1–3)
@@ -250,8 +254,8 @@ class Stage {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-if args == ["santa"] {
-  runSanta()
+if args == ["santa"] || args == ["companion"] {
+  runSanta(companion: args[0] == "companion")
 } else if args == ["fractal"] {
   runFractal()
 } else if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
