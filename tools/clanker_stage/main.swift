@@ -6,6 +6,7 @@ let help = """
   Grow a living fractal across all displays
     ./stage fractal
     1 hub    2 peers    3 spores    4 worlds    X remove origin (1–3)
+    P cycle shared edge (porous, narrow, open) in modes 1–3
     Click clear a patch    Shift-drag walk    Drag draw barriers
     Space pause    ↑ ↓ speed    U uncapped    R regrow    H hide controls    Esc quit
 

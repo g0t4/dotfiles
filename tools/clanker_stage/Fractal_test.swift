@@ -13,6 +13,7 @@ struct FractalTest {
         }
       }
     }
+    testSeams(left, right)
     testWorlds(screens)
     let peers = Colony(screens, mode: .peers, seed: 42)
     let hub = Colony(screens, mode: .hub, seed: 42)
@@ -68,6 +69,32 @@ struct FractalTest {
     }
     precondition(landed && spores.spores > 0)
     print("Passed origin loss, shared edge, containment, exhaustion and airborne colonization")
+  }
+
+  static func testSeams(_ left: CGRect, _ right: CGRect) {
+    let seam = Seam(left, right, .porous)!
+    let a = CGPoint(x: 956, y: 90)
+    let b = CGPoint(x: 964, y: 90)
+    precondition(seam.permits(a, b) && seam.permits(b, a))
+    precondition(!seam.permits(CGPoint(x: 956, y: 75), CGPoint(x: 964, y: 79)))
+    // A diagonal step must not cut through the space outside the displays.
+    precondition(!Seam(left, right, .open)!.permits(CGPoint(x: 958, y: 1), CGPoint(x: 963, y: -5)))
+    let stacked = Seam(left, left.offsetBy(dx: 0, dy: 540), .narrow)!
+    precondition(stacked.permits(CGPoint(x: 480, y: 537), CGPoint(x: 480, y: 545)))
+    precondition(!stacked.permits(CGPoint(x: 486, y: 537), CGPoint(x: 486, y: 545)))
+    let c = Colony([left, right], mode: .peers, seed: 42)
+    c.footprint(CGPoint(x: 960, y: 50))
+    var crossings = 0
+    for _ in 0..<600 {
+      c.tick { t, p, _ in
+        guard left.contains(t.point) != left.contains(p) else { return }
+        let y = t.point.y + (960 - t.point.x) * (p.y - t.point.y) / (p.x - t.point.x)
+        precondition([90.0, 270, 450].contains { abs(y - $0) <= 12 })
+        crossings += 1
+      }
+    }
+    precondition(crossings > 0)
+    print("Verified \(crossings) crossings through shared-edge openings")
   }
 
   static func testWorlds(_ screens: [CGRect]) {

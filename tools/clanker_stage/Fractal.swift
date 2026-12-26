@@ -18,7 +18,105 @@ extension CGPoint {
   }
 }
 
+enum Porosity: String {
+  case porous, narrow, open
+
+  var next: Self {
+    switch self {
+    case .porous: return .narrow
+    case .narrow: return .open
+    case .open: return .porous
+    }
+  }
+}
+
+// Both the sensor rays and the drawing use these same solid intervals.
+struct Seam {
+  let first, second: CGRect
+  let span: Range<Double>
+  let vertical: Bool
+  let edge: Double
+  let solid: [Range<Double>]
+
+  init?(_ a: CGRect, _ b: CGRect, _ setting: Porosity) {
+    first = a
+    second = b
+    let low: Double
+    let high: Double
+    if a.maxX == b.minX || b.maxX == a.minX {
+      vertical = true
+      edge = max(a.minX, b.minX)
+      low = max(a.minY, b.minY)
+      high = min(a.maxY, b.maxY)
+    } else if a.maxY == b.minY || b.maxY == a.minY {
+      vertical = false
+      edge = max(a.minY, b.minY)
+      low = max(a.minX, b.minX)
+      high = min(a.maxX, b.maxX)
+    } else {
+      return nil
+    }
+    guard high > low else { return nil }
+    span = low..<high
+    if setting == .open {
+      solid = []
+      return
+    }
+    let count = setting == .narrow ? 1 : max(1, Int(((high - low) / 180).rounded()))
+    let spacing = (high - low) / Double(count)
+    let half = min(setting == .narrow ? 5.0 : 12.0, spacing / 4)
+    var start = low
+    var sections = [Range<Double>]()
+    for i in 0..<count {
+      let center = low + (Double(i) + 0.5) * spacing
+      sections.append(start..<(center - half))
+      start = center + half
+    }
+    sections.append(start..<high)
+    solid = sections
+  }
+
+  func permits(_ a: CGPoint, _ b: CGPoint) -> Bool {
+    guard (first.contains(a) && second.contains(b)) || (second.contains(a) && first.contains(b))
+    else { return false }
+    let x = vertical ? a.x : a.y
+    let y = vertical ? b.x : b.y
+    guard (x < edge) != (y < edge) else { return false }
+    let t = (edge - x) / (y - x)
+    let hit = vertical ? a.y + t * (b.y - a.y) : a.x + t * (b.x - a.x)
+    return span.contains(hit) && !solid.contains { $0.contains(hit) }
+  }
+
+  func draw(_ c: CGContext) {
+    for interval in solid {
+      let lo = interval.lowerBound
+      let hi = interval.upperBound
+      c.setFillColor(CGColor(red: 0.41, green: 0.67, blue: 0.85, alpha: 0.6))
+      c.fill(
+        vertical
+          ? CGRect(x: edge - 3, y: lo, width: 6, height: hi - lo)
+          : CGRect(x: lo, y: edge - 3, width: hi - lo, height: 6))
+      c.setFillColor(NSColor.systemOrange.cgColor)
+      for end in [lo, hi] {
+        let p = vertical ? CGPoint(x: edge, y: end) : CGPoint(x: end, y: edge)
+        c.fillEllipse(in: CGRect(x: p.x - 4, y: p.y - 2, width: 8, height: 4))
+      }
+    }
+  }
+}
+
 final class Colony {
+  private(set) var seams = [Seam]()
+  var porosity: Porosity = .porous {
+    didSet { rebuildSeams() }
+  }
+
+  private func rebuildSeams() {
+    seams = screens.indices.flatMap { i in
+      screens.prefix(i).compactMap { Seam(screens[i], $0, porosity) }
+    }
+  }
+
   let screens: [CGRect]
   let origin: CGPoint
   let mode: Growth
@@ -51,6 +149,7 @@ final class Colony {
     self.mode = mode
     self.seed = seed
     origin = CGPoint(x: screens[0].midX, y: screens[0].midY)
+    rebuildSeams()
     found()
   }
 
@@ -127,7 +226,7 @@ final class Colony {
       let cell = Cell(bud.point)
       guard !walls.contains(cell), active.insert(cell).inserted else { continue }
       bud.angle = atan2(p.y - bud.point.y, p.x - bud.point.x)
-      guard open(bud.point.along(bud.angle, 8)) else { continue }
+      guard clearPath(bud.point, bud.point.along(bud.angle, 8)) else { continue }
       bud.untilFork = 5 + Int(random() * 9)
       bud.rest = 2 + Int(random() * 18)
       tips.append(bud)
@@ -147,16 +246,24 @@ final class Colony {
     screens.contains { $0.contains(p) } && !walls.contains(Cell(p)) && !occupied.contains(Cell(p))
   }
 
+  private func clearPath(_ a: CGPoint, _ b: CGPoint) -> Bool {
+    guard open(b) else { return false }
+    if screens.count == 1 || screens.contains(where: { $0.contains(a) && $0.contains(b) }) {
+      return true
+    }
+    return seams.contains { $0.permits(a, b) }
+  }
+
   // Probe short and long range clearance. An abrupt turn beats a dead end.
   private func steer(_ tip: Tendril) -> Double? {
     var best: Double?
     var high = -Double.infinity
     for turn in [0.0, -0.33, 0.33, -0.75, 0.75, -1.25, 1.25, -1.85, 1.85] {
       let angle = tip.angle + tip.bend + turn
-      guard open(tip.point.along(angle, 8)) else { continue }
+      guard clearPath(tip.point, tip.point.along(angle, 8)) else { continue }
       var score = random() * 0.46 - abs(turn) * 0.93
       for reach in [15.0, 25, 40, 62] {
-        if !open(tip.point.along(angle, reach)) { break }
+        if !clearPath(tip.point, tip.point.along(angle, reach)) { break }
         score += 0.56
       }
       if score > high {
@@ -392,6 +499,7 @@ private final class Habitat: NSView {
         c.fillEllipse(in: CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r))
       }
     }
+    for seam in colony.seams { seam.draw(c) }
     if colony.alive {
       glow(colony.origin, 8, .systemOrange)
     }
@@ -411,7 +519,8 @@ private final class Habitat: NSView {
         + (paused || colony.tips.isEmpty ? "" : rates)
       let keys =
         "1 hub   2 peers   3 spores   4 worlds   X cut origin   Click clear   ⇧drag walk   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
-      let lines = worldLines.isEmpty ? [status, keys] : worldLines
+      let seamHint = colony.screens.count > 1 ? "    P seam \(colony.porosity.rawValue)" : ""
+      let lines = worldLines.isEmpty ? [status + seamHint, keys] : worldLines
       for (index, text) in lines.reversed().enumerated() {
         let y = Double(index * 24 + 22)
         (text as NSString).draw(
@@ -488,6 +597,7 @@ func runFractal() {
   let screens = NSScreen.screens.map(\.frame)
   var seed = UInt64.random(in: 0...UInt64.max)
   var colony = Colony(screens, mode: .peers, seed: seed)
+  var porosity = colony.porosity
   var worlds: Worlds?
   let views = screens.map { Habitat($0, colony) }
   let windows = views.map { view in
@@ -568,6 +678,7 @@ func runFractal() {
     seed = newSeed
     worlds = mode == .worlds ? Worlds(screens, seed: newSeed) : nil
     colony = worlds?.planets[0].surface ?? Colony(screens, mode: mode, seed: newSeed)
+    colony.porosity = porosity
     for (i, v) in views.enumerated() { v.reset(worlds?.planets[i].surface ?? colony) }
     main.paused = false
     credit = 0
@@ -591,6 +702,10 @@ func runFractal() {
       case "2": restart(.peers, seed)
       case "3": restart(.spores, seed)
       case "4": restart(.worlds, seed)
+      case "p":
+        guard worlds == nil, !event.isARepeat else { return nil }
+        porosity = porosity.next
+        colony.porosity = porosity
       case "t", "a", "w", "e", "m", "s", "d":
         guard let w = worlds, !event.isARepeat,
           let i = screens.firstIndex(where: { $0.contains(NSEvent.mouseLocation) })

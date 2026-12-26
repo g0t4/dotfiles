@@ -20,6 +20,16 @@ seed so you can compare the two runs. **R** picks a fresh seed.
 - **3 Spores** lets forks occasionally seed distant colonies on any display.
 - **4 Worlds** isolates each display. Only the first starts with life.
 
+In modes 1–3 the blue line between displays has openings marked in orange.
+**P** cycles from porous (24-point gaps about every 180 points) to narrow
+(one 10-point gap in the middle) to open. The setting survives a replay.
+Branches sense the edge locally. They can miss every gap. Spores can jump it.
+
+Try **P** then **2** to replay the same seed with a narrow opening. If growth
+stalls, **Shift-drag** beside the opening to give nearby stems another chance.
+Footprints leave the boundary intact. Changing the boundary affects future
+growth and leaves existing stems in place.
+
 **Click** to clear a patch, or **Shift-drag** to walk through the colony.
 Each footprint removes stems, growing tips and walls within 100 points.
 Surviving stems along the rim can bud after a short delay, even when growth
