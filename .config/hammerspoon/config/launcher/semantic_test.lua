@@ -78,3 +78,7 @@ local record = {path="example.jsonl",line=42,part=2,parts=3}
 local expanded = panel.source(record, "first\nsecond")
 assert(expanded:find("JSONL · LINE 42 · PART 2/3"))
 assert(expanded:find("<i>1</i>") and not expanded:find("<i>43</i>"))
+
+local scope = m.choice({alias="sample", root="/tmp/course videos"})
+assert(scope.grepQuery == "sg /root:sample " and not scope.grepHit)
+assert(scope.subText:find("/tmp/course videos", 1, true))

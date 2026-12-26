@@ -277,6 +277,8 @@ source attribution are labelled as predating source tracking.
 
 ## Semantic search
 
+Type `sg /roots` to list configured search roots. Return starts a scoped query.
+
 Use `sg /video funnel` for frames, `sg /audio urgency levels` for sound or
 `sg /fused alert badges` for both. Audio and fused require enriched clips.
 

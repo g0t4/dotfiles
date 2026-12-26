@@ -4,6 +4,10 @@ local home = os.getenv("HOME")
 local running = {}
 
 function M.choice(hit)
+    if hit.alias then
+        local query = "sg /root:" .. hit.alias .. " "
+        return { text = query, subText = "↩ Search here  ·  " .. hit.root, grepQuery = query }
+    end
     local metadata = {}
     for k, v in pairs(hit) do if k ~= "text" then metadata[k] = v end end
     local path = hit.root .. "/" .. hit.path
@@ -27,7 +31,7 @@ end
 function M.search(query, id, callback)
     local timer, task, cancelled
     local function status(text)
-        callback(id, {{text = text, subText = "sg green triangle   ·   /video   /audio   /fused   /image   /domain:py   /rj   /rq   /test"}})
+        callback(id, {{text = text, subText = "sg green triangle   ·   /roots   ·   /video   /audio   /fused   /image   /domain:py   /rj   /rq   /test"}})
     end
     if not query:find("%S") then
         status("Search indexed files with slop_grep")

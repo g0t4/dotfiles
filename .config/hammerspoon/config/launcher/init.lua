@@ -2297,6 +2297,14 @@ local function onChoice(choice)
         return
     end
 
+    if choice.grepQuery then
+        hs.timer.doAfter(0, function()
+            M.show()
+            chooser:query(choice.grepQuery)
+        end)
+        return
+    end
+
     if choice.diagnostic then
         require("config.launcher.file_history").inspect(choice.diagnostic)
         return
