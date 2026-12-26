@@ -1,0 +1,378 @@
+import AppKit
+
+struct Perch: Equatable {
+  let anchor: CGPoint
+  let length: Double
+
+  // Keep the whole swing inside the visible portion of a window.
+  static func candidates(_ rect: CGRect) -> [Perch] {
+    let r = min(310, rect.height - 112, (rect.width - 200) / 2)
+    guard r >= 105 else { return [] }
+    let inset = r + 95
+    let xs =
+      rect.width > 2 * inset + 180
+      ? [rect.minX + inset, rect.midX, rect.maxX - inset] : [rect.midX]
+    return xs.map { Perch(anchor: CGPoint(x: $0, y: rect.maxY - 12), length: r) }
+  }
+
+  static func desktop(_ screens: [CGRect]) -> [Perch] {
+    let top = NSScreen.screens[0].frame.maxY
+    let windows =
+      CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0)
+      as? [[String: Any]] ?? []
+    return screens.flatMap { screen -> [Perch] in
+      // Quartz reports window bounds downward from the primary display.
+      for info in windows where info["kCGWindowLayer"] as? Int == 0 {
+        guard let bounds = info["kCGWindowBounds"] as? [String: Double],
+          let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"],
+          let h = bounds["Height"]
+        else { continue }
+        let rect = CGRect(x: x, y: top - y - h, width: w, height: h)
+        guard rect.maxY >= screen.minY && rect.maxY <= screen.maxY + 100 else { continue }
+        let spots = candidates(rect.intersection(screen))
+        if !spots.isEmpty { return spots }
+      }
+      return candidates(screen)
+    }
+  }
+}
+
+struct SantaSwing {
+  private(set) var perch: Perch
+  private(set) var angle = -1.14
+  private(set) var omega = 0.0
+  private(set) var time = 0.0
+  private(set) var age = 0.0
+  private(set) var position: CGPoint
+  private(set) var rotation = 0.0
+  private(set) var stunt = 0
+  private struct Jump {
+    let start, end: CGPoint
+    let vx: Double
+    let angle, duration, direction: Double
+  }
+  private var jump: Jump?
+  var cable: Double {
+    guard let j = jump else { return 1 }
+    return max(0, 1 - (j.duration - age) / 0.18)
+  }
+  var flying: Bool { jump != nil }
+  var ready: Bool { !flying && age > 3.4 && abs(angle) < 0.35 }
+
+  init(_ perch: Perch) {
+    self.perch = perch
+    position = perch.anchor
+    swingPose()
+  }
+
+  private mutating func swingPose() {
+    position = CGPoint(
+      x: perch.anchor.x + perch.length * sin(angle), y: perch.anchor.y - perch.length * cos(angle))
+    rotation = angle
+  }
+
+  mutating func launch(to next: Perch) {
+    guard !flying else { return }
+    let dx = next.anchor.x - position.x
+    let direction: Double = dx >= 0 ? 1 : -1
+    let end = CGPoint(x: next.anchor.x, y: next.anchor.y - next.length)
+    let duration = min(2.3, 0.95 + hypot(dx, end.y - position.y) / 2000)
+    let vx = perch.length * omega * cos(angle)
+    jump = Jump(
+      start: position, end: end, vx: vx, angle: angle, duration: duration,
+      direction: direction)
+    perch = next
+    age = 0
+    stunt += 1
+  }
+
+  mutating func advance(_ dt: Double) {
+    time += dt
+    age += dt
+    if let j = jump {
+      let u = min(1, age / j.duration)
+      let v = 1 - u
+      // A thruster kick, then a somersault into a horizontal catch.
+      let ease = u * u * (3 - 2 * u)
+      let speed = j.direction * sqrt(2 * 1450 * perch.length * (1 - cos(1.14)))
+      position.x =
+        j.start.x + (j.end.x - j.start.x) * ease + j.duration * u * v
+        * (v * j.vx - u * speed)
+      let dy = j.end.y - j.start.y
+      let height = max(0, min(175, perch.length - 100))
+      position.y = j.start.y + dy * ease + 4 * height * u * v
+      // On a tall neighbouring display, cross the shared edge before climbing.
+      if abs(dy) > 400 && abs(j.end.x - j.start.x) > 300 {
+        let t = dy > 0 ? u : v
+        let travel = 1 - pow(1 - t, 3)
+        let climb = t * t * t
+        let low = dy > 0 ? j.start : j.end
+        let high = dy > 0 ? j.end : j.start
+        position.x = low.x + (high.x - low.x) * travel
+        position.y = low.y + abs(dy) * climb
+      }
+      rotation = j.angle * v + j.direction * 2 * .pi * ease
+      if u >= 1 {
+        jump = nil
+        age = 0
+        angle = 0
+        omega = speed / perch.length
+        swingPose()
+      }
+    } else {
+      // Integrate gravity at a fixed maximum step regardless of display rate.
+      let n = max(1, Int(ceil(dt * 240)))
+      let h = dt / Double(n)
+      for _ in 0..<n {
+        omega -= h * 1450 / perch.length * sin(angle)
+        angle += h * omega
+      }
+      swingPose()
+    }
+  }
+}
+
+private let outline = NSColor(red: 0.065, green: 0.045, blue: 0.15, alpha: 1)
+private let steel = NSColor(red: 0.43, green: 0.48, blue: 0.67, alpha: 1)
+private let suit = NSColor(red: 0.98, green: 0.09, blue: 0.18, alpha: 1)
+private let brass = NSColor(red: 1, green: 0.7, blue: 0.06, alpha: 1)
+private let led = NSColor(red: 0.14, green: 1, blue: 0.83, alpha: 1)
+
+private final class SantaView: NSView {
+  let area: CGRect
+  var pose: SantaSwing
+  init(_ area: CGRect, _ pose: SantaSwing) {
+    self.area = area
+    self.pose = pose
+    super.init(frame: CGRect(origin: .zero, size: area.size))
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.clear.setFill()
+    dirtyRect.fill(using: .copy)
+    let c = NSGraphicsContext.current!.cgContext
+    c.saveGState()
+    defer { c.restoreGState() }
+    c.translateBy(x: -area.minX, y: -area.minY)
+    c.setLineCap(.round)
+    c.setLineJoin(.round)
+    func shape(_ path: CGPath, _ color: NSColor, _ border: Double = 2.5) {
+      c.addPath(path)
+      c.setFillColor(color.cgColor)
+      c.setStrokeColor(outline.cgColor)
+      c.setLineWidth(border)
+      c.drawPath(using: border == 0 ? .fill : .fillStroke)
+    }
+    func box(
+      _ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double, _ color: NSColor,
+      _ border: Double = 2.5
+    ) {
+      shape(
+        CGPath(
+          roundedRect: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h), cornerWidth: r,
+          cornerHeight: r, transform: nil), color, border)
+    }
+    func dot(_ x: Double, _ y: Double, _ r: Double, _ color: NSColor, _ border: Double = 2.5) {
+      shape(
+        CGPath(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2), transform: nil),
+        color, border)
+    }
+    func line(_ x: Double, _ y: Double, _ u: Double, _ v: Double, _ width: Double, _ color: NSColor)
+    {
+      c.setStrokeColor(color.cgColor)
+      c.setLineWidth(width)
+      c.move(to: CGPoint(x: x, y: y))
+      c.addLine(to: CGPoint(x: u, y: v))
+      c.strokePath()
+    }
+    let anchor = pose.perch.anchor
+    let p = pose.position
+    let wave = sin(10 * pose.time)
+    if pose.cable > 0 {
+      let hand = CGPoint(
+        x: p.x - 39 * cos(pose.rotation) - 36 * sin(pose.rotation),
+        y: p.y - 39 * sin(pose.rotation) + 36 * cos(pose.rotation))
+      let a = CGPoint(
+        x: hand.x + (anchor.x - hand.x) * pose.cable, y: hand.y + (anchor.y - hand.y) * pose.cable)
+      c.saveGState()
+      line(a.x, a.y, hand.x, hand.y, 8, outline)
+      line(a.x, a.y, hand.x, hand.y, 5, .white)
+      c.setLineCap(.butt)
+      c.setLineDash(phase: 0, lengths: [7, 7])
+      line(a.x, a.y, hand.x, hand.y, 5, suit)
+      c.restoreGState()
+      box(a.x, a.y, 30, 14, 5, brass)
+      dot(a.x, a.y, 4, steel, 2)
+      if pose.age < 0.34 {
+        for i in 0..<9 {
+          let t = Double(i) * 2 * Double.pi / 9
+          let r = pose.age * 132
+          line(
+            a.x + r * cos(t), a.y + r * sin(t), a.x + (r + 9) * cos(t), a.y + (r + 9) * sin(t), 3,
+            brass)
+        }
+      }
+    }
+    if !pose.flying && pose.age < 1.65 {
+      let lines = [
+        "SLEIGH? I GOT THIS.", "NAUGHTY BY DESIGN.", "OSHA CAN WAIT.", "I MEANT TO DO THAT.",
+        "HOLD MY COCOA.", "NO BRAKES. HO HO HO.",
+      ]
+      let text = lines[pose.stunt % lines.count] as NSString
+      let style: [NSAttributedString.Key: Any] = [
+        .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
+        .foregroundColor: NSColor.white,
+      ]
+      let width = text.size(withAttributes: style).width
+      let y = p.y > area.minY + 115 ? p.y - 83 : p.y + 83
+      box(p.x, y, width + 20, 25, 9, outline, 0)
+      text.draw(at: CGPoint(x: p.x - width / 2, y: y - 7), withAttributes: style)
+    }
+    c.translateBy(x: p.x, y: p.y)
+    c.rotate(by: pose.rotation)
+    let kick = pose.flying ? 15.0 : 5.0
+    for s in [-1.0, 1.0] {
+      let x = s * (19 + kick) + wave * 5
+      let y = -43 + s * wave * kick
+      line(s * 9, -23, x, y, 13, outline)
+      line(s * 9, -23, x, y, 7, steel)
+      box(x, y, 22, 15, 6, outline)
+      box(x, y + 2, 17, 7, 3, suit, 0)
+      line(x - 7, y - 5, x + 7, y - 5, 2, brass)
+      if pose.flying {
+        line(x, y - 9, x, y - 27 - 5 * wave, 9, brass)
+        line(x, y - 9, x, y - 19, 5, .white)
+      }
+    }
+    let armY = pose.flying ? 22 + wave * 10 : -12 + 18 * wave
+    for end in [CGPoint(x: -39, y: 36), CGPoint(x: 43, y: armY)] {
+      let side: Double = end.x < 0 ? -1 : 1
+      line(side * 14, -10, end.x, -9, 14, outline)
+      line(side * 14, -10, end.x, -9, 9, suit)
+      line(end.x, -9, end.x, end.y, 10, outline)
+      line(end.x, -9, end.x, end.y, 5, steel)
+      dot(end.x, -9, 6, brass)
+      dot(end.x, end.y, 10, suit)
+      dot(end.x - side * 7, end.y - 4, 5, suit, 1.5)
+    }
+    box(0, -15, 40, 35, 10, suit)
+    box(0, -22, 42, 9, 3, outline, 0)
+    box(0, -22, 15, 12, 3, brass, 1.5)
+    box(0, -22, 8, 5, 1, outline, 0)
+    for x in [-29.0, 29.0] { box(x, 12, 13, 23, 6, brass) }
+    box(0, 13, 61, 45, 14, steel, 3)
+    box(0, 12, 53, 33, 10, outline, 0)
+    c.setShadow(offset: .zero, blur: 7, color: led.cgColor)
+    for s in [-1.0, 1.0] {
+      if pose.flying { dot(s * 11, 15, 5, led, 0) } else { line(s * 16, 19, s * 7, 14, 5, led) }
+    }
+    line(-5, 6, 3, 6, 2, led)
+    line(3, 6, 8, 9, 2, led)
+    c.setShadow(offset: .zero, blur: 0, color: nil)
+    // Twin swept moustache plates.
+    for s in [-1.0, 1.0] {
+      line(s * 4, -3, s * 15, -7, 10, outline)
+      line(s * 4, -3, s * 15, -7, 6, .white)
+    }
+    let tip = 34 + 6 * wave
+    let hat = CGMutablePath()
+    hat.move(to: CGPoint(x: -26, y: 32))
+    hat.addCurve(
+      to: CGPoint(x: tip, y: 48), control1: CGPoint(x: -12, y: 82), control2: CGPoint(x: 19, y: 62))
+    hat.addLine(to: CGPoint(x: 16, y: 51))
+    hat.addLine(to: CGPoint(x: 26, y: 32))
+    hat.closeSubpath()
+    shape(hat, suit)
+    box(0, 34, 64, 13, 6, .white)
+    dot(tip, 47, 9, .white)
+  }
+}
+
+func runSanta() {
+  let app = NSApplication.shared
+  app.setActivationPolicy(.accessory)
+  let screens = NSScreen.screens.map(\.visibleFrame)
+  let spots = Perch.desktop(screens)
+  guard let first = spots.first else {
+    print("No room for a swing")
+    return
+  }
+  var swing = SantaSwing(first)
+  let views = screens.map { SantaView($0, swing) }
+  let panels = views.map { view in
+    let w = NSPanel(
+      contentRect: view.area, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
+      defer: false)
+    w.isOpaque = false
+    w.hasShadow = false
+    w.hidesOnDeactivate = false
+    w.ignoresMouseEvents = true
+    w.backgroundColor = .clear
+    w.level = .floating
+    w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    w.contentView = view
+    w.orderFrontRegardless()
+    return w
+  }
+  var paused = false
+  var strideDirection = 1
+  func leap(_ here: Bool = false) {
+    guard !swing.flying else { return }
+    let pointer = NSEvent.mouseLocation
+    let targets = Perch.desktop(screens)
+    func distance(_ p: Perch, _ q: CGPoint) -> Double { hypot(p.anchor.x - q.x, p.anchor.y - q.y) }
+    let next: Perch?
+    if here {
+      next = targets.min { distance($0, pointer) < distance($1, pointer) }
+    } else {
+      if let index = targets.firstIndex(of: swing.perch), targets.count > 1 {
+        if !targets.indices.contains(index + strideDirection) { strideDirection *= -1 }
+        next = targets[index + strideDirection]
+      } else {
+        next = targets.first
+      }
+    }
+    swing.launch(to: next ?? swing.perch)
+    paused = false
+  }
+  print("Santa Clanker   flip | here | pause | quit   + Return     Ctrl-C exit")
+  DispatchQueue.global().async {
+    while let command = readLine() {
+      DispatchQueue.main.async {
+        switch command.lowercased() {
+        case "pause": paused.toggle()
+        case "flip": leap()
+        case "here": leap(true)
+        case "quit", "q": app.terminate(nil)
+        default: print("flip | here | pause | quit")
+        }
+      }
+    }
+  }
+  var last = CACurrentMediaTime()
+  Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in
+    let now = CACurrentMediaTime()
+    defer { last = now }
+    guard !paused else { return }
+    swing.advance(min(0.05, now - last))
+    if swing.ready { leap() }
+    for view in views {
+      for pose in [view.pose, swing] {
+        var rect = CGRect(origin: pose.position, size: CGSize(width: 1, height: 1)).insetBy(
+          dx: -100, dy: -100)
+        if pose.cable > 0 {
+          rect = rect.union(
+            CGRect(origin: pose.perch.anchor, size: CGSize(width: 1, height: 1)).insetBy(
+              dx: -60, dy: -60))
+        }
+        if rect.intersects(view.area) {
+          view.setNeedsDisplay(
+            rect.offsetBy(dx: -view.area.minX, dy: -view.area.minY).intersection(view.bounds))
+        }
+      }
+      view.pose = swing
+    }
+  }
+  withExtendedLifetime(panels) { app.run() }
+}

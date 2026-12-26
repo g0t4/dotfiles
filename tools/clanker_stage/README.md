@@ -4,6 +4,34 @@ Run `./stage turntable` for a double barrel next to the pointer. The launcher
 compiles the Swift sources on first use with the macOS developer tools.
 Run `./stage --help` for live commands and frame export.
 
+## Santa Clanker
+
+Run `./stage santa` to let a small robot with rocket boots and questionable
+judgment loose on your desktop. He swings from a candy-cane cable, lets go
+and backflips to the next perch. His overlays pass clicks through to your apps.
+
+He checks the bounds of the frontmost suitable window on each display before
+each leap. If none fits, he uses the display's visible frame. Moving a window
+mid-swing leaves the cable in the old spot until the next leap. Restart after
+changing the display layout.
+
+In the launching terminal, type **flip** to launch early, **here** to aim
+for the perch nearest the pointer, **pause** to stop or resume, or **quit**
+to close. Press Return after each command. **Ctrl-C** exits immediately.
+
+For a short scripted visit, run this from `tools/clanker_stage` after the
+first build.
+
+```sh
+{ sleep 2; echo flip; sleep 5; echo quit; } | ./stage santa
+```
+
+Check the swing and landing paths without opening any windows.
+
+```sh
+swiftc Santa.swift Santa_test.swift -o /tmp/santa-test && /tmp/santa-test
+```
+
 ## Fractal
 
 Run `./stage fractal` to grow a colony across the attached displays. The orange

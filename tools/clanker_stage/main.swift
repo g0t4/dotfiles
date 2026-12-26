@@ -3,6 +3,11 @@ import SceneKit
 let help = """
   Run from tools/clanker_stage
 
+  Let Santa Clanker swing from your windows
+    ./stage santa
+    Type a command and press Return in the terminal
+    flip    here (near pointer)    pause (toggle)    quit    Ctrl-C exit
+
   Grow a living fractal across all displays
     ./stage fractal
     1 hub    2 peers    3 spores    4 worlds    X remove origin (1–3)
@@ -243,7 +248,9 @@ class Stage {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-if args == ["fractal"] {
+if args == ["santa"] {
+  runSanta()
+} else if args == ["fractal"] {
   runFractal()
 } else if args.count == 3, args[0] == "frames", let clip = Clip(rawValue: args[1]) {
   try export(clip, to: args[2])
