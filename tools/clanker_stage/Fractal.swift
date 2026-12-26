@@ -1,6 +1,6 @@
 import AppKit
 
-enum Growth: String { case hub, peers, spores }
+enum Growth: String { case hub, peers, spores, worlds }
 
 struct Tendril {
   var point: CGPoint
@@ -51,6 +51,22 @@ final class Colony {
     self.mode = mode
     self.seed = seed
     origin = CGPoint(x: screens[0].midX, y: screens[0].midY)
+    found()
+  }
+
+  var stemCount: Int { stems.count }
+  var inhabited: Bool { alive || !tips.isEmpty || !stems.isEmpty }
+
+  func clearSurface() {
+    alive = false
+    tips.removeAll()
+    stems.removeAll()
+    occupied.removeAll()
+    walls.removeAll()
+  }
+
+  func found() {
+    alive = true
     sprout(origin, count: 7, hue: 0.47)
   }
 
@@ -205,10 +221,117 @@ final class Colony {
   }
 }
 
+// The time constants are experiment settings, not estimates of natural rates.
+final class Worlds {
+  enum Source: Equatable {
+    case original, buried
+    case arrival(Int)
+    case newLife
+    var name: String {
+      switch self {
+      case .original: return "first colony"
+      case .buried: return "buried seed"
+      case .arrival(let i): return "from world \(i+1)"
+      case .newLife: return "new origin"
+      }
+    }
+    var delay: Int {
+      switch self {
+      case .original: return 0
+      case .buried: return 45
+      case .arrival: return 90
+      case .newLife: return 180
+      }
+    }
+  }
+
+  final class Planet {
+    let surface: Colony
+    var water = true, energy = true, matter = true
+    var habitable: Bool { water && energy && matter }
+    var buried = false
+    var source: Source = .original
+    var pending: Source?
+    var elapsed = 0
+    var mature: Bool { surface.stemCount >= 60 }
+
+    init(_ area: CGRect, seed: UInt64, inhabited: Bool) {
+      surface = Colony([area], mode: .worlds, seed: seed)
+      if !inhabited { surface.clearSurface() }
+    }
+
+    func clear() {
+      surface.clearSurface()
+      elapsed = 0
+      pending = nil
+    }
+  }
+
+  let planets: [Planet]
+  var travel = true
+  var emergence = false
+  private(set) var ticks = 0
+  var steps: Int { planets.reduce(0) { $0 + $1.surface.steps } }
+  var extinct: Bool { planets.allSatisfy { !$0.surface.inhabited && !$0.buried } }
+
+  init(_ screens: [CGRect], seed: UInt64) {
+    planets = screens.enumerated().map { Planet($1, seed: seed &+ UInt64($0), inhabited: $0 == 0) }
+  }
+
+  private func route(_ p: Planet) -> Source? {
+    guard p.habitable && !p.surface.inhabited else { return nil }
+    if p.buried { return .buried }
+    if travel, let sender = planets.firstIndex(where: { $0.habitable && $0.mature }) {
+      return .arrival(sender)
+    }
+    return emergence ? .newLife : nil
+  }
+
+  var running: Bool {
+    planets.contains { ($0.habitable && !$0.surface.tips.isEmpty) || route($0) != nil }
+  }
+
+  func status(_ p: Planet) -> String {
+    if !p.habitable { return p.surface.inhabited ? "suspended" : "inhospitable" }
+    if let next = route(p) {
+      return "\(next.name) in \(next.delay - (next == p.pending ? p.elapsed : 0)) ticks"
+    }
+    return p.surface.inhabited ? p.source.name : "empty"
+  }
+
+  func tick(draw: (Int, Tendril, CGPoint, Bool) -> Void) {
+    guard running else { return }
+    ticks += 1
+    // Decide all routes before advancing any world.
+    let routes = planets.map(route)
+    for (i, p) in planets.enumerated() {
+      if routes[i] != p.pending {
+        p.pending = routes[i]
+        p.elapsed = 0
+      }
+      guard p.habitable else { continue }
+      if let source = p.pending {
+        p.elapsed += 1
+        guard p.elapsed >= source.delay else { continue }
+        if source == .buried { p.buried = false }
+        p.surface.found()
+        p.source = source
+        p.pending = nil
+        p.elapsed = 0
+      }
+      let wasMature = p.mature
+      p.surface.tick { draw(i, $0, $1, $2) }
+      if !wasMature && p.mature { p.buried = true }
+    }
+  }
+}
+
 private final class Habitat: NSView {
   let area: CGRect
   let ink: CGContext
   var colony: Colony
+  var worldLines = [String]()
+  var suspended = false
   var hints = true
   var speed = 1.0
   var unlimited = false
@@ -276,6 +399,10 @@ private final class Habitat: NSView {
       glow(tip.point, tip.rest > 0 ? 1.6 : 2.6, .init(red: 0.87, green: 1, blue: 0.67, alpha: 1))
     }
     c.restoreGState()
+    if suspended {
+      NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.14, alpha: 0.7).setFill()
+      bounds.fill()
+    }
     if hints && area == colony.screens[0] {
       let state =
         paused ? "paused" : colony.tips.isEmpty ? "still" : unlimited ? "uncapped" : "\(speed)×"
@@ -283,8 +410,10 @@ private final class Habitat: NSView {
         "\(colony.mode.rawValue.uppercased())    /    \(colony.alive ? "origin alive" : "origin lost")    /    \(colony.tips.count) tips    /    tick \(colony.ticks)    /    \(state)"
         + (paused || colony.tips.isEmpty ? "" : rates)
       let keys =
-        "1 hub   2 peers   3 spores   X cut origin   Click clear   ⇧drag walk   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
-      for (text, y) in [(status, 48.0), (keys, 22.0)] {
+        "1 hub   2 peers   3 spores   4 worlds   X cut origin   Click clear   ⇧drag walk   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
+      let lines = worldLines.isEmpty ? [status, keys] : worldLines
+      for (index, text) in lines.reversed().enumerated() {
+        let y = Double(index * 24 + 22)
         (text as NSString).draw(
           at: CGPoint(x: 24, y: y),
           withAttributes: [
@@ -359,20 +488,8 @@ func runFractal() {
   let screens = NSScreen.screens.map(\.frame)
   var seed = UInt64.random(in: 0...UInt64.max)
   var colony = Colony(screens, mode: .peers, seed: seed)
+  var worlds: Worlds?
   let views = screens.map { Habitat($0, colony) }
-  for view in views {
-    view.onFootprint = { point in
-      colony.footprint(point)
-      for window in app.windows {
-        (window.contentView as? Habitat)?.clearPatch(point)
-      }
-    }
-    view.onBarrier = { start, end in
-      for window in app.windows {
-        (window.contentView as? Habitat)?.paintBarrier(start, end)
-      }
-    }
-  }
   let windows = views.map { view in
     let w = HabitatWindow(
       contentRect: view.area, styleMask: .borderless, backing: .buffered, defer: false)
@@ -386,16 +503,72 @@ func runFractal() {
   app.activate(ignoringOtherApps: true)
   windows[0].makeKeyAndOrderFront(nil)
   let main = views[0]
+  var running: Bool { worlds?.running ?? !colony.tips.isEmpty }
+  var ticks: Int { worlds?.ticks ?? colony.ticks }
+  var steps: Int { worlds?.steps ?? colony.steps }
+  func refresh() {
+    for (i, v) in views.enumerated() {
+      v.hints = main.hints
+      v.needsDisplay = true
+      guard let w = worlds else {
+        v.suspended = false
+        v.worldLines = []
+        continue
+      }
+      let p = w.planets[i]
+      v.suspended = !p.habitable
+      func flag(_ b: Bool) -> String { b ? "on" : "off" }
+      let state =
+        main.paused
+        ? "paused" : !w.running ? "still" : main.unlimited ? "uncapped" : "\(main.speed)×"
+      let summary =
+        w.extinct ? "NO LIFE" : "\(p.surface.stemCount) stems   \(p.surface.tips.count) tips"
+      v.worldLines = [
+        "WORLD \(i+1)   /   \(w.status(p))   /   \(summary)   /   buried seed \(p.buried ? "yes" : "no")",
+        "Here    W water \(flag(p.water))    E energy \(flag(p.energy))    M matter \(flag(p.matter))    S clear surface    D delete seed",
+        "All     T travel \(flag(w.travel))    A new origins \(flag(w.emergence))    tick \(ticks)    \(state)"
+          + (main.paused || !w.running ? "" : main.rates),
+        "Point to select world    1–4 modes    Space pause    ↑↓ speed    U uncapped    R reset    H hide    Esc quit",
+      ]
+    }
+  }
+  for view in views {
+    view.onFootprint = { point in
+      defer { refresh() }
+      if worlds != nil {
+        if let target = views.first(where: { $0.area.contains(point) }) {
+          target.colony.footprint(point)
+          target.clearPatch(point)
+        }
+        return
+      }
+      colony.footprint(point)
+      for window in app.windows {
+        (window.contentView as? Habitat)?.clearPatch(point)
+      }
+    }
+    view.onBarrier = { [weak view] start, end in
+      defer { refresh() }
+      if worlds != nil {
+        view?.paintBarrier(start, end)
+        return
+      }
+      for window in app.windows {
+        (window.contentView as? Habitat)?.paintBarrier(start, end)
+      }
+    }
+  }
   var credit = 0.0
   var sample = (time: CACurrentMediaTime(), ticks: 0, steps: 0)
   func resetRates() {
     main.rates = ""
-    sample = (CACurrentMediaTime(), colony.ticks, colony.steps)
+    sample = (CACurrentMediaTime(), ticks, steps)
   }
   func restart(_ mode: Growth, _ newSeed: UInt64) {
     seed = newSeed
-    colony = Colony(screens, mode: mode, seed: newSeed)
-    views.forEach { $0.reset(colony) }
+    worlds = mode == .worlds ? Worlds(screens, seed: newSeed) : nil
+    colony = worlds?.planets[0].surface ?? Colony(screens, mode: mode, seed: newSeed)
+    for (i, v) in views.enumerated() { v.reset(worlds?.planets[i].surface ?? colony) }
     main.paused = false
     credit = 0
     resetRates()
@@ -417,8 +590,27 @@ func runFractal() {
       case "1": restart(.hub, seed)
       case "2": restart(.peers, seed)
       case "3": restart(.spores, seed)
+      case "4": restart(.worlds, seed)
+      case "t", "a", "w", "e", "m", "s", "d":
+        guard let w = worlds, !event.isARepeat,
+          let i = screens.firstIndex(where: { $0.contains(NSEvent.mouseLocation) })
+        else { return nil }
+        let p = w.planets[i]
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "t": w.travel.toggle()
+        case "a": w.emergence.toggle()
+        case "w": p.water.toggle()
+        case "e": p.energy.toggle()
+        case "m": p.matter.toggle()
+        case "s":
+          p.clear()
+          views[i].reset(p.surface)
+        case "d": p.buried = false
+        default: break
+        }
+        resetRates()
       case "r": restart(colony.mode, .random(in: 0...UInt64.max))
-      case "x": colony.removeOrigin()
+      case "x": if worlds == nil { colony.removeOrigin() }
       case " ":
         main.paused.toggle()
         resetRates()
@@ -429,20 +621,24 @@ func runFractal() {
       default: return event
       }
     }
-    views.forEach { $0.needsDisplay = true }
+    refresh()
     return nil
   }
   Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { _ in
-    guard !main.paused && !colony.tips.isEmpty && app.isActive else { return }
+    guard !main.paused && running && app.isActive else { return }
     // Yield to input and painting even at an impossible requested rate.
     // Keep only fractional credit so slowing down takes effect immediately.
     let deadline = CACurrentMediaTime() + 0.025
     credit += main.speed * 0.6
     guard main.unlimited || credit >= 1 else { return }
     repeat {
-      colony.tick { tip, end, fork in views.forEach { $0.paint(tip, end, fork) } }
+      if let w = worlds {
+        w.tick { views[$0].paint($1, $2, $3) }
+      } else {
+        colony.tick { tip, end, fork in views.forEach { $0.paint(tip, end, fork) } }
+      }
       credit -= 1
-    } while (main.unlimited || credit >= 1) && !colony.tips.isEmpty
+    } while (main.unlimited || credit >= 1) && running
       && CACurrentMediaTime() < deadline
     credit = main.unlimited ? 0 : credit.truncatingRemainder(dividingBy: 1)
     let now = CACurrentMediaTime()
@@ -450,11 +646,11 @@ func runFractal() {
     if elapsed >= 0.5 {
       main.rates = String(
         format: "    /    %.1f ticks/s    %.0f segments/s",
-        Double(colony.ticks - sample.ticks) / elapsed, Double(colony.steps - sample.steps) / elapsed
+        Double(ticks - sample.ticks) / elapsed, Double(steps - sample.steps) / elapsed
       )
-      sample = (now, colony.ticks, colony.steps)
+      sample = (now, ticks, steps)
     }
-    views.forEach { $0.needsDisplay = true }
+    refresh()
   }
   withExtendedLifetime(windows) { app.run() }
 }

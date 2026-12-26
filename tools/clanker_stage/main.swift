@@ -5,9 +5,14 @@ let help = """
 
   Grow a living fractal across all displays
     ./stage fractal
-    1 hub    2 peers    3 spores    X remove origin
+    1 hub    2 peers    3 spores    4 worlds    X remove origin (1–3)
     Click clear a patch    Shift-drag walk    Drag draw barriers
     Space pause    ↑ ↓ speed    U uncapped    R regrow    H hide controls    Esc quit
+
+  Test whether an empty world can recover
+    ./stage fractal     then press 4 and point at a display
+    W water    E energy    M matter    S clear surface    D delete buried seed
+    T travel between worlds    A allow new origins (off by default)
 
   Follow five warps writing checkpoints in slow motion
     ./stage warps

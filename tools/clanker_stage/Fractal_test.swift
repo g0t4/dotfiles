@@ -13,6 +13,7 @@ struct FractalTest {
         }
       }
     }
+    testWorlds(screens)
     let peers = Colony(screens, mode: .peers, seed: 42)
     let hub = Colony(screens, mode: .hub, seed: 42)
     advance(peers, 40)
@@ -67,5 +68,59 @@ struct FractalTest {
     }
     precondition(landed && spores.spores > 0)
     print("Passed origin loss, shared edge, containment, exhaustion and airborne colonization")
+  }
+
+  static func testWorlds(_ screens: [CGRect]) {
+    let w = Worlds(screens, seed: 42)
+    let home = w.planets[0]
+    let other = w.planets[1]
+    func run(_ n: Int) {
+      for _ in 0..<n {
+        w.tick { i, t, p, _ in
+          precondition(screens[i].contains(t.point) && screens[i].contains(p))
+        }
+      }
+    }
+    w.travel = false
+    run(250)
+    precondition(home.buried && !other.surface.inhabited)
+    home.clear()
+    precondition(!w.extinct && home.buried)
+    for resource in [\Worlds.Planet.water, \.energy, \.matter] {
+      home[keyPath: resource] = false
+      run(200)
+      precondition(!home.surface.inhabited && !w.running)
+      home[keyPath: resource] = true
+    }
+    run(44)
+    precondition(!home.surface.inhabited)
+    run(1)
+    precondition(home.source == .buried && home.surface.inhabited && !home.buried)
+    run(50)
+    precondition(home.buried)
+    w.travel = true
+    run(89)
+    precondition(!other.surface.inhabited)
+    run(1)
+    precondition(other.surface.inhabited && other.source == .arrival(0))
+    run(50)
+    home.clear()
+    home.buried = false
+    run(90)
+    precondition(home.surface.inhabited && home.source == .arrival(1))
+    for p in w.planets {
+      p.clear()
+      p.buried = false
+    }
+    run(500)
+    precondition(w.extinct && !w.running)
+    w.emergence = true
+    other.water = false
+    run(179)
+    precondition(w.extinct && w.running)
+    run(1)
+    precondition(!w.extinct && home.source == .newLife && !other.surface.inhabited)
+    print(
+      "Passed isolation, resource loss, dormancy, return travel, extinction and optional origins")
   }
 }

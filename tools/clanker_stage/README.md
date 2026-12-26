@@ -9,7 +9,7 @@ Run `./stage --help` for live commands and frame export.
 Run `./stage fractal` to grow a colony across the attached displays. The orange
 point is its origin. Each glowing tip probes nine directions for clearance,
 bends, rests and forks into smaller copies of itself. Tips leave a trail that
-takes up space. A trapped tip dies. Growth rests when no tips remain.
+takes up space. A trapped tip dies. In modes 1–3 growth rests when no tips remain.
 
 Try **1** and let the colony branch for a few seconds. Press **X** to cut
 the origin. Repeat with **2**. The number keys restart with the same random
@@ -18,12 +18,12 @@ seed so you can compare the two runs. **R** picks a fresh seed.
 - **1 Hub** requires a live origin for every tip to grow.
 - **2 Peers** starts by default. Tips outside the cut continue independently.
 - **3 Spores** lets forks occasionally seed distant colonies on any display.
+- **4 Worlds** isolates each display. Only the first starts with life.
 
 **Click** to clear a patch, or **Shift-drag** to walk through the colony.
 Each footprint removes stems, growing tips and walls within 100 points.
 Surviving stems along the rim can bud after a short delay, even when growth
-has stopped. Try stepping on the orange origin in each mode. If you wipe out
-all the tissue, there is nothing left to start recovery.
+has stopped. Try stepping on the orange origin in each mode.
 
 Pause with **Space** and drag a wall across the route to another display.
 Leave a narrow opening and watch which tips find it. Walls block local growth.
@@ -37,6 +37,31 @@ segments per second rise as the colony branches, then fall as space runs out.
 The display reports measured rates. Busy frames yield to input between ticks.
 With the same seed and interventions at the same ticks, changing speed alone
 leaves the shape unchanged.
+
+### Can life come back?
+
+Run `./stage fractal`, press **4**, and point at a display to change that world.
+These are invented rules for exploring cause and effect. The timings and
+ingredients make no predictions about real planets.
+
+1. Wait until both worlds show a buried seed. A colony deposits one when
+   it grows to 60 stems. Even a settled colony can send life elsewhere.
+2. Press **T** to isolate the worlds. **S** clears the selected surface,
+   including walls. The buried seed survives and sprouts after 45 ticks.
+3. Pause with **Space**, press **S** and **D** to clear the surface and
+   delete its buried seed, then resume. With travel off it stays empty.
+4. Press **T** again. A mature, habitable world can repopulate an empty
+   one in 90 ticks. The receiving display names the source.
+5. Toggle **W** water, **E** energy or **M** raw matter. Missing any one
+   suspends growth, arrivals and departures. Existing life survives.
+6. Pause and use **S** and **D** on every display. Resume. With no surviving
+   source the system stays empty, even with travel on. **A** toggles a
+   speculative rule that starts life from scratch after 180 ticks on a
+   habitable empty world. It defaults to off. Buried seeds take priority,
+   followed by arrivals, then new origins.
+
+The speed controls affect all worlds together. **R** or a number key resets
+the experiment, including its resource and travel settings.
 
 The Swift CPU model in `Fractal.swift` resolves competing claims in tip order.
 For a CUDA experiment, separate proposals from claims, then compare how many
