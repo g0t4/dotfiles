@@ -35,6 +35,30 @@ struct FractalTest {
       blocked.tick { _, p, _ in precondition(p.x < 900) }
     }
     precondition(crossed && blocked.tips.isEmpty && peers.tips.isEmpty)
+    let patch = CGPoint(x: 960, y: 270)
+    let settled = peers.steps
+    peers.footprint(patch)
+    precondition(!peers.tips.isEmpty && peers.steps == settled)
+    var inner = 0
+    for _ in 0..<100 {
+      peers.tick { _, p, _ in
+        if hypot(p.x - patch.x, p.y - patch.y) < 50 { inner += 1 }
+      }
+    }
+    precondition(inner > 0)
+    print("Reclaimed the inner half of a footprint across the seam with \(inner) segments")
+    blocked.footprint(CGPoint(x: 900, y: 270))
+    var escaped = false
+    for _ in 0..<500 {
+      blocked.tick { _, p, _ in if right.contains(p) { escaped = true } }
+    }
+    precondition(escaped)
+    let central = Colony(screens, mode: .hub, seed: 42)
+    advance(central, 80)
+    central.footprint(central.origin)
+    precondition(!central.alive && central.tips.isEmpty)
+    central.footprint(patch)
+    precondition(central.tips.isEmpty)
     let island = right.offsetBy(dx: 200, dy: 0)
     let spores = Colony([left, island], mode: .spores, seed: 42)
     var landed = false

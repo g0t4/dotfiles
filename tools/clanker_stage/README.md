@@ -9,7 +9,7 @@ Run `./stage --help` for live commands and frame export.
 Run `./stage fractal` to grow a colony across the attached displays. The orange
 point is its origin. Each glowing tip probes nine directions for clearance,
 bends, rests and forks into smaller copies of itself. Tips leave a trail that
-takes up space. A trapped tip dies. The simulation ends when no tips remain.
+takes up space. A trapped tip dies. Growth rests when no tips remain.
 
 Try **1** and let the colony branch for a few seconds. Press **X** to cut
 the origin. Repeat with **2**. The number keys restart with the same random
@@ -18,6 +18,12 @@ seed so you can compare the two runs. **R** picks a fresh seed.
 - **1 Hub** requires a live origin for every tip to grow.
 - **2 Peers** starts by default. Tips outside the cut continue independently.
 - **3 Spores** lets forks occasionally seed distant colonies on any display.
+
+**Click** to clear a patch, or **Shift-drag** to walk through the colony.
+Each footprint removes stems, growing tips and walls within 100 points.
+Surviving stems along the rim can bud after a short delay, even when growth
+has stopped. Try stepping on the orange origin in each mode. If you wipe out
+all the tissue, there is nothing left to start recovery.
 
 Pause with **Space** and drag a wall across the route to another display.
 Leave a narrow opening and watch which tips find it. Walls block local growth.

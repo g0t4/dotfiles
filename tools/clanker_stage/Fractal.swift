@@ -28,12 +28,18 @@ final class Colony {
   private(set) var steps = 0
   private(set) var spores = 0
   private var occupied = Set<Cell>()
+  // Mature tissue can bud again after a disturbance, even after all tips stop.
+  private var stems = [Cell: Tendril]()
   private var walls = Set<Cell>()
   private var seed: UInt64
 
   // A sparse map also works with negative display coordinates and empty gaps.
   private struct Cell: Hashable {
     let x, y: Int
+    init(x: Int, y: Int) {
+      self.x = x
+      self.y = y
+    }
     init(_ p: CGPoint) {
       x = Int(floor(p.x / 5))
       y = Int(floor(p.y / 5))
@@ -71,6 +77,44 @@ final class Colony {
       tips.removeAll()
     } else {
       tips.removeAll { hypot($0.point.x - origin.x, $0.point.y - origin.y) < 36 }
+    }
+  }
+
+  static let radius = 100.0
+
+  func footprint(_ p: CGPoint) {
+    let radius = Self.radius
+    if hypot(p.x - origin.x, p.y - origin.y) <= radius { removeOrigin() }
+    tips.removeAll { hypot($0.point.x - p.x, $0.point.y - p.y) <= radius }
+    let center = Cell(p)
+    let reach = Int(ceil((radius + 12) / 5))
+    var rim = [Tendril]()
+    for x in (center.x - reach)...(center.x + reach) {
+      for y in (center.y - reach)...(center.y + reach) {
+        let cell = Cell(x: x, y: y)
+        if hypot(Double(x) * 5 + 2.5 - p.x, Double(y) * 5 + 2.5 - p.y) <= radius {
+          occupied.remove(cell)
+          walls.remove(cell)
+        }
+        guard let stem = stems[cell] else { continue }
+        let distance = hypot(stem.point.x - p.x, stem.point.y - p.y)
+        if distance <= radius {
+          stems.removeValue(forKey: cell)
+        } else if distance < radius + 8 {
+          rim.append(stem)
+        }
+      }
+    }
+    guard alive || mode != .hub else { return }
+    var active = Set(tips.map { Cell($0.point) })
+    for var bud in rim {
+      let cell = Cell(bud.point)
+      guard !walls.contains(cell), active.insert(cell).inserted else { continue }
+      bud.angle = atan2(p.y - bud.point.y, p.x - bud.point.x)
+      guard open(bud.point.along(bud.angle, 8)) else { continue }
+      bud.untilFork = 5 + Int(random() * 9)
+      bud.rest = 2 + Int(random() * 18)
+      tips.append(bud)
     }
   }
 
@@ -133,6 +177,7 @@ final class Colony {
       draw(t, next, t.untilFork == 0)
       t.angle = angle
       t.point = next
+      stems[Cell(next)] = t
       t.width = max(0.95, t.width * 0.994)
       if random() < 0.11 { t.rest = 1 + Int(random() * 4) }
       if t.untilFork == 0 {
@@ -170,6 +215,9 @@ private final class Habitat: NSView {
   var rates = ""
   var paused = false
   private var previous: CGPoint?
+  private var dragging = false
+  private var walking = false
+  private let soil = CGColor(red: 0.012, green: 0.036, blue: 0.066, alpha: 1)
 
   init(_ area: CGRect, _ colony: Colony) {
     self.area = area
@@ -187,7 +235,7 @@ private final class Habitat: NSView {
 
   func reset(_ colony: Colony) {
     self.colony = colony
-    ink.setFillColor(CGColor(red: 0.012, green: 0.036, blue: 0.066, alpha: 1))
+    ink.setFillColor(soil)
     ink.fill(area)
     previous = nil
     needsDisplay = true
@@ -223,10 +271,6 @@ private final class Habitat: NSView {
     }
     if colony.alive {
       glow(colony.origin, 8, .systemOrange)
-    } else {
-      c.setFillColor(NSColor.black.cgColor)
-      c.fillEllipse(
-        in: CGRect(x: colony.origin.x - 36, y: colony.origin.y - 36, width: 72, height: 72))
     }
     for tip in colony.tips where area.insetBy(dx: -14, dy: -14).contains(tip.point) {
       glow(tip.point, tip.rest > 0 ? 1.6 : 2.6, .init(red: 0.87, green: 1, blue: 0.67, alpha: 1))
@@ -239,7 +283,7 @@ private final class Habitat: NSView {
         "\(colony.mode.rawValue.uppercased())    /    \(colony.alive ? "origin alive" : "origin lost")    /    \(colony.tips.count) tips    /    tick \(colony.ticks)    /    \(state)"
         + (paused || colony.tips.isEmpty ? "" : rates)
       let keys =
-        "1 hub   2 peers   3 spores   X cut origin   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
+        "1 hub   2 peers   3 spores   X cut origin   Click clear   ⇧drag walk   Drag block   Space pause   ↑↓ speed   U uncapped   R reset   H hide   Esc quit"
       for (text, y) in [(status, 48.0), (keys, 22.0)] {
         (text as NSString).draw(
           at: CGPoint(x: 24, y: y),
@@ -253,19 +297,45 @@ private final class Habitat: NSView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    previous = window!.convertPoint(toScreen: event.locationInWindow)
+    dragging = false
+    walking = event.modifierFlags.contains(.shift)
+    if walking { onFootprint?(previous!) }
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    if let previous, !dragging && !walking { onFootprint?(previous) }
     previous = nil
-    mouseDragged(with: event)
   }
   override func mouseDragged(with event: NSEvent) {
     let p = window!.convertPoint(toScreen: event.locationInWindow)
-    let start = previous ?? p
+    guard let start = previous else { return }
     let d = hypot(p.x - start.x, p.y - start.y)
+    guard dragging || d >= 4 else { return }
+    dragging = true
     let angle = atan2(p.y - start.y, p.x - start.x)
+    if walking {
+      let spacing = Colony.radius * 1.45
+      for distance in stride(from: spacing, through: d, by: spacing) {
+        let step = start.along(angle, distance)
+        onFootprint?(step)
+        previous = step
+      }
+      return
+    }
     for distance in stride(from: 0.0, through: d, by: 8) {
       colony.barrier(start.along(angle, distance))
     }
     onBarrier?(start, p)
     previous = p
+  }
+
+  var onFootprint: ((CGPoint) -> Void)?
+  func clearPatch(_ p: CGPoint) {
+    let r = Colony.radius
+    ink.setFillColor(soil)
+    ink.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+    needsDisplay = true
   }
 
   var onBarrier: ((CGPoint, CGPoint) -> Void)?
@@ -291,6 +361,12 @@ func runFractal() {
   var colony = Colony(screens, mode: .peers, seed: seed)
   let views = screens.map { Habitat($0, colony) }
   for view in views {
+    view.onFootprint = { point in
+      colony.footprint(point)
+      for window in app.windows {
+        (window.contentView as? Habitat)?.clearPatch(point)
+      }
+    }
     view.onBarrier = { start, end in
       for window in app.windows {
         (window.contentView as? Habitat)?.paintBarrier(start, end)

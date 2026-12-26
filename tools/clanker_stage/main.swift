@@ -5,7 +5,8 @@ let help = """
 
   Grow a living fractal across all displays
     ./stage fractal
-    1 hub    2 peers    3 spores    X remove origin    drag to draw barriers
+    1 hub    2 peers    3 spores    X remove origin
+    Click clear a patch    Shift-drag walk    Drag draw barriers
     Space pause    ↑ ↓ speed    U uncapped    R regrow    H hide controls    Esc quit
 
   Follow five warps writing checkpoints in slow motion
