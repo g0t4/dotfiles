@@ -336,7 +336,6 @@ func runSanta() {
     swing.launch(to: next ?? swing.perch)
     paused = false
   }
-  print("Santa Clanker   flip | here | pause | quit   + Return     Ctrl-C exit")
   DispatchQueue.global().async {
     while let command = readLine() {
       DispatchQueue.main.async {

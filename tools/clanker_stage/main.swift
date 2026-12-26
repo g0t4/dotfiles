@@ -5,7 +5,8 @@ let help = """
 
   Let Santa Clanker swing from your windows
     ./stage santa
-    Type a command and press Return in the terminal
+    p Space pause    f Space flip    h Space here    ↑ ↓ history    Tab complete
+    Or type a command and press Return in the terminal
     flip    here (near pointer)    pause (toggle)    quit    Ctrl-C exit
 
   Grow a living fractal across all displays

@@ -15,11 +15,17 @@ each leap. If none fits, he uses the display's visible frame. Moving a window
 mid-swing leaves the cable in the old spot until the next leap. Restart after
 changing the display layout.
 
-In the launching terminal, type **flip** to launch early, **here** to aim
+The interactive prompt uses prompt_toolkit from the root environment
+(`just setup` at the repo root). Press **p Space** to toggle pause immediately,
+**f Space** to flip or **h Space** to jump near the pointer. The full command
+goes into session history. Use **↑ ↓** to recall it, **Tab** to complete and
+**Return** to run the line.
+
+You can also type **flip** to launch early, **here** to aim
 for the perch nearest the pointer, **pause** to stop or resume, or **quit**
 to close. Press Return after each command. **Ctrl-C** exits immediately.
 
-For a short scripted visit, run this from `tools/clanker_stage` after the
+Piped commands bypass the prompt. For a short scripted visit, run this from `tools/clanker_stage` after the
 first build.
 
 ```sh
