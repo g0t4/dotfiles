@@ -58,10 +58,45 @@ def _print_profile_node(root: TreeWrapper, prof, hits, names, verbose=False) -> 
         by_page[page_uuid].append(b)
     for page_uuid in order:
         page = node.add(f"page {page_uuid[:8]}")
+        # only top-level buttons get their own node; recursive children are
+        # nested underneath their container instead of listed flat. A matched
+        # child also pulls in its (unmatched) container so the nesting makes sense.
+        # map each hit to its nearest rendered ancestor by (page, pos, depth):
+        # a child belongs under the shallowest button at the same pos with a
+        # shorter child_path. (child_path indices can skip levels because
+        # wrapper nodes inside Multi Action/Key Logic have no UUID, so path
+        # arithmetic alone is unreliable -- e.g. container () with child
+        # (0, 0) where (0,) was never yielded.)
+        children_of: dict[tuple, list] = {}
         for b in by_page[page_uuid]:
+            if not b.child_path:
+                continue
+            candidates = [
+                h
+                for h in by_page[page_uuid]
+                # same page AND position; depth ordering only (path indices can
+                # skip levels inside grouped buttons, so no prefix comparison)
+                if h.layout.page_uuid == b.layout.page_uuid
+                and h.pos == b.pos
+                and len(h.child_path) < len(b.child_path)
+            ]
+            if not candidates:
+                continue
+            parent = min(candidates, key=lambda h: len(h.child_path))
+            children_of.setdefault(id(parent), []).append(b)
+        tops = [b for b in by_page[page_uuid] if not b.child_path]
+        for b in tops:
             btn_node = page.add(_button_label(b))
-            if verbose and b.settings:
-                btn_node.add("Settings:").list_key_value_pairs(b.settings)
+            _add_button_details(btn_node, b, children_of, verbose)
+
+
+def _add_button_details(btn_node, btn, children_of, verbose) -> None:
+    """Attach Settings (verbose) and recursive child actions under a button."""
+    if verbose and btn.settings:
+        btn_node.add("Settings:").list_key_value_pairs(btn.settings)
+    for child in children_of.get(id(btn), []):
+        child_node = btn_node.add(_button_label(child))
+        _add_button_details(child_node, child, children_of, verbose)
 
 
 def main(argv=None):
