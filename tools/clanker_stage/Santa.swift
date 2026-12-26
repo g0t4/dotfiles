@@ -225,18 +225,27 @@ private final class SantaView: NSView {
         .foregroundColor: NSColor.white,
       ]
       let width = text.size(withAttributes: style).width
-      let y = p.y > area.minY + 115 ? p.y - 83 : p.y + 83
+      let y = p.y > area.minY + 120 ? p.y - 104 : p.y + 98
       box(p.x, y, width + 20, 25, 9, outline, 0)
       text.draw(at: CGPoint(x: p.x - width / 2, y: y - 7), withAttributes: style)
     }
     c.translateBy(x: p.x, y: p.y)
     c.rotate(by: pose.rotation)
-    let kick = pose.flying ? 15.0 : 5.0
     for s in [-1.0, 1.0] {
-      let x = s * (19 + kick) + wave * 5
-      let y = -43 + s * wave * kick
-      line(s * 9, -23, x, y, 13, outline)
-      line(s * 9, -23, x, y, 7, steel)
+      // Slide each chrome piston through a fixed sleeve, alternating on the kick.
+      let hip = s * 8
+      let tilt = s * (pose.flying ? 0.65 : 0.38) + 0.14 * wave
+      let length = pose.flying ? 39 + s * wave * 10 : 32 + s * wave * 5
+      let x = hip + length * sin(tilt)
+      let y = -35 - length * cos(tilt)
+      c.saveGState()
+      c.translateBy(x: hip, y: -35)
+      c.rotate(by: tilt)
+      line(0, 0, 0, -length, 8, outline)
+      line(0, 0, 0, -length, 4, .white)
+      box(0, -7, 10, 17, 3, steel, 2)
+      box(0, -15, 12, 5, 2, brass, 1.5)
+      c.restoreGState()
       box(x, y, 22, 15, 6, outline)
       box(x, y + 2, 17, 7, 3, suit, 0)
       line(x - 7, y - 5, x + 7, y - 5, 2, brass)
@@ -256,10 +265,11 @@ private final class SantaView: NSView {
       dot(end.x, end.y, 10, suit)
       dot(end.x - side * 7, end.y - 4, 5, suit, 1.5)
     }
-    box(0, -15, 40, 35, 10, suit)
-    box(0, -22, 42, 9, 3, outline, 0)
-    box(0, -22, 15, 12, 3, brass, 1.5)
-    box(0, -22, 8, 5, 1, outline, 0)
+    box(0, -18, 32, 42, 8, suit)
+    dot(0, -16, 2, .white, 0)
+    box(0, -28, 34, 9, 3, outline, 0)
+    box(0, -28, 15, 12, 3, brass, 1.5)
+    box(0, -28, 8, 5, 1, outline, 0)
     for x in [-29.0, 29.0] { box(x, 12, 13, 23, 6, brass) }
     box(0, 13, 61, 45, 14, steel, 3)
     box(0, 12, 53, 33, 10, outline, 0)
@@ -359,7 +369,7 @@ func runSanta() {
     for view in views {
       for pose in [view.pose, swing] {
         var rect = CGRect(origin: pose.position, size: CGSize(width: 1, height: 1)).insetBy(
-          dx: -100, dy: -100)
+          dx: -136, dy: -136)
         if pose.cable > 0 {
           rect = rect.union(
             CGRect(origin: pose.perch.anchor, size: CGSize(width: 1, height: 1)).insetBy(
