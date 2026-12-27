@@ -115,6 +115,18 @@ class TreeWrapper(Tree):
         self.list_key_value_pairs(obj)
         return self
 
+    def dump_yaml_like(self, obj: dict | list) -> "TreeWrapper":
+        """
+        Dump as yaml, supports lists and dicts, styled with wes.syntax.
+        """
+        import yaml
+
+        from wes.syntax import syntax
+
+        text = yaml.safe_dump(obj, default_flow_style=False, sort_keys=False).rstrip("\n")
+        self.add(syntax(text, "yaml"))
+        return self
+
     def list_key_value_pairs(self, obj):
         # FYI basically I want a JSON like dump with leading and trailing { and } which waste space...
         for key, value in obj.items():
