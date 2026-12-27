@@ -123,7 +123,7 @@ class TreeWrapper(Tree):
 
         from wes.syntax import syntax
 
-        text = yaml.safe_dump(obj, default_flow_style=False, sort_keys=False).rstrip("\n")
+        text = yaml.safe_dump(obj, default_flow_style=False, sort_keys=False)
         self.add(syntax(text, "yaml"))
         return self
 
