@@ -77,3 +77,14 @@ def test_add_without_label_should_use_empty_string():
     tree = TreeWrapper()
     node = tree.add()
     assert node.label == ""
+
+
+def test_dump_yaml_like_adds_styled_readable_yaml_and_returns_self():
+    from rich.syntax import Syntax
+
+    tree = TreeWrapper.hidden_root()
+    assert tree.dump_yaml_like([{"a": 1, "b": 2}, 3, 4]) is tree
+    assert len(tree.children) == 1
+    label = tree.children[0].label
+    assert isinstance(label, Syntax)
+    assert label.code == "- a: 1\n  b: 2\n\n- 3\n- 4\n"

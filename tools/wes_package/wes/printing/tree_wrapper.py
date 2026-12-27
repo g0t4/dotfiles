@@ -117,18 +117,12 @@ class TreeWrapper(Tree):
 
     def dump_yaml_like(self, obj: dict | list) -> "TreeWrapper":
         """
-        Dump as yaml, supports lists and dicts, styled with wes.syntax.
+        Dump readable YAML: compact scalars, spaced multiline list items.
         """
-        import yaml
-
+        from wes.printing.yaml_format import readable_yaml
         from wes.syntax import syntax
 
-        # TODO can we get a blank line between list items... they're rammed one after the other and hard as F to see
-        text = yaml.safe_dump(obj, default_flow_style=False, sort_keys=False)
-        import re
-
-        text = re.sub(r"\n(\s*- )", r"\n\n\1", text) # hack a blank line before every list item so the items are smashed together in one giant block, this is good enough for now)
-        self.add(syntax(text, "yaml"))
+        self.add(syntax(readable_yaml(obj), "yaml"))
         return self
 
     def list_key_value_pairs(self, obj):
