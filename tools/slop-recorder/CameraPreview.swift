@@ -34,7 +34,7 @@ final class CameraPreview: NSObject {
     private var feed: PreviewFeed?
     private var transition: Task<Void, Never>?
     private let transcript = TranscriptPanel()
-    private var narration: URL?
+    private var narration: PreviewTranscript.Summary?
     private var idle = false
     private var onMain: Bool
 
@@ -90,7 +90,7 @@ final class CameraPreview: NSObject {
         if panel.isVisible { print("Camera preview on \(screen.localizedName).") }
     }
 
-    func show(narration: URL?) {
+    func show(narration: PreviewTranscript.Summary?) {
         self.narration = narration
         idle = true
         refresh()
@@ -104,7 +104,7 @@ final class CameraPreview: NSObject {
 
     private func showTranscript(on screen: NSScreen) {
         guard let narration else { transcript.hide(); return }
-        transcript.show(narration, below: panel.frame, in: screen.visibleFrame)
+        transcript.show(narration, project: RecordCLI.projectDir, below: panel.frame, in: screen.visibleFrame)
     }
 
     @objc private func refresh() {

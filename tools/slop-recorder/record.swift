@@ -583,7 +583,7 @@ struct RecordCLI {
 
     static func showPreview() {
         let last = PreviewTranscript.latest(session.takes)
-        preview?.show(narration: last.map { projectDir.appendingPathComponent($0) })
+        preview?.show(narration: last)
     }
 
     static func quit() async {

@@ -209,6 +209,11 @@ separate phrases. The last phrase opens in gold for a pickup.
 
 This uses local `ffmpeg`, `whisper-cli` and the models `ggml-large-v3-turbo.bin`
 and `ggml-silero-v6.2.0.bin` in `~/Library/Application Support/pywhispercpp/models/`.
+Each timestamp gives the approximate phrase start within the take. The header
+shows recorded → estimated edited time for the take and the whole clip.
+Both estimates use a 45.6% keep rate, counting only eligible takes and
+including any retakes within them.
+
 The panel keeps only the last transcript in memory. Starting a recording
 cancels unfinished transcription and hides both windows.
 

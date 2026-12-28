@@ -1,12 +1,34 @@
 import AppKit
 
 enum PreviewTranscript {
-    static func latest(_ takes: [[String: Any]]) -> String? {
-        takes.last {
+    struct Summary {
+        let directory: String
+        let recorded: Double
+        let total: Double
+        static let keepRate = 0.456
+
+        var header: String {
+            func estimate(_ seconds: Double) -> String {
+                "\(clock(seconds)) → ~\(clock(seconds * Self.keepRate))"
+            }
+            return "\(directory.uppercased())  \(estimate(recorded))     CLIP  \(estimate(total))"
+        }
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    static func latest(_ takes: [[String: Any]]) -> Summary? {
+        let usable = takes.filter {
             let label = $0["label"] as? String
             return label != "trash" && label != "production" && label != "notes"
                 && $0["excludeFromEdit"] as? Bool != true
-        }?["dir"] as? String
+        }
+        guard let last = usable.last, let directory = last["dir"] as? String else { return nil }
+        return Summary(directory: directory, recorded: last["durationSec"] as? Double ?? 0,
+                       total: usable.reduce(0) { $0 + ($1["durationSec"] as? Double ?? 0) })
     }
 
     struct Word: Decodable {
@@ -16,9 +38,14 @@ enum PreviewTranscript {
     }
     struct Result: Decodable { let transcription: [Word] }
 
+    struct Phrase {
+        let start: Int
+        let text: String
+    }
+
     // Whisper frequently stretches words across silence. Prefer the nearest
     // boundary in the words to the start of each measured pause.
-    static func paragraphs(_ words: [Word], log: String) -> [String] {
+    static func paragraphs(_ words: [Word], log: String) -> [Phrase] {
         let tokens = words.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !tokens.isEmpty else { return [] }
         var breaks = Set<Int>()
@@ -41,17 +68,12 @@ enum PreviewTranscript {
                 ?? (position > 1 && distance(position - 1) < 120 ? position - 1 : position)
             breaks.insert(boundary)
         }
-        var lines = [String]()
-        var phrase = ""
-        for (index, word) in tokens.enumerated() {
-            if breaks.contains(index) {
-                lines.append(phrase)
-                phrase = ""
-            }
-            if !phrase.isEmpty { phrase += " " }
-            phrase += word.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let starts = [0] + breaks.sorted()
+        return zip(starts, starts.dropFirst() + [tokens.count]).map { start, end in
+            Phrase(start: tokens[start].offsets.from,
+                   text: tokens[start..<end].map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .joined(separator: " "))
         }
-        return lines + [phrase]
     }
 }
 
@@ -94,7 +116,9 @@ final class TranscriptPanel {
         process = nil
     }
 
-    func show(_ take: URL, below camera: NSRect, in visible: NSRect) {
+    func show(_ summary: PreviewTranscript.Summary, project: URL, below camera: NSRect, in visible: NSRect) {
+        let take = project.appendingPathComponent(summary.directory)
+        title.stringValue = summary.header
         let height = min(610, camera.minY - visible.minY - 8)
         guard height >= 100 else { hide(); return }
         panel.setFrame(NSRect(x: camera.minX, y: camera.minY-height-6, width: camera.width, height: height), display: true)
@@ -109,36 +133,44 @@ final class TranscriptPanel {
         panel.orderFrontRegardless()
         if complete { fit(); return }
         guard job == nil else { return }
-        title.stringValue = take.lastPathComponent.uppercased() + "   /   LAST NARRATION"
-        render(["Transcribing…"])
+        render([], message: "Transcribing…")
         job = Task {
             do {
                 let lines = try await transcribe(take)
                 try Task.checkCancellation()
-                render(lines.isEmpty ? ["No speech detected."] : lines)
+                render(lines, message: "No speech detected.")
                 complete = true
                 print("Preview transcript: \(take.lastPathComponent), \(lines.count) phrases.")
             } catch {
                 guard !Task.isCancelled else { return }
                 print("WARN  Preview transcript: \(error.localizedDescription)")
-                render(["Transcript unavailable."])
+                render([], message: "Transcript unavailable.")
             }
             job = nil
         }
     }
 
-    private func render(_ lines: [String]) {
+    private func render(_ lines: [PreviewTranscript.Phrase], message: String) {
         let style = NSMutableParagraphStyle()
         style.paragraphSpacing = 9
         style.lineSpacing = 2
-        let text = NSMutableAttributedString(string: lines.joined(separator: "\n"), attributes: [
-            .font: NSFont.systemFont(ofSize: 20, weight: .medium),
-            .foregroundColor: NSColor.white, .paragraphStyle: style
-        ])
-        if let last = lines.last {
-            let length = (last as NSString).length
-            text.addAttribute(.foregroundColor, value: title.textColor!,
-                              range: NSRange(location: text.length-length, length: length))
+        style.headIndent = 64
+        style.tabStops = [NSTextTab(textAlignment: .left, location: 64)]
+        let text = NSMutableAttributedString()
+        let font = NSFont.systemFont(ofSize: 20, weight: .medium)
+        if lines.isEmpty {
+            text.append(NSAttributedString(string: message, attributes: [.font: font, .foregroundColor: NSColor.white]))
+        }
+        for (index, line) in lines.enumerated() {
+            let timestamp = PreviewTranscript.clock(Double(line.start / 1000))
+            text.append(NSAttributedString(string: timestamp + "\t", attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .medium),
+                .foregroundColor: NSColor.lightGray, .paragraphStyle: style
+            ]))
+            let last = index == lines.count - 1
+            text.append(NSAttributedString(string: line.text + (last ? "" : "\n"), attributes: [
+                .font: font, .foregroundColor: last ? title.textColor! : NSColor.white, .paragraphStyle: style
+            ]))
         }
         body.textStorage?.setAttributedString(text)
         fit()
@@ -169,7 +201,7 @@ final class TranscriptPanel {
         guard status == 0 else { throw RecorderError("\(args[0]) exited \(status)") }
     }
 
-    private func transcribe(_ take: URL) async throws -> [String] {
+    private func transcribe(_ take: URL) async throws -> [PreviewTranscript.Phrase] {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)

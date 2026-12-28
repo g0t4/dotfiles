@@ -63,7 +63,8 @@ Compare default 4:2:2 capture with the previous 4:2:0 input
   ./slop-recorder --camera --nv12 "$HOME/Movies/camera-420"
 
 Check framing on a second display between takes (default with either camera mode)
-  See the last narration under the camera. Trash and Notes preserve it.
+  Review timestamped phrases and take/clip time estimates (45.6% kept).
+  Trash and Notes preserve the previous narration and do not add time.
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
 
 Start at the upper left of the main display, next to the camera
