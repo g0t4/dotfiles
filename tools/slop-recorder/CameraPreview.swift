@@ -33,6 +33,8 @@ final class CameraPreview: NSObject {
                                 backing: .buffered, defer: false)
     private var feed: PreviewFeed?
     private var transition: Task<Void, Never>?
+    private let transcript = TranscriptPanel()
+    private var narration: URL?
     private var idle = false
     private var onMain: Bool
 
@@ -88,7 +90,8 @@ final class CameraPreview: NSObject {
         if panel.isVisible { print("Camera preview on \(screen.localizedName).") }
     }
 
-    func show() {
+    func show(narration: URL?) {
+        self.narration = narration
         idle = true
         refresh()
     }
@@ -99,8 +102,14 @@ final class CameraPreview: NSObject {
         await transition?.value
     }
 
+    private func showTranscript(on screen: NSScreen) {
+        guard let narration else { transcript.hide(); return }
+        transcript.show(narration, below: panel.frame, in: screen.visibleFrame)
+    }
+
     @objc private func refresh() {
         guard idle, let screen = destination else {
+            transcript.hide()
             panel.orderOut(nil)
             if idle { print("Preview off. Press ⌃⌥⇧⌘P to try the other display.") }
             guard let feed else { return }
@@ -115,6 +124,7 @@ final class CameraPreview: NSObject {
             return
         }
         panel.setFrame(Self.frame(in: screen.visibleFrame, onMain: onMain), display: true)
+        if panel.isVisible { showTranscript(on: screen) }
         guard feed == nil else { return }
         let next = PreviewFeed()
         feed = next
@@ -131,6 +141,7 @@ final class CameraPreview: NSObject {
                 guard !Task.isCancelled, let screen = destination else { return }
                 panel.setFrame(Self.frame(in: screen.visibleFrame, onMain: onMain), display: true)
                 panel.orderFrontRegardless()
+                showTranscript(on: screen)
                 print("Camera preview on \(screen.localizedName).")
             } catch {
                 guard !Task.isCancelled else { return }

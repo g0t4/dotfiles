@@ -202,6 +202,16 @@ separate Stream Deck **System → Hotkey** button. Your choice lasts for the
 session. The shortcut does nothing during a take. With one display, use
 `--preview-main` or press the shortcut to show the preview.
 
+The scrollable panel below the camera shows the most recent Love, Maybe,
+or unlabeled narration. Trash and production notes preserve that selection,
+including when reopening a session. Measured mic pauses of at least 380 ms
+separate phrases. The last phrase opens in gold for a pickup.
+
+This uses local `ffmpeg`, `whisper-cli` and the models `ggml-large-v3-turbo.bin`
+and `ggml-silero-v6.2.0.bin` in `~/Library/Application Support/pywhispercpp/models/`.
+The panel keeps only the last transcript in memory. Starting a recording
+cancels unfinished transcription and hides both windows.
+
 Press **⌥P** to hide the preview and release the camera to the recorder.
 Wait for **Recording** in the terminal before speaking. The preview returns
 after the capture check, including after a pause or trash, and after a

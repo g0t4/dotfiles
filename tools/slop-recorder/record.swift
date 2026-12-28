@@ -569,7 +569,7 @@ struct RecordCLI {
             let onMain = ProcessInfo.processInfo.environment["SLOP_PREVIEW_MAIN"] == "1"
             preview = CameraPreview(captured: main.displayID, onMain: onMain)
             print("⌃⌥⇧⌘P switches preview displays between takes.")
-            preview?.show()
+            showPreview()
         }
         print("Project: \(projectDir.path)")
         print("Next: \(session.nextName)")
@@ -579,6 +579,11 @@ struct RecordCLI {
         print("⌥P starts a take or pauses without a label. Ctrl+C finishes the session.")
         print("⌃⌥⇧⌘R flags a retake and keeps recording.")
         print("Stop and label   ⌃⌥⇧⌘L love   ⌃⌥⇧⌘M maybe   ⌃⌥⇧⌘T trash   ⌃⌥⇧⌘N production note")
+    }
+
+    static func showPreview() {
+        let last = PreviewTranscript.latest(session.takes)
+        preview?.show(narration: last.map { projectDir.appendingPathComponent($0) })
     }
 
     static func quit() async {
@@ -612,7 +617,7 @@ struct RecordCLI {
         }
         isToggling = false
         if quitting { await quit() }
-        else if currentTake == nil { preview?.show() }
+        else if currentTake == nil { showPreview() }
     }
 
     static func start() async throws {

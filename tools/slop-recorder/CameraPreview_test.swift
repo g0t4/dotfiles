@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor
 func testCameraPreview() {
+    testPreviewTranscript()
     // The secondary default never silently falls back onto the recorded display.
     precondition(CameraPreview.target([1], main: 1, captured: 1, onMain: true) == 1)
     precondition(CameraPreview.target([2, 1], main: 1, captured: 1, onMain: true) == 1)
