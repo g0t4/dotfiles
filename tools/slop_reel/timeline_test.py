@@ -8,7 +8,7 @@ import sys
 def test_zoom_keeps_fixed_time_scale_and_scrolls_with_playhead():
     script = """
 import math
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from breath_detection import Breath
@@ -147,6 +147,29 @@ assert seeks == [0, 0.467]
 wave.set_chapters([], 1)
 wave.jump_cut(1)
 assert seeks == [0, 0.467] and wave.take_height == 0
+
+from review_highlights import Highlight, metadata_args, TAG
+marks = [Highlight(.25,.4,"A original"), Highlight(.275,.275,"B alternate")]
+wave.set_highlights({TAG:metadata_args(marks,1)[1].split("=",1)[1]},1)
+wave.set_position(0)
+app.processEvents()
+assert wave.highlight_height > 0
+assert wave.grab().toImage().pixelColor(wave.x_at(.25), 1).name() == '#ff559c'
+seeks.clear()
+wave.jump_highlight(1)
+wave.set_position(.233)
+wave.jump_highlight(1)
+wave.set_position(.267)
+wave.jump_highlight(1)
+wave.set_position(.25)
+wave.jump_highlight(-1)
+assert seeks == [.25,.275,.25,.275]
+QTest.mouseClick(wave, Qt.MouseButton.LeftButton, pos=QPoint(wave.x_at(.275)+12,12))
+assert seeks[-1] == .275
+wave.toggle_highlights()
+assert not wave.highlight_height
+wave.set_highlights({},1)
+assert not wave.highlights
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from media import WAVEFORM_PEAKS_PER_SECOND
+from review_highlights import load_highlights
 from take_chapters import read_spans
 from take_navigation import GAP_MS, burst_starts
 from timecode import format_timecode
@@ -41,6 +42,9 @@ class Waveform(QWidget):
         self.diagnostics = ()
         self.used_range = None
         self.show_playhead = True
+        self.highlight_target = None
+        self.highlights = ()
+        self.highlights_visible = True
         self.markers = {}
         self.takes = ()
         self.take_starts = ()
@@ -79,6 +83,66 @@ class Waveform(QWidget):
             self.duration = duration
         self.background = None
         self.update()
+
+    def set_highlights(self, metadata, duration):
+        self.highlight_target = None
+        self.highlights = load_highlights(metadata, duration)
+        self.highlights_visible = True
+        if self.highlights:
+            self.duration = duration
+        self.background = None
+        self.update()
+
+    def toggle_highlights(self):
+        self.highlights_visible = not self.highlights_visible
+        self.background = None
+        self.update()
+
+    def jump_highlight(self, direction):
+        if not self.highlights:
+            return
+        if not self.highlights_visible:
+            self.toggle_highlights()
+        starts = sorted({mark.start for mark in self.highlights})
+        # A subframe target may settle on the adjacent video frame.
+        # Only snap to the last requested mark, never skip nearby marks.
+        stamp = self.position
+        if self.highlight_target is not None and abs(stamp - self.highlight_target) < 0.05:
+            stamp = self.highlight_target
+        index = bisect_right(starts, stamp) if direction > 0 else bisect_left(starts, stamp) - 1
+        self.highlight_target = starts[index % len(starts)]
+        self.seek.emit(self.highlight_target)
+
+    @property
+    def highlight_height(self):
+        return self.fontMetrics().height() + 8 if self.highlights_visible and self.highlights else 0
+
+    def visible_marks(self):
+        if not self.highlight_height:
+            return
+        for mark in self.highlights:
+            left = self.x_at(mark.start)
+            right = max(left + 4, self.x_at(mark.end))
+            if right > 0 and left < self.width():
+                yield mark, max(0, left), min(right, self.width())
+
+    def highlight_layout(self):
+        marks = list(self.visible_marks())
+        for index, (mark, left, right) in enumerate(marks):
+            limit = marks[index + 1][1] if index + 1 < len(marks) else self.width()
+            width = min(limit - left - 4, self.fontMetrics().horizontalAdvance(mark.text) + 4)
+            rect = QRect(left, self.take_height + 4, width, self.highlight_height - 4)
+            yield mark, left, right, rect
+
+    def draw_highlights(self, p, top, bottom):
+        for mark, left, right, rect in self.highlight_layout():
+            p.fillRect(left, top, right - left, bottom - top, QColor(255, 22, 117, 64))
+            p.fillRect(left, top, 2, bottom - top, QColor("#ff559c"))
+            p.fillRect(left, self.take_height, right - left, 4, QColor("#ff559c"))
+            if rect.width() > 12:
+                p.setPen(QColor("#ffacd2"))
+                label = p.fontMetrics().elidedText(mark.text, Qt.TextElideMode.ElideRight, rect.width())
+                p.drawText(rect, Qt.AlignmentFlag.AlignVCenter, label)
 
     def take_at(self, position):
         # MP4 chapter timestamps round to milliseconds. The first video frame
@@ -198,7 +262,7 @@ class Waveform(QWidget):
         pixmap.fill(QColor("#171b23"))
         p = QPainter(pixmap)
         bottom = self.height() - 24
-        top = self.take_height
+        top = self.take_height + self.highlight_height
         if self.words_visible:
             top += p.fontMetrics().height() + 17
         mid = (top + bottom) // 2
@@ -207,6 +271,7 @@ class Waveform(QWidget):
             p.fillRect(left, top, right - left, bottom - top, QColor("#193934"))
             for edge in (left, right):
                 p.fillRect(edge, top, 2, bottom - top, QColor("#67d7bd"))
+        self.draw_highlights(p, top, bottom)
         self.draw_diagnostics(p, top, bottom)
         if self.breaths_visible:
             self.draw_breaths(p, top, bottom)
@@ -357,7 +422,7 @@ class Waveform(QWidget):
             self.draw_takes(p, current)
         if self.words_visible and self.words:
             p.save()
-            p.translate(0, self.take_height)
+            p.translate(0, self.take_height + self.highlight_height)
             self.draw_words(p)
             p.restore()
         if not self.show_playhead:
@@ -376,13 +441,19 @@ class Waveform(QWidget):
         label_rect = QRect(
             label_left, self.height() - label_height, label_width, label_height
         )
-        p.drawLine(x, self.take_height, x, label_rect.top())
+        p.drawLine(x, self.take_height + self.highlight_height, x, label_rect.top())
         p.fillRect(label_rect, QColor("#171b23"))
         p.drawRect(label_rect.adjusted(0, 0, -1, -1))
         p.setPen(QColor("#fff1c2"))
         p.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, label)
 
     def mousePressEvent(self, event):
+        self.highlight_target = None
+        for mark, _, _, rect in self.highlight_layout():
+            if rect.contains(event.position().toPoint()):
+                self.highlight_target = mark.start
+                self.seek.emit(mark.start)
+                return
         self.seek.emit(self.time_at(event.position().x()))
 
     def mouseMoveEvent(self, event):
@@ -390,6 +461,11 @@ class Waveform(QWidget):
         index = bisect_left(self.word_starts, position) - 1
         word = self.words[index] if self.words_visible and index >= 0 else None
         labels = []
+        for mark, left, right, rect in self.highlight_layout():
+            if rect.contains(event.position().toPoint()) or left - 2 <= event.position().x() <= right + 2:
+                labels.append(f"{mark.start:.3f}–{mark.end:.3f}s · {mark.text}")
+        if labels:
+            labels.append("H / Shift+H · Next / previous highlight    R · Hide")
         if take := self.take_at(position):
             labels.append(take.reference(position))
             if take.title:

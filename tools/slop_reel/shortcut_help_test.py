@@ -142,6 +142,13 @@ QTest.keyClick(window.button, Qt.Key.Key_T)
 assert window.speeds == [1, 1, -1, 0]
 assert window.playlist_moves == [1, -1]
 window.wave.takes = [window.wave.take_at(0)]
+highlights = []
+window.wave.jump_highlight = highlights.append
+window.wave.toggle_highlights = lambda: highlights.append('toggle')
+QTest.keyClick(window.button, Qt.Key.Key_H)
+QTest.keyClick(window.button, Qt.Key.Key_H, Qt.KeyboardModifier.ShiftModifier)
+QTest.keyClick(window.button, Qt.Key.Key_R)
+assert highlights == [1,-1,'toggle']
 QTest.keyClicks(window.button, '[]yf')
 assert window.cuts == [-1, 1] and window.opened == [True]
 assert app.clipboard().text() == 'Take 010 @ 00:02.500 · Edit 00:01.500'

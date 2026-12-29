@@ -406,6 +406,12 @@ class Window(QMainWindow):
                 self.jump_one_second(-1 if key == Qt.Key.Key_Left else 1)
             elif not modifiers and key in (Qt.Key.Key_BracketLeft, Qt.Key.Key_BracketRight):
                 self.wave.jump_cut(-1 if key == Qt.Key.Key_BracketLeft else 1)
+            elif key == Qt.Key.Key_H and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
+                if not event.isAutoRepeat():
+                    self.wave.jump_highlight(-1 if modifiers else 1)
+            elif key == Qt.Key.Key_R and not modifiers:
+                if not event.isAutoRepeat():
+                    self.wave.toggle_highlights()
             elif key == Qt.Key.Key_C and not modifiers:
                 if not event.isAutoRepeat():
                     self.open_playground()
@@ -700,6 +706,7 @@ class Window(QMainWindow):
             return
         engine = self.player.engine
         self.wave.set_chapters(engine.chapter_list or [], engine.duration or 0)
+        self.wave.set_highlights(getattr(engine, "metadata", None), engine.duration or 0)
         self.full_take_button.setVisible(bool(self.wave.takes))
         self.playground_button.setVisible(bool(self.wave.takes))
         self.log_review("open", cuts=len(self.wave.takes))

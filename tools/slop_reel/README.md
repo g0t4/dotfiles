@@ -92,6 +92,31 @@ The tool verifies the container, decoded starts, and every packet before
 writing the final filename. Use a separate output directory for the copies.
 Existing files are preserved.
 
+## Mark moments for review
+
+Add labeled ranges or individual points in seconds on the **finished edit**
+clock. Repeat either flag. For example, mark the same sound in two passes
+and the cut between them.
+
+```sh
+cd tools/slop_reel
+.venv/bin/python review_highlights.py comparison.mp4 marked.mp4 \
+  --mark 1.120 1.378 "A · original" --point 4.2 "Switch to B" \
+  --mark 5.320 5.578 "B · repaired"
+./slop-reel marked.mp4
+```
+
+In the review waveform, click a pink label or press **H** for the next
+highlight and **Shift+H** for the previous one. Both wrap. Hover for the
+full note and exact times. **R** hides or restores highlights. Jumping
+restores them. Take boundaries still use `[` and `]`.
+
+This writes a new MP4 with the supplied set of marks, copying the media,
+chapters and take catalog. The labels travel with the file, even when
+hidden. Give blind reviewers the unmarked original. For a render script,
+pass `*review_highlights.metadata_args([Highlight(1.2, 1.4, "Pause")], duration)`
+to FFmpeg before the output path. A point has equal start and end times.
+
 ## Trace review edits to camera takes
 
 Open a chaptered MP4 in Slop Reel. The row above the waveform highlights the

@@ -50,6 +50,8 @@ def describe(review):
         },
         "edit_time": position,
     }
+    if view is review and wave.highlights and wave.highlights_visible:
+        state["timeline"]["highlights"] = [vars(mark) for mark in wave.highlights]
     if wave.underMouse():
         x = wave.mapFromGlobal(QCursor.pos()).x()
         state["timeline"]["hover_time"] = wave.time_at(x)
