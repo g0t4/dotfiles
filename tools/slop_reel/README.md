@@ -419,7 +419,9 @@ configuration before the picker can offer the Slop Reel action.
 
 To clear older reviews, focus the Slop Reel instance to keep, press **⌥⌘/** and
 choose **Close Other Instances of Slop Reel**. All windows in that instance stay
-open. Other copies of the macOS app receive a normal quit request.
+open. Other copies quit even with Playground open, discarding temporary edits there.
+Within Playground, **⌘W** or **Esc** discards the temporary edit and returns to
+the review.
 
 ## Controls
 

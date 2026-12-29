@@ -1,4 +1,4 @@
-"""Cooperative app restart, with readiness before the original process quits."""
+"""Cooperative app quit and restart, with readiness before the original process quits."""
 
 import base64
 import json
@@ -29,7 +29,7 @@ class RestartController(QObject):
                     "source": "slop-reel",
                     "pid": os.getpid(),
                     "paths": [],
-                    "capabilities": ["restart"],
+                    "capabilities": ["restart", "quit"],
                 }
             )
         )
@@ -109,6 +109,10 @@ class RestartController(QObject):
             self.request.unlink(missing_ok=True)
             if request == {"version": 1, "pid": os.getpid(), "command": "restart"}:
                 self.restart()
+            elif request == {"version": 1, "pid": os.getpid(), "command": "quit"}:
+                # Native macOS Quit can be blocked by a modal Playground.
+                # Exit on the Qt thread and let aboutToQuit close every review.
+                self.app.exit(0)
 
     def restore(self, filename):
         state = json.loads(filename.read_text())

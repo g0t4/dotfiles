@@ -247,7 +247,13 @@ assert g.rows[0][1].take_color is None
 press('z')
 assert all(stripe in label.styleSheet() and wave.take_color == g.take_colors[1]
            for label, wave in g.rows)
-g.reject()
+from PySide6.QtGui import QKeySequence
+app.processEvents()
+g.activateWindow()
+g.wave.setFocus()
+app.processEvents()
+QTest.keySequence(g.wave, QKeySequence(QKeySequence.StandardKey.Close))
+assert g.closed and not g.isVisible()
 app.processEvents()
 restored=playground.Playground(parent)
 assert restored.pieces==restored.base

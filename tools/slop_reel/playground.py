@@ -6,7 +6,7 @@ from dataclasses import replace
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QKeySequence
+from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -45,6 +45,7 @@ class Playground(QDialog):
     def __init__(self, parent, span=None, draft=None):
         super().__init__(parent)
         self.setObjectName("playground")
+        QShortcut(QKeySequence.StandardKey.Close, self).activated.connect(self.reject)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.path = parent.path
         self.commands = parent.commands
@@ -107,7 +108,8 @@ class Playground(QDialog):
         )
         self.dual.clicked.connect(lambda: self.show_picture(force=True))
         info = QHBoxLayout()
-        info.addWidget(QLabel("PLAYGROUND   ·   Temporary   ·   Esc discards"))
+        close_key = QKeySequence(QKeySequence.StandardKey.Close).toString(QKeySequence.NativeText)
+        info.addWidget(QLabel(f"PLAYGROUND   ·   Temporary   ·   Esc / {close_key} discards"))
         for group, key in [("Notes", "N"), ("Omitted", "H"), ("Trash", "⇧X")]:
             button = QPushButton()
             button.setCheckable(True)

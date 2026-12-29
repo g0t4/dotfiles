@@ -60,6 +60,26 @@ function M.choices(context)
     return choices
 end
 
+local function requestAction(directory, context, command, appName)
+    local filename = directory .. "request-" .. context.pid .. ".json"
+    local temporary = filename .. ".tmp"
+    local file, err = io.open(temporary, "w")
+    if file then
+        file:write(hs.json.encode({version = 1, pid = context.pid, command = command}))
+        file:close()
+        local ok
+        ok, err = os.rename(temporary, filename)
+        if ok then
+            log:info("Requested app action:", command, "for", context.source, context.pid)
+            return true
+        end
+        os.remove(temporary)
+    end
+    log:error("Could not request app action:", command, "error:", err)
+    hs.alert.show("Could not request " .. appName .. " " .. command)
+    return false
+end
+
 function M.closeOtherReels(context)
     if not context or context.source ~= "slop-reel" then return false end
     -- Focus may have moved to the chooser. Keep the process that opened it.
@@ -71,7 +91,19 @@ function M.closeOtherReels(context)
     local count = 0
     for _, app in ipairs(hs.application.applicationsForBundleID(reelID)) do
         if app:pid() ~= context.pid and app:bundleID() == reelID then
-            app:kill() -- Normal macOS quit request. Let Slop Reel clean up.
+            local directory = os.getenv("HOME") .. "/.local/state/slop-reel/"
+            local live = hs.json.read(directory .. "context-" .. app:pid() .. ".json")
+            local cooperative = false
+            if live and live.source == "slop-reel" and live.pid == app:pid() then
+                for _, capability in ipairs(live.capabilities or {}) do
+                    if capability == "quit" then cooperative = true end
+                end
+            end
+            if cooperative then
+                requestAction(directory, live, "quit", "Slop Reel")
+            else
+                app:kill() -- Older bundles only support native quit.
+            end
             count = count + 1
         end
     end
@@ -150,23 +182,7 @@ function M.restart(context)
         hs.alert.show(appName .. " is no longer available")
         return false
     end
-    local filename = directory .. "request-" .. context.pid .. ".json"
-    local temporary = filename .. ".tmp"
-    local file, err = io.open(temporary, "w")
-    if file then
-        file:write(hs.json.encode({version = 1, pid = context.pid, command = "restart"}))
-        file:close()
-        local ok
-        ok, err = os.rename(temporary, filename)
-        if ok then
-            log:info("Requested app restart:", context.source, context.pid)
-            return true
-        end
-        os.remove(temporary)
-    end
-    log:error("Could not request restart:", err)
-    hs.alert.show("Could not request " .. appName .. " restart")
-    return false
+    return requestAction(directory, context, "restart", appName)
 end
 
 return M

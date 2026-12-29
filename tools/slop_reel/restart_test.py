@@ -7,7 +7,7 @@ import sys
 
 def test_restart_preserves_reviews_and_waits_for_ready():
     script = r"""
-import json, tempfile
+import json, tempfile, os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch, Mock
@@ -74,8 +74,22 @@ with tempfile.TemporaryDirectory() as directory, patch('pathlib.Path.home', retu
         controller.poll()
         warning.assert_called_once()
         quit_app.assert_not_called()
-    app.close_reviews()
-    controller.close()
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QDialog
+    assert 'quit' in json.loads(controller.context.read_text())['capabilities']
+    dialog = QDialog(original)
+    dialog.open()
+    assert app.activeModalWidget() is dialog
+    def request(pid):
+        controller.request.write_text(json.dumps(dict(version=1, pid=pid, command='quit')))
+        controller.poll()
+    with patch.object(app, 'exit') as exit_app:
+        request(os.getpid()+1)
+        exit_app.assert_not_called()
+    QTimer.singleShot(0, lambda: request(os.getpid()))
+    QTimer.singleShot(2000, lambda: app.exit(1))
+    assert app.exec() == 0
+    assert original.closed and restored.closed and not app.windows
     assert not controller.context.exists()
 print('Restart readiness, restoration, failure retention, and cleanup passed')
 """

@@ -36,6 +36,22 @@ end
 os.rename=function(_,target) destination=target;return true end
 assert(actions.restart(context))
 assert(destination:match('/slop%-reel/request%-321.json$'))
+local read,encode=hs.json.read,hs.json.encode
+hs.json.read=function(path)
+    assert(path:match('context%-456.json$'))
+    return {source='slop-reel',pid=456,capabilities={'restart','quit'}}
+end
+hs.json.encode=function(request)
+    assert(request.pid==456 and request.command=='quit' and request.version==1)
+    return 'quit'
+end
+io.open=function(path,mode)
+    assert(path:match('/slop%-reel/request%-456.json.tmp$') and mode=='w')
+    return {write=function(_,text) assert(text=='quit') end,close=noop}
+end
+assert(actions.closeOtherReels(context) and quits==1)
+assert(destination:match('/slop%-reel/request%-456.json$'))
+hs.json.read,hs.json.encode=read,encode
 context.pid=999
 assert(provider.capture()==nil)
 assert(not actions.restart(context))
