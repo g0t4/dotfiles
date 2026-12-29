@@ -16,6 +16,8 @@ from PySide6.QtCore import Qt, QMimeData, QPointF, QUrl, Signal, QTimer
 from PySide6.QtGui import QFileOpenEvent, QDropEvent, QKeyEvent
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QMainWindow
+from PySide6.QtTest import QTest
+from types import SimpleNamespace
 from macos_app import Application
 
 class Review(QMainWindow):
@@ -27,6 +29,9 @@ class Review(QMainWindow):
         self.playlist = tuple(playlist or (path,))
         self.playlist_index = playlist_index
     def closeEvent(self, event):
+        if self.remember_review:
+            self.player = SimpleNamespace(position=21.25)
+            self.remember_review(self, None)
         self.closed = True
         self.review_closed.emit(self)
         event.accept()
@@ -36,7 +41,9 @@ first = root / 'first video.mp4'
 second = root / 'second video.mov'
 first.touch()
 second.touch()
-app = Application([], window_factory=Review)
+import review_view  # Load libmpv from the real home before isolating app state.
+with patch("pathlib.Path.home", return_value=root):
+    app = Application([], window_factory=Review)
 app.setQuitOnLastWindowClosed(False)
 # A Dock launch needs a usable welcome screen, not an argument-parser error.
 app.start()
@@ -58,6 +65,7 @@ assert two.path == first.resolve()
 assert two.playlist == (first.resolve(), second.resolve())
 two.playlist_navigation.emit(two, 1)
 two = app.windows[1]
+assert app.history.recent() == []
 assert two.path == second.resolve() and two.playlist_index == 1
 # One playlist envelope preserves the batch through Launch Services even while
 # the application is already running, then removes the transient document.
@@ -80,13 +88,27 @@ app.welcome.dropEvent(drop)
 assert drop.isAccepted() and len(app.windows) == 2
 # File-menu actions are present on each review.
 file_menu = one.menuBar().actions()[0].menu()
-assert [action.text() for action in file_menu.actions()] == ['Open Video…', 'Restart App', 'Close Window', 'Quit Slop Reel']
+assert [action.text() for action in file_menu.actions()] == ['Open Video…', 'Reopen Last Closed', 'Open Recent', 'Restart App', 'Close Window', 'Quit Slop Reel']
 # Closing a window releases it from the application; a later open makes a new one.
 one.close()
 assert one.closed and app.windows == [two]
 app.open_paths([first])
 three = app.windows[1]
 assert three is not one
+# Reopen from another window at the old playhead using the real shortcut.
+three.close()
+two.activateWindow()
+app.processEvents()
+QTest.keyClick(two, Qt.Key_T, Qt.ControlModifier | Qt.ShiftModifier)
+app.processEvents()
+reopened = app.windows[-1]
+assert reopened.path == first.resolve() and reopened.resume_review == (21.25, None)
+assert app.history.take() is None
+recent = two.menuBar().actions()[0].menu().actions()[2].menu()
+recent.aboutToShow.emit()
+assert recent.actions()[0].text() == first.name
+recent.actions()[0].trigger()
+assert app.windows == [two, reopened]
 # Startup Finder events queue until Qt startup, and merge with CLI paths.
 app.close_reviews()
 assert two.closed and three.closed and not app.windows

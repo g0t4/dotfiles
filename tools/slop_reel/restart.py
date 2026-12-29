@@ -93,6 +93,9 @@ class RestartController(QObject):
                 self.ready.unlink()
                 self.snapshot.unlink(missing_ok=True)
                 self.child = None
+                # The replacement owns these reviews. No user close to undo.
+                for window in self.app.windows:
+                    window.remember_review = None
                 self.app.quit()
             elif self.child.poll() is not None:
                 self.snapshot.unlink(missing_ok=True)

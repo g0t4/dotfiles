@@ -50,6 +50,7 @@ class ShortcutHelp(ShortcutReference):
             ),
             (command + "Return", "Send message"),
             (command + "O", "Open video"),
+            ("⇧⌘T" if sys.platform == "darwin" else "Ctrl+Shift+T", "Reopen last closed review"),
             (
                 "⇧⌘R" if sys.platform == "darwin" else "Ctrl+Shift+R",
                 "Restart Slop Reel",
@@ -92,6 +93,7 @@ class ShortcutHelp(ShortcutReference):
             [{ctrl, alt, shift, k.Key_C}],
             [{ctrl, k.Key_Return}],
             [{ctrl, k.Key_O}],
+            [{ctrl, shift, k.Key_T}],
             [{ctrl, shift, k.Key_R}],
             [{ctrl, k.Key_W}],
             [{ctrl, k.Key_Q}, {k.Key_F9}],

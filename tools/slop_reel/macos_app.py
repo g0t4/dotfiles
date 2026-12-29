@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from app_theme import apply_app_theme
 from playlist import SUFFIX as PLAYLIST_SUFFIX
 from playlist import consume as consume_playlist
+from recent_reviews import RecentReviews
 
 SLOP_REEL_DIR = Path(__file__).resolve().parent
 VIDEO_FILTER = "Videos (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.mpg *.mpeg *.mts *.m2ts *.ts *.ogv);;All files (*)"
@@ -81,6 +82,7 @@ class Application(QApplication):
         from review_view import ViewServer
 
         self.restart_controller = RestartController(self)
+        self.history = RecentReviews(self.restart_controller.directory)
         self.view_server = ViewServer(self, self.restart_controller.directory)
         self.aboutToQuit.connect(self.close_reviews)
         self.installEventFilter(self)
@@ -132,6 +134,12 @@ class Application(QApplication):
         action.setShortcut(QKeySequence.StandardKey.Open)
         action.triggered.connect(self.choose_videos)
         menu.addAction(action)
+        reopen = menu.addAction("Reopen Last Closed")
+        reopen.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        reopen.setAutoRepeat(False)
+        reopen.triggered.connect(lambda: self.reopen_review())
+        recent = menu.addMenu("Open Recent")
+        recent.aboutToShow.connect(lambda: self.populate_recent(recent))
         if getattr(window, "timecode_actions", None):
             menu.addActions(window.timecode_actions)
         restart = QAction("Restart App", window)
@@ -147,6 +155,30 @@ class Application(QApplication):
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.quit)
         menu.addAction(quit_action)
+
+    def populate_recent(self, menu):
+        menu.clear()
+        paths = self.history.recent()
+        if not paths:
+            menu.addAction("No recent reviews").setEnabled(False)
+        for path in paths:
+            label = path.name
+            if sum(p.name == label for p in paths) > 1:
+                label += f"  —  {path.parent}"
+            action = menu.addAction(label.replace("&", "&&"))
+            action.triggered.connect(lambda checked=False, p=path: self.reopen_review(p))
+
+    def reopen_review(self, path=None):
+        entry = self.history.take(path)
+        if entry is None:
+            self.beep()
+            return
+        paths, index, position, playground = entry
+        for window in self.windows:
+            if not window.closed and window.path == paths[index]:
+                self.present(window)
+                return
+        self.create_review(paths, index, resume=(position, playground))
 
     def choose_videos(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -185,10 +217,12 @@ class Application(QApplication):
                 return
         self.create_review(resolved, 0)
 
-    def create_review(self, playlist, index, geometry=None):
+    def create_review(self, playlist, index, geometry=None, resume=None):
         window = self.window_factory(
             playlist[index], playlist=playlist, playlist_index=index
         )
+        window.resume_review = resume
+        window.remember_review = self.history.remember
         self.windows.append(window)
         window.review_closed.connect(self.release_review)
         window.playlist_navigation.connect(self.navigate_playlist)
@@ -208,6 +242,7 @@ class Application(QApplication):
     def navigate_playlist(self, window, index):
         geometry = window.saveGeometry()
         playlist = window.playlist
+        window.remember_review = None
         window.close()
         self.create_review(playlist, index, geometry)
 

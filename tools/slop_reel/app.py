@@ -710,6 +710,12 @@ class Window(QMainWindow):
         self.full_take_button.setVisible(bool(self.wave.takes))
         self.playground_button.setVisible(bool(self.wave.takes))
         self.log_review("open", cuts=len(self.wave.takes))
+        if getattr(self, "resume_review", None):
+            position, playground = self.resume_review
+            self.resume_review = None
+            self.player.seek(position)
+            if playground is not None and playground < len(self.wave.takes):
+                self.open_playground(self.wave.takes[playground])
         self.refresh_feedback()
 
     def refresh_feedback(self):
@@ -1051,6 +1057,9 @@ class Window(QMainWindow):
         trace_link(self.status, self.chat.session.path)
 
     def closeEvent(self, event):
+        if not self.closed and getattr(self, "remember_review", None):
+            active = next((p.index for p in self.findChildren(Playground) if p.isVisible()), None)
+            self.remember_review(self, active)
         self.closed = True
         QApplication.instance().removeEventFilter(self)
         for popup in self.findChildren(FullTake):

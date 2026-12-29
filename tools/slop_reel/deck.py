@@ -188,6 +188,7 @@ def keys(device):
         for col, entry in enumerate(entries, first):
             yield f"{col},{row}", entry
     if device == "1XL":
+        yield "6,0", ("Cmd+Shift+T", "Reopen", "Last", MINT)
         yield "7,0", ("Ctrl+Opt+Shift+Cmd+/", "Close", "Others", AMBER)
 
 

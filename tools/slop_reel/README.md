@@ -417,6 +417,14 @@ and `app.py` if no bundle exists. Reopen once to enable restart in an older runn
 version; subsequent edits can use Restart App. Hammerspoon must reload its updated
 configuration before the picker can offer the Slop Reel action.
 
+Closed the wrong review? Press **⇧⌘T** or **Reopen Last** beside **Close Others**
+on 1XL. Repeat to walk backwards through the last five distinct closed reviews
+across Slop Reel instances. **File → Open Recent** lets you pick one directly,
+including after relaunch. Missing files are skipped. Playback comes back paused
+at the saved position, with the playlist and active Playground take where available.
+Temporary Playground edits are still discarded. Switching playlist entries and
+restarting the app don't count as closes.
+
 To clear older reviews, focus the Slop Reel instance to keep and press **Close Others**
 on the top right of 1XL (**⌃⌥⇧⌘/**). Alternatively, press **⌥⌘/** and
 choose **Close Other Instances of Slop Reel**. All windows in that instance stay
