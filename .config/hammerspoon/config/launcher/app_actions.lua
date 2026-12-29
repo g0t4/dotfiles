@@ -2,6 +2,7 @@
 local M = {}
 local log = require("config.logs").hammerspoons()
 local powerpointBundleID = "com.microsoft.Powerpoint"
+local reelID = "com.g0t4.slop-reel"
 local pendingRestarts = {}
 
 local function canRestart(context)
@@ -21,6 +22,16 @@ function M.choices(context)
     local choices = {{text = "Restart App", subText = description,
         action = "restart_app", app_context = context,
         image = hs.image.imageFromName("NSRefreshTemplate")}}
+    if context.source == "slop-reel" then
+        -- The picker prepends each choice. Keep Restart first as before.
+        local app = hs.application.applicationForPID(context.pid)
+        if app and app:bundleID() == reelID then
+            table.insert(choices, 1, {text = "Close Other Instances of Slop Reel",
+                subText = "Keep this instance and all its windows · quit other copies",
+                action = "close_other_reels", app_context = context,
+                image = hs.image.imageFromName("NSStopProgressTemplate")})
+        end
+    end
     if context.source == "pip-rot" then
         local folders = false
         for _, capability in ipairs(context.capabilities or {}) do
@@ -47,6 +58,25 @@ function M.choices(context)
         end
     end
     return choices
+end
+
+function M.closeOtherReels(context)
+    if not context or context.source ~= "slop-reel" then return false end
+    -- Focus may have moved to the chooser. Keep the process that opened it.
+    local keep = hs.application.applicationForPID(context.pid)
+    if not keep or keep:bundleID() ~= reelID then
+        hs.alert.show("Original Slop Reel instance is no longer available")
+        return false
+    end
+    local count = 0
+    for _, app in ipairs(hs.application.applicationsForBundleID(reelID)) do
+        if app:pid() ~= context.pid and app:bundleID() == reelID then
+            app:kill() -- Normal macOS quit request. Let Slop Reel clean up.
+            count = count + 1
+        end
+    end
+    if count == 0 then hs.alert.show("No other Slop Reel instances open") end
+    return true
 end
 
 function M.folderAction(context, command)

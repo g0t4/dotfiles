@@ -12,7 +12,21 @@ hs={application={frontmostApplication=function() return app end,applicationForPI
 local provider=dofile('.config/hammerspoon/config/launcher/action_context.lua')
 assert(provider.capture()==context)
 local actions=dofile('.config/hammerspoon/config/launcher/app_actions.lua')
-assert(#actions.choices(context)==1 and actions.choices(context)[1].subText:match('Slop Reel'))
+local choices=actions.choices(context)
+assert(#choices==2 and choices[2].action=='restart_app')
+assert(choices[1].action=='close_other_reels' and choices[1].app_context==context)
+local quits=0
+local other={pid=function() return 456 end,bundleID=app.bundleID,kill=function() quits=quits+1 end}
+local unrelated={pid=function() return 789 end,bundleID=function() return 'other' end}
+hs.application.applicationsForBundleID=function(id)
+    assert(id==app:bundleID())
+    return {other, app, unrelated}
+end
+hs.application.frontmostApplication=function() return other end
+assert(actions.closeOtherReels(context) and quits==1)
+assert(not actions.closeOtherReels({source='pip-rot', pid=321}))
+assert(not actions.closeOtherReels({source='slop-reel', pid=999}) and quits==1)
+hs.application.frontmostApplication=function() return app end
 local savedOpen,savedRename=io.open,os.rename
 local destination
 io.open=function(path,mode)

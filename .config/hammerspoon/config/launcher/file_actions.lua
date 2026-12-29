@@ -249,6 +249,11 @@ local function onChoice(choice)
         return
     end
 
+    if choice.action == "close_other_reels" then
+        require("config.launcher.app_actions").closeOtherReels(choice.app_context)
+        return
+    end
+
     if choice.action == "restart_app" then
         require("config.launcher.app_actions").restart(choice.app_context)
         return
