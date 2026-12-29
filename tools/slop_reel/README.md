@@ -166,8 +166,8 @@ Each occurrence in the comp has its own row showing the entire source
 waveform. The row shows the chapter title under the source range so you
 can see what each segment contributes, even when several use the same take.
 When a take appears more than once, all its rows share a colored stripe
-on the left. The stripe stays visible at any waveform zoom. Single-use
-takes have no stripe. Hover for the full title. The recording rating appears separately.
+on the left and a matching tint across the waveform at every zoom level.
+Green edges still mark the selected range. Single-use takes stay neutral. Hover for the full title. The recording rating appears separately.
 Click a waveform to place a source mark. Green is kept. Playback
 skips everything else and follows the active row. Press **G** to compare the
 rendered framing with the original desktop on the left and camera on the

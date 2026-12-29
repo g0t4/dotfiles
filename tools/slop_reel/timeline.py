@@ -24,8 +24,9 @@ class Waveform(QWidget):
     seek = Signal(float)
     zoom_changed = Signal(int)
 
-    def __init__(self):
+    def __init__(self, *, take_color=None):
         super().__init__()
+        self.take_color = take_color
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.duration = 1.0
         self.position = 0.0
@@ -266,9 +267,17 @@ class Waveform(QWidget):
         if self.words_visible:
             top += p.fontMetrics().height() + 17
         mid = (top + bottom) // 2
+        # A faint take hue spans even the unused audio when zoomed or panned.
+        if self.take_color:
+            tint = QColor(self.take_color)
+            tint.setAlpha(24)
+            p.fillRect(0, top, self.width(), bottom - top, tint)
         if self.used_range:
             left, right = map(self.x_at, self.used_range)
             p.fillRect(left, top, right - left, bottom - top, QColor("#193934"))
+            if self.take_color:
+                tint.setAlpha(42)
+                p.fillRect(left, top, right - left, bottom - top, tint)
             for edge in (left, right):
                 p.fillRect(edge, top, 2, bottom - top, QColor("#67d7bd"))
         self.draw_highlights(p, top, bottom)

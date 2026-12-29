@@ -81,7 +81,16 @@ assert 'Maybe' in g.rows[0][0].text() and not g.extras
 assert 'Human speed' in g.rows[0][0].text()
 assert 'AI speed' in g.rows[1][0].text()
 stripe = 'border-left: 7px solid ' + g.take_colors[1]
-assert all(stripe in label.styleSheet() for label, wave in g.rows)
+assert all(stripe in label.styleSheet() and wave.take_color == g.take_colors[1]
+           for label, wave in g.rows)
+def pixel(wave, x):
+    image = wave.draw_background().toImage()
+    scale = image.devicePixelRatio()
+    return image.pixelColor(round(x*scale), round(5*scale)).name()
+first,second = [wave for _,wave in g.rows]
+assert pixel(first,10) == pixel(second,second.width()-10) != '#193934'
+assert pixel(first,first.width()-10) == pixel(second,10) != '#171b23'
+assert pixel(first,10) != pixel(second,10)
 from PySide6.QtCore import Qt
 QApplication.processEvents()
 QTest.keyClick(g.wave, Qt.Key_C, Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier)
@@ -234,8 +243,10 @@ press('z')
 assert g.total==8500 and g.pieces[0].hold_next
 press('x')
 assert len(g.rows)==1 and 'border-left' not in g.rows[0][0].styleSheet()
+assert g.rows[0][1].take_color is None
 press('z')
-assert all(stripe in label.styleSheet() for label, wave in g.rows)
+assert all(stripe in label.styleSheet() and wave.take_color == g.take_colors[1]
+           for label, wave in g.rows)
 g.reject()
 app.processEvents()
 restored=playground.Playground(parent)

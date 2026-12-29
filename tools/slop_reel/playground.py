@@ -417,7 +417,9 @@ class Playground(QDialog):
             )
             label.setToolTip(p.origin.title)
             row.addWidget(label)
-            wave = Waveform()
+            number = p.origin.number
+            color = self.take_colors[number] if self.take_counts[number] > 1 else None
+            wave = Waveform(take_color=color)
             wave.setFixedHeight(92)
             wave.seek.connect(
                 lambda seconds, i=i: self.select(i, round(seconds * 1000))
@@ -502,14 +504,13 @@ class Playground(QDialog):
     def highlight(self, i):
         label, wave = self.rows[i]
         wave.show_playhead = i == self.index
-        number = self.pieces[i].origin.number
         style = (
             "background:#20544f;color:#cefff5;border:1px solid #67d7bd;"
             if wave.show_playhead
             else ""
         )
-        if self.take_counts[number] > 1:
-            style += f"border-left: 7px solid {self.take_colors[number]};"
+        if wave.take_color:
+            style += f"border-left: 7px solid {wave.take_color};"
         label.setStyleSheet(style)
         wave.update()
 
