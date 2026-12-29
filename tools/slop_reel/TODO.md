@@ -14,3 +14,9 @@
 - Review runs of 5/20/etc. source frames around a suspicious change, beyond the
   current seven-neighbor view and seven-change pages.
 - See NOTES.md for multimodal/audio, timing-repair and capability-evaluation ideas.
+
+## Workflow friction (low priority)
+
+- Comp Playground arrow keys feel slightly laggy when placing a cut precisely.
+  Measure the delay from a keypress to the displayed frame for single taps and
+  repeated steps. Check that the preview lands on the intended frame.
