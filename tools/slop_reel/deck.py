@@ -150,6 +150,7 @@ DIALS = [
 
 def face(chord, name, detail, color):
     for word, symbol in {
+        "Ctrl+": "⌃",
         "Cmd+": "⌘",
         "Opt+": "⌥",
         "Shift+": "⇧",
@@ -186,20 +187,26 @@ def keys(device):
     for row, (first, entries) in enumerate(ROWS[device]):
         for col, entry in enumerate(entries, first):
             yield f"{col},{row}", entry
+    if device == "1XL":
+        yield "7,0", ("Ctrl+Opt+Shift+Cmd+/", "Close", "Others", AMBER)
+
+
+def put_key(page, pos, entry):
+    images = page.manifest_path.parent / "Images"
+    images.mkdir(exist_ok=True)
+    chord, name, detail, _ = entry
+    action = hotkey(chord, title=f"{name} {detail}")
+    path = images / (action["ActionID"] + ".png")
+    face(*entry).save(path)
+    action["States"][0].update(Image="Images/" + path.name, ShowTitle=False)
+    page.set_button(pos, action)
 
 
 def populate(page, device):
     if list(page.buttons()):
         raise ValueError(f"{device} page is not blank")
-    images = page.manifest_path.parent / "Images"
-    images.mkdir(exist_ok=True)
     for pos, entry in keys(device):
-        chord, name, detail, _ = entry
-        action = hotkey(chord, title=f"{name} {detail}")
-        path = images / (action["ActionID"] + ".png")
-        face(*entry).save(path)
-        action["States"][0].update(Image="Images/" + path.name, ShowTitle=False)
-        page.set_button(pos, action)
+        put_key(page, pos, entry)
     if device == "4+":
         for col, (label, left, right, press) in enumerate(DIALS):
             page.set_button(

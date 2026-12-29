@@ -417,7 +417,8 @@ and `app.py` if no bundle exists. Reopen once to enable restart in an older runn
 version; subsequent edits can use Restart App. Hammerspoon must reload its updated
 configuration before the picker can offer the Slop Reel action.
 
-To clear older reviews, focus the Slop Reel instance to keep, press **⌥⌘/** and
+To clear older reviews, focus the Slop Reel instance to keep and press **Close Others**
+on the top right of 1XL (**⌃⌥⇧⌘/**). Alternatively, press **⌥⌘/** and
 choose **Close Other Instances of Slop Reel**. All windows in that instance stay
 open. Other copies quit even with Playground open, discarding temporary edits there.
 Within Playground, **⌘W** or **Esc** discards the temporary edit and returns to

@@ -581,6 +581,18 @@ function M.init()
     hs.hotkey.bind({"alt", "cmd"}, "/", function()
         M.show()
     end)
+    -- 1XL's Close Others button. Leave the chord free in every other app.
+    local close = hs.hotkey.new({"ctrl", "alt", "shift", "cmd"}, "/", function()
+        require("config.launcher.app_actions").closeOtherReelsFromFocus()
+    end)
+    local function syncClose()
+        local app = hs.application.frontmostApplication()
+        if app and app:bundleID() == slopReelBundleID then close:enable() else close:disable() end
+    end
+    M.reelWatcher = hs.application.watcher.new(function(_, event)
+        if event == hs.application.watcher.activated then syncClose() end
+    end):start()
+    syncClose()
     log:info("File actions initialized (alt+cmd+/)")
 end
 

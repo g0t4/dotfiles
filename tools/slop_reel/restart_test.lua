@@ -51,6 +51,12 @@ io.open=function(path,mode)
 end
 assert(actions.closeOtherReels(context) and quits==1)
 assert(destination:match('/slop%-reel/request%-456.json$'))
+destination=nil
+assert(actions.closeOtherReelsFromFocus())
+assert(destination:match('/slop%-reel/request%-456.json$'))
+hs.application.frontmostApplication=function() return unrelated end
+assert(not actions.closeOtherReelsFromFocus())
+hs.application.frontmostApplication=function() return app end
 hs.json.read,hs.json.encode=read,encode
 context.pid=999
 assert(provider.capture()==nil)

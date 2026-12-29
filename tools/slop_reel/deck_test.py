@@ -10,7 +10,7 @@ from deck import populate
 
 
 @pytest.mark.parametrize(
-    "device, count", [("1XL", 16), ("2XL", 18), ("3XL", 32), ("4+", 8)]
+    "device, count", [("1XL", 17), ("2XL", 18), ("3XL", 32), ("4+", 8)]
 )
 def test_layout(tmp_path, monkeypatch, device, count):
     monkeypatch.setenv("STREAMDECK_PROFILES_DIR", str(tmp_path))
@@ -29,6 +29,11 @@ def test_layout(tmp_path, monkeypatch, device, count):
     populate(p.current_page, device)
     keys = list(p.buttons(controller="Keypad"))
     assert len(keys) == count
+    if device == "1XL":
+        close = next(b for b in keys if b.pos == "7,0")
+        assert close.data["States"][0]["Title"] == "Close Others"
+        chord = close.settings["Hotkeys"][0]
+        assert (chord["VKeyCode"], chord["KeyModifiers"]) == (44, 15)
     for b in keys:
         col, row = map(int, b.pos.split(","))
         assert 0 <= col < (4 if device == "4+" else 8)

@@ -80,6 +80,12 @@ local function requestAction(directory, context, command, appName)
     return false
 end
 
+function M.closeOtherReelsFromFocus()
+    local app = hs.application.frontmostApplication()
+    if not app or app:bundleID() ~= reelID then return false end
+    return M.closeOtherReels({source = "slop-reel", pid = app:pid()})
+end
+
 function M.closeOtherReels(context)
     if not context or context.source ~= "slop-reel" then return false end
     -- Focus may have moved to the chooser. Keep the process that opened it.
