@@ -7,6 +7,7 @@ from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from level_plot import HEADER, describe_levels, draw_header, draw_levels
 from media import WAVEFORM_PEAKS_PER_SECOND
 from review_highlights import load_highlights
 from take_chapters import read_spans
@@ -34,6 +35,8 @@ class Waveform(QWidget):
         self.level = 0
         self.start = 0.0
         self.log_scale = False
+        self.levels_visible = False
+        self.levels = None
         self.words_visible = False
         self.words = ()
         self.leaders = set()
@@ -172,6 +175,31 @@ class Waveform(QWidget):
         self.background = None
         self.update()
 
+    def jump_level_flag(self):
+        if not self.levels or not self.levels.flags:
+            return False
+        starts = [start for start, _, _ in self.levels.flags]
+        index = bisect_right(starts, self.position + 0.05)
+        self.seek.emit(starts[index % len(starts)])
+        return True
+
+    def set_levels_visible(self, enabled):
+        self.levels_visible = enabled
+        self.setFixedHeight(192 + (HEADER if enabled else 0))
+        self.background = None
+        self.update()
+
+    def set_levels(self, levels):
+        self.levels = levels
+        self.background = None
+        self.update()
+
+    @property
+    def plot_top(self):
+        return self.take_height + self.highlight_height + (
+            self.fontMetrics().height() + 17 if self.words_visible else 0
+        )
+
     def set_log_scale(self, enabled):
         self.log_scale = enabled
         self.background = None
@@ -263,10 +291,7 @@ class Waveform(QWidget):
         pixmap.fill(QColor("#171b23"))
         p = QPainter(pixmap)
         bottom = self.height() - 24
-        top = self.take_height + self.highlight_height
-        if self.words_visible:
-            top += p.fontMetrics().height() + 17
-        mid = (top + bottom) // 2
+        top = self.plot_top
         # A faint take hue spans even the unused audio when zoomed or panned.
         if self.take_color:
             tint = QColor(self.take_color)
@@ -284,6 +309,32 @@ class Waveform(QWidget):
         self.draw_diagnostics(p, top, bottom)
         if self.breaths_visible:
             self.draw_breaths(p, top, bottom)
+        if self.levels_visible:
+            draw_levels(p, self, top, bottom)
+        else:
+            self.draw_amplitude(p, top, bottom)
+        p.setPen(QColor("#778697"))
+        p.drawLine(0, bottom, self.width(), bottom)
+        if self.level:
+            interval = 1 if self.level == 1 else 0.25
+        else:
+            desired = max(0.001, 80 / self.scale)
+            power = 10 ** math.floor(math.log10(desired))
+            interval = next(
+                power * step for step in (1, 2, 5, 10) if power * step >= desired
+            )
+        first = math.ceil(self.start / interval)
+        last = math.floor(min(self.duration, self.start + self.span) / interval)
+        for tick in range(first, last + 1):
+            time = tick * interval
+            x = self.x_at(time)
+            p.drawLine(x, bottom, x, bottom + 4)
+            p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
+        p.end()
+        return pixmap
+
+    def draw_amplitude(self, p, top, bottom):
+        mid = (top + bottom) // 2
         p.setPen(QColor("#2a3644"))
         p.drawLine(0, mid, self.width(), mid)
         p.setPen(QColor("#6ab7c8"))
@@ -307,25 +358,6 @@ class Waveform(QWidget):
             else:
                 height = round(peak * gain)
             p.drawLine(x, mid - height, x, mid + height)
-        p.setPen(QColor("#778697"))
-        p.drawLine(0, bottom, self.width(), bottom)
-        if self.level:
-            interval = 1 if self.level == 1 else 0.25
-        else:
-            desired = max(0.001, 80 / self.scale)
-            power = 10 ** math.floor(math.log10(desired))
-            interval = next(
-                power * step for step in (1, 2, 5, 10) if power * step >= desired
-            )
-        first = math.ceil(self.start / interval)
-        last = math.floor(min(self.duration, self.start + self.span) / interval)
-        for tick in range(first, last + 1):
-            time = tick * interval
-            x = self.x_at(time)
-            p.drawLine(x, bottom, x, bottom + 4)
-            p.drawText(x + 3, bottom + 17, f"{time:.3f}".rstrip("0").rstrip(".") + "s")
-        p.end()
-        return pixmap
 
     def draw_takes(self, p, current):
         height = self.take_height
@@ -434,6 +466,8 @@ class Waveform(QWidget):
             p.translate(0, self.take_height + self.highlight_height)
             self.draw_words(p)
             p.restore()
+        if self.levels_visible:
+            draw_header(p, self, self.plot_top)
         if not self.show_playhead:
             return
         p.setPen(QPen(QColor("#ffcc66"), 2))
@@ -450,7 +484,8 @@ class Waveform(QWidget):
         label_rect = QRect(
             label_left, self.height() - label_height, label_width, label_height
         )
-        p.drawLine(x, self.take_height + self.highlight_height, x, label_rect.top())
+        line_top = self.plot_top + HEADER if self.levels_visible else self.take_height + self.highlight_height
+        p.drawLine(x, line_top, x, label_rect.top())
         p.fillRect(label_rect, QColor("#171b23"))
         p.drawRect(label_rect.adjusted(0, 0, -1, -1))
         p.setPen(QColor("#fff1c2"))
@@ -503,6 +538,8 @@ class Waveform(QWidget):
                     f"   frame {diagnostic.absolute_frame_number}"
                 )
                 break
+        if self.levels_visible and self.levels:
+            labels.extend(describe_levels(self.levels, position))
         tooltip = "\n".join(labels) or "Click to seek"
         if tooltip != self.toolTip():
             self.setToolTip(tooltip)

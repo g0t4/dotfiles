@@ -82,6 +82,33 @@ wave.set_log_scale(False)
 app.processEvents()
 assert wave.background.toImage() == linear_background.toImage()
 
+from loudness import summarize
+wave.hide()
+meter = Waveform()
+meter.resize(900,192)
+meter.set_data(10, [])
+meter.set_levels_visible(True)
+meter.show()
+app.processEvents()
+meter.set_levels(summarize([(-15,-15,-22)] * 50 + [(-30,-30,-22)] * 50))
+meter.set_position(2)
+app.processEvents()
+image = meter.background.toImage()
+assert image.pixelColor(meter.x_at(2), 28).name() == "#ff966e"
+assert image.pixelColor(meter.x_at(5), 28).name() == "#c1a1ff"
+QTest.mouseMove(meter, QPoint(meter.x_at(2), 60))
+assert "Loud passage" in meter.toolTip()
+jumps = []
+meter.seek.connect(jumps.append)
+assert meter.jump_level_flag() and jumps[-1] == 3.6
+meter.set_position(jumps[-1])
+assert meter.jump_level_flag() and jumps[-1] == 1.5
+meter.set_levels_visible(False)
+assert meter.height() == 192 and meter.position == 3.6
+meter.close()
+wave.show()
+app.processEvents()
+
 breath = Breath(0.4, 0.6, 0.8)
 wave.set_breaths([breath])
 assert not wave.breaths_visible

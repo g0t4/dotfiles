@@ -465,6 +465,21 @@ the review.
 - **Log scale** or **L** switches the waveform from linear amplitude to a 60 dB
   display range below the display's reference peak. Use it to see quiet sounds
   such as breath and the tails of words. Press again to return to linear.
+- **Levels · A** swaps the waveform for fixed-scale mono loudness (0 to −42
+  LUFS). It follows the playlist and keeps the same playhead, zoom and time
+  axis. Press **Shift+A** to jump to the next flagged passage, wrapping at
+  the end. Press **A** again for the waveform. Audio is unchanged.
+  - The blue fill shows 400 ms loudness. The cyan line shows 3 s loudness.
+    Both windows are centered at the indicated time. A dash means there
+    is no full window or audible reading. Hover for exact values.
+  - Clip is integrated loudness. The dashed gold line averages the power
+    of 400 ms readings above −40 LUFS, an estimate of active narration
+    that also includes loud non-speech sounds. Stereo uses (L + R) / 2.
+  - The green band covers the middle 90% of active 3 s readings from 17
+    approved exports (−25.3 to −19.8 LUFS). Orange and violet flag passages
+    staying more than 2 LU above or below it for at least one second.
+    Each 3 s window needs at least 18 of its 27 overlapping 400 ms readings
+    above −40 LUFS. These are listening cues, not delivery requirements.
 - **M** cycles between Fit, 80 px/s, and 400 px/s.
   Both zoomed scales stay fixed across clips and window sizes. Zoom centers around
   the playhead, and the view follows when playback leaves the visible range.

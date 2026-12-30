@@ -45,6 +45,8 @@ class Review(Window):
         self.player = SimpleNamespace(position=1.5, speed=1, engine=SimpleNamespace(pause=True))
         self.status = QLabel()
         self.words_button = SimpleNamespace(click=self.toggle_words)
+        self.levels_button = QPushButton('Levels · A')
+        self.levels_button.setCheckable(True)
         self.log_scale_button = QPushButton('Log scale · L')
         self.log_scale_button.setCheckable(True)
         self.breaths_button = QPushButton('Breaths · B')
@@ -175,6 +177,8 @@ window.player.position = 1.5
 assert window.zooms == ['cycle']
 assert window.scrolls == [1, -1]
 assert window.word_toggles == 1
+QTest.keyClick(window.button, Qt.Key.Key_A)
+assert window.levels_button.isChecked()
 QTest.keyClick(window.button, Qt.Key.Key_L)
 assert window.log_scale_button.isChecked()
 QTest.keyClick(window.button, Qt.Key.Key_L, Qt.KeyboardModifier.ShiftModifier)

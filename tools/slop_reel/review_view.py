@@ -50,6 +50,17 @@ def describe(review):
         },
         "edit_time": position,
     }
+    if wave.levels_visible:
+        state["timeline"]["levels"] = None
+        if wave.levels:
+            momentary, short = wave.levels.at(position)
+            state["timeline"]["levels"] = {
+                "mono_lufs": wave.levels.integrated,
+                "active_lufs": wave.levels.active_mean,
+                "momentary_lufs": momentary,
+                "short_lufs": short,
+                "flags": wave.levels.flags,
+            }
     if view is review and wave.highlights and wave.highlights_visible:
         state["timeline"]["highlights"] = [vars(mark) for mark in wave.highlights]
     if wave.underMouse():

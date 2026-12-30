@@ -15,7 +15,7 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt, QMimeData, QPointF, QUrl, Signal, QTimer
 from PySide6.QtGui import QFileOpenEvent, QDropEvent, QKeyEvent
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtWidgets import QMainWindow, QPushButton
 from PySide6.QtTest import QTest
 from types import SimpleNamespace
 from macos_app import Application
@@ -28,6 +28,8 @@ class Review(QMainWindow):
         self.path, self.closed = path, False
         self.playlist = tuple(playlist or (path,))
         self.playlist_index = playlist_index
+        self.levels_button = QPushButton(self)
+        self.levels_button.setCheckable(True)
     def closeEvent(self, event):
         if self.remember_review:
             self.player = SimpleNamespace(position=21.25)
@@ -63,10 +65,12 @@ assert len(app.windows) == 2
 two = app.windows[1]
 assert two.path == first.resolve()
 assert two.playlist == (first.resolve(), second.resolve())
+two.levels_button.setChecked(True)
 two.playlist_navigation.emit(two, 1)
 two = app.windows[1]
 assert app.history.recent() == []
 assert two.path == second.resolve() and two.playlist_index == 1
+assert two.levels_button.isChecked()
 # One playlist envelope preserves the batch through Launch Services even while
 # the application is already running, then removes the transient document.
 manifest = root / 'review.slop-reel-playlist'

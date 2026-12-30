@@ -48,6 +48,7 @@ class RestartController(QObject):
                 {
                     "playlist": list(map(str, window.playlist)),
                     "index": window.playlist_index,
+                    "levels": window.levels_button.isChecked(),
                     "position": window.player.position,
                     "paused": bool(window.player.engine.pause),
                     "geometry": base64.b64encode(bytes(window.saveGeometry())).decode(),
@@ -130,6 +131,7 @@ class RestartController(QObject):
                 tuple(Path(p) for p in entry["playlist"]),
                 entry["index"],
                 base64.b64decode(entry["geometry"]),
+                levels=entry.get("levels", False),
             )
             window = self.app.windows[-1]
             window.findChild(QSplitter).setSizes(entry["sizes"])

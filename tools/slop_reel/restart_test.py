@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch, Mock
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QPlainTextEdit, QSplitter
+from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QPlainTextEdit, QSplitter, QPushButton
 from macos_app import Application
 
 class Review(QMainWindow):
@@ -22,6 +22,8 @@ class Review(QMainWindow):
         super().__init__()
         self.path, self.playlist, self.playlist_index = path, playlist, playlist_index
         self.closed = False
+        self.levels_button = QPushButton(self)
+        self.levels_button.setCheckable(True)
         self.seeks = []
         self.player = SimpleNamespace(position=95.533, engine=SimpleNamespace(width=1920, pause=True), seek=self.seeks.append)
         split = QSplitter(self)
@@ -42,6 +44,7 @@ with tempfile.TemporaryDirectory() as directory, patch('pathlib.Path.home', retu
     controller.timer.stop()
     app.create_review((Path('/fixture/first.mp4'),Path('/fixture/second.mp4')),1)
     app.windows[0].input.setPlainText('unsent draft')
+    app.windows[0].levels_button.setChecked(True)
     child = SimpleNamespace(pid=12345, poll=lambda: None)
     with patch('restart.subprocess.Popen', return_value=child):
         controller.restart()
@@ -59,6 +62,7 @@ with tempfile.TemporaryDirectory() as directory, patch('pathlib.Path.home', retu
             controller.restore(controller.snapshot)
         restored = app.windows[-1]
         assert restored.input.toPlainText() == 'unsent draft'
+        assert restored.levels_button.isChecked()
         assert restored.playlist_index == 1 and restored.playlist == original.playlist
         controller.restore_timer.timeout.emit()
         assert restored.seeks == [95.533]

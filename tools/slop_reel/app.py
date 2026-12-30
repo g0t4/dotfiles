@@ -38,6 +38,7 @@ from commands import Commands, apply_bundle_tool_path
 from diagnostics import scan as scan_diagnostics
 from full_take import FullTake, take_directory
 from inspection import FrameStrip
+from loudness import measure_levels
 from media import Media, waveform
 from player import Player, handle_speed_key
 from playground import Playground
@@ -130,6 +131,8 @@ class Window(QMainWindow):
         self.word_jobs = Jobs(self)
         self.words_loading = False
         self.words_loaded = False
+        self.level_jobs = Jobs(self)
+        self.levels_loading = False
         self.breath_jobs = Jobs(self)
         self.breaths_loading = False
         self.breaths_loaded = False
@@ -170,13 +173,22 @@ class Window(QMainWindow):
         self.log_scale_button.setCheckable(True)
         self.log_scale_button.setToolTip("Toggle logarithmic waveform amplitude (L)")
         self.log_scale_button.toggled.connect(self.wave.set_log_scale)
+        self.levels_button = QPushButton("Levels · A")
+        self.levels_button.setCheckable(True)
+        self.levels_button.setToolTip("Compare mono loudness with approved narration (A) · Shift+A jumps to the next flagged passage")
+        self.levels_button.toggled.connect(self.toggle_levels)
+        self.log_scale_button.toggled.connect(
+            lambda enabled: self.levels_button.setChecked(False) if enabled else None
+        )
         for name, button in (
+            ("levels", self.levels_button),
             ("words", self.words_button),
             ("breaths", self.breaths_button),
             ("log_scale", self.log_scale_button),
         ):
             button.clicked.connect(lambda checked, name=name: self.log_review(name, enabled=checked))
         controls.addWidget(self.log_scale_button)
+        controls.addWidget(self.levels_button)
         help_button = QPushButton("?")
         help_button.setFixedWidth(32)
         help_button.setToolTip("Keyboard shortcuts (?)")
@@ -432,6 +444,17 @@ class Window(QMainWindow):
             elif key == Qt.Key.Key_B and not modifiers:
                 if not event.isAutoRepeat():
                     self.breaths_button.click()
+            elif key == Qt.Key.Key_A and modifiers == Qt.KeyboardModifier.ShiftModifier:
+                if not event.isAutoRepeat():
+                    self.levels_button.setChecked(True)
+                    if self.wave.levels:
+                        if not self.wave.jump_level_flag():
+                            self.status.setText("No sustained level outliers in this clip.")
+                    else:
+                        self.jump_after_levels = True
+            elif key == Qt.Key.Key_A and not modifiers:
+                if not event.isAutoRepeat():
+                    self.levels_button.click()
             elif key == Qt.Key.Key_L and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
                 if not event.isAutoRepeat():
                     self.log_scale_button.click()
@@ -876,6 +899,31 @@ class Window(QMainWindow):
         if not words and self.wave.words_visible:
             self.status.setText("WhisperX found no aligned words.")
 
+    def toggle_levels(self, visible):
+        if visible:
+            self.log_scale_button.setChecked(False)
+        self.jump_after_levels = False
+        self.wave.set_levels_visible(visible)
+        if visible and self.wave.levels is None and not self.levels_loading:
+            self.levels_loading = True
+            self.level_jobs.submit(
+                lambda: measure_levels(self.path, self.commands), self.levels_ready
+            )
+
+    def levels_ready(self, result, error):
+        if self.closed:
+            return
+        self.levels_loading = False
+        if error:
+            if self.levels_button.isChecked():
+                self.levels_button.setChecked(False)
+                self.status.setText(f"Levels unavailable: {str(error)[-250:]}")
+            return
+        self.wave.set_levels(result)
+        if self.jump_after_levels and not self.wave.jump_level_flag():
+            self.status.setText("No sustained level outliers in this clip.")
+        self.jump_after_levels = False
+
     def toggle_breaths(self, visible):
         self.wave.set_breaths_visible(visible)
         if visible and not (self.breaths_loading or self.breaths_loaded):
@@ -1084,6 +1132,7 @@ class Window(QMainWindow):
             self.chat_jobs,
             self.change_jobs,
             self.word_jobs,
+            self.level_jobs,
             self.breath_jobs,
             self.diagnostic_jobs,
             self.take_review_jobs,

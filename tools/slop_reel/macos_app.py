@@ -217,11 +217,13 @@ class Application(QApplication):
                 return
         self.create_review(resolved, 0)
 
-    def create_review(self, playlist, index, geometry=None, resume=None):
+    def create_review(self, playlist, index, geometry=None, resume=None, *, levels=False):
         window = self.window_factory(
             playlist[index], playlist=playlist, playlist_index=index
         )
         window.resume_review = resume
+        if levels:
+            window.levels_button.setChecked(True)
         window.remember_review = self.history.remember
         self.windows.append(window)
         window.review_closed.connect(self.release_review)
@@ -242,9 +244,10 @@ class Application(QApplication):
     def navigate_playlist(self, window, index):
         geometry = window.saveGeometry()
         playlist = window.playlist
+        levels = window.levels_button.isChecked()
         window.remember_review = None
         window.close()
-        self.create_review(playlist, index, geometry)
+        self.create_review(playlist, index, geometry, levels=levels)
 
     def start(self, paths=()):
         self.pending.extend(map(str, paths))
