@@ -41,6 +41,28 @@ of any kind within any 60 seconds of one file. It lists sample timestamps
 from that cluster. Single events stay in the report. Warnings leave the
 exit code alone. A failed scan exits nonzero.
 
+## Mic levels
+
+```sh
+# Read per-channel measurements as JSON lines without writing reports
+declick --levels take-*/nocursor.mov
+# Save them under levels in the usual .declick.json report
+declick --check take-001/nocursor.mov
+```
+
+Each channel uses the original rate of the first audio stream. Times include
+the audio start offset. Levels in dBFS include sample peak, whole-track RMS
+and RMS across complete 100 ms blocks at or above −40 dBFS. A silent channel
+has null levels. This activity estimate can include noise. For finished mixes,
+use `video_editing_1_check_audio` for silence-trimmed mean peaks.
+
+The report lists up to five transients with peaks at least −20 dBFS and
+more than 20 dB above their 100 ms block RMS. Level changes mark adjacent
+two-second blocks at least 8 dB apart with at least half of each block active.
+Both are informational. Only runs of three or more full-scale PCM16 samples
+add a level warning. They warrant a listen, and cannot establish how the
+mixer or its limiter behaved. Other codecs have null PCM16 counts.
+
 ## Listen and review
 
 Each selection shows five context frames roughly 100 ms apart, the waveform

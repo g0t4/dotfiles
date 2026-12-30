@@ -253,7 +253,7 @@ After a real take the recorder scans the saved microphone track. Any span of at 
 
 The session root contains `session.json` with per-take timing and pass/fail status. Failures return a nonzero exit code at session end. Checks run when you stop a take. The writer repeats the last screen image during idle periods. Real takes have no known pattern, so their timing checks cannot distinguish an unchanged desktop from a frozen source with continuous timestamps.
 
-## Check for recurring clicks
+## Check mic levels and recurring clicks
 
 The launcher queues a [Declick](../declick/README.md) scan after each real take except those marked `trash` or `production`.
 As soon as the recorder prints the capture result you can start another take.
@@ -268,9 +268,15 @@ The trial repair never edits your media. The detector targets voiced speech
 and can miss clicks elsewhere. Scan errors print a separate warning and
 leave the capture result intact.
 
-To recheck a take or audition the same candidates from the session directory
+The same report includes native per-channel levels, peak times, full-scale
+PCM16 sample counts, short transients and large shifts in active audio.
+Three consecutive full-scale PCM16 samples print a review warning.
+A loud isolated snap stays in the report. See [measurement definitions](../declick/README.md#mic-levels).
+
+To read levels without writing, recheck a take or audition the same candidates from the session directory
 
 ```sh
+declick --levels take-001/nocursor.mov
 declick --check take-001/nocursor.mov
 declick --threshold .14 take-001/nocursor.mov
 ```

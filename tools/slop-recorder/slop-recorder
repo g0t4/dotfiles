@@ -110,11 +110,12 @@ Record a video note for the editor
 Ctrl+C finishes the session and waits for pending click checks.
 With no path, sessions go in recordings/ beside the launcher.
 
-Check mic clicks on takes except trash and production notes, or skip background analysis
+Check levels and mic clicks on takes except trash and production notes, or skip background analysis
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
   ./slop-recorder --no-declick --camera "$HOME/Movies/module/A/session-02"
 
-Recheck a take or listen to trial repairs
+Read levels, recheck a take or listen to trial repairs
+  declick --levels take-001/nocursor.mov
   declick --check take-001/nocursor.mov
   declick --threshold .14 take-001/nocursor.mov
 

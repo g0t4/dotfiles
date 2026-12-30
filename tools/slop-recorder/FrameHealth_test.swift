@@ -61,6 +61,11 @@ struct FrameHealthTest {
                 let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
                 precondition(json?["threshold"] as? Double == 0.14)
                 precondition(json?["warning"] is NSNull)
+                let levels = json?["levels"] as! [String: Any]
+                let channels = levels["channels"] as! [[String: Any]]
+                precondition(levels["sampleRate"] as? Int == 44100 && channels.count == 2)
+                precondition(channels[0]["peakDbfs"] is NSNull && channels[1]["peakDbfs"] is Double)
+                precondition((levels["warnings"] as? [String]) == [])
             }
             precondition(!FileManager.default.fileExists(atPath: tmp.appendingPathComponent("take-004").path))
             print("PASS  Idle labels ignored, pause unlabeled, love/maybe scanned, trash and separate production notes preserved without Declick")

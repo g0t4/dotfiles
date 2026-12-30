@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from levels import measure_track
 from scipy.io import wavfile
 from scipy.ndimage import uniform_filter1d
 from scipy.signal import butter, find_peaks, sosfiltfilt
@@ -102,13 +103,18 @@ def apply(x, groups):
     return out
 
 
-def read(path):
+def probe(path):
     streams = json.loads(
         sp.check_output(
             ["ffprobe", "-v", "error", "-show_streams", "-of", "json", path]
         )
     )["streams"]
     track = next(s for s in streams if s["codec_type"] == "audio")
+    return streams, track
+
+
+def read(path):
+    streams, track = probe(path)
     stereo = track.get("channels") == 2
     raw = sp.check_output(
         [
@@ -186,7 +192,7 @@ def warning(groups):
     ) or cluster(groups, 10, "Frequent click candidates. Check the recording environment.")
 
 
-def check(path, x, groups, offset, threshold):
+def check(path, x, groups, offset, threshold, levels=None):
     if not len(x):
         raise ValueError("Empty mic track")
     results = [try_repair(x, group, offset) for group in groups]
@@ -199,12 +205,16 @@ def check(path, x, groups, offset, threshold):
         "warning": alert,
         "groups": results,
     }
+    if levels is not None:
+        report["levels"] = levels
     dest = path.with_suffix(".declick.json")
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         staged = Path(tmp) / dest.name
         staged.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         staged.replace(dest)
     label = f"{path.parent.name}/{path.name}"
+    if levels and levels["warnings"]:
+        print(f"WARN  {label}  " + ", ".join(levels["warnings"]))
     if alert:
         print(f"WARN  {label}  {alert}")
     else:
@@ -502,9 +512,13 @@ def main():
         "  Click Voice for original, Shift+click Voice for repaired, or click Removed for diff.\n"
         "Review already synchronized footage\n  declick --video-offset-ms 0 take.mkv\nScan without writing files\n  declick --scan *.mkv\n"
         "Check strong groups and write a trial repair report beside the take\n  declick --check take-001/nocursor.mov\n"
+        "Read native mic levels without writing reports\n  declick --levels take-001/nocursor.mov\n"
         "Include weaker bursts during speech\n  declick --scan --threshold .05 take.mov",
     )
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--levels", action="store_true", help="print per-channel levels as JSON lines"
+    )
     mode.add_argument("--scan", action="store_true")
     mode.add_argument(
         "--check",
@@ -525,17 +539,29 @@ def main():
     args = parser.parse_args()
     if args.threshold is None:
         args.threshold = CHECK_THRESHOLD if args.check else 0.08
-    if not (args.scan or args.check) and len(args.files) > 1:
-        parser.error("Use --scan or --check for multiple recordings")
+    if not (args.scan or args.check or args.levels) and len(args.files) > 1:
+        parser.error("Use --scan, --levels or --check for multiple recordings")
     failed = False
     for path in args.files:
-        if not args.check:
+        if not args.check and not args.levels:
             print(f"Scanning {path.name}", flush=True)
         try:
+            if args.levels:
+                _, track = probe(path)
+                print(
+                    json.dumps(
+                        {"file": str(path), **measure_track(path, track)},
+                        allow_nan=False,
+                    )
+                )
+                continue
             x, streams, offset = read(path)
             groups = scan(x, args.threshold)
             if args.check:
-                check(path, x, groups, offset, args.threshold)
+                track = next(s for s in streams if s["codec_type"] == "audio")
+                check(
+                    path, x, groups, offset, args.threshold, measure_track(path, track)
+                )
                 continue
         except (StopIteration, OSError, sp.CalledProcessError, ValueError) as exc:
             print(f"{path}: {exc or 'check audio track'}", file=sys.stderr)
