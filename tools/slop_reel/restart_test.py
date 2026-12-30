@@ -32,6 +32,9 @@ class Review(QMainWindow):
         split.addWidget(self.input)
         self.setCentralWidget(split)
         self.resize(900,600)
+        self.wave_height = 0
+    def set_wave_height(self, index):
+        self.wave_height = index
     def closeEvent(self, event):
         self.closed = True
         self.review_closed.emit(self)
@@ -45,6 +48,7 @@ with tempfile.TemporaryDirectory() as directory, patch('pathlib.Path.home', retu
     app.create_review((Path('/fixture/first.mp4'),Path('/fixture/second.mp4')),1)
     app.windows[0].input.setPlainText('unsent draft')
     app.windows[0].levels_button.setChecked(True)
+    app.windows[0].set_wave_height(2)
     child = SimpleNamespace(pid=12345, poll=lambda: None)
     with patch('restart.subprocess.Popen', return_value=child):
         controller.restart()
@@ -63,6 +67,7 @@ with tempfile.TemporaryDirectory() as directory, patch('pathlib.Path.home', retu
         restored = app.windows[-1]
         assert restored.input.toPlainText() == 'unsent draft'
         assert restored.levels_button.isChecked()
+        assert restored.wave_height == 2
         assert restored.playlist_index == 1 and restored.playlist == original.playlist
         controller.restore_timer.timeout.emit()
         assert restored.seeks == [95.533]

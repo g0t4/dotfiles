@@ -42,6 +42,7 @@ def describe(review):
         "paused": bool(player.engine.pause),
         "speed": player.speed,
         "timeline": {
+            "height": wave.height(),
             "start": wave.start,
             "end": min(wave.duration, wave.start + wave.span),
             "words": wave.words_visible,

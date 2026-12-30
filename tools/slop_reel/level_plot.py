@@ -21,31 +21,41 @@ def draw_header(p, wave, top):
         return
     m, s = levels.at(wave.position)
     fields = [
-        ("MONO LUFS", "#e1e8f0"),
-        (f"Clip  {number(levels.integrated)}", "#f6f8fc"),
-        (f"3 s  {number(s)}", "#79e4ff"),
-        (f"400 ms  {number(m)}", "#9dbbce"),
-        (f"Active avg  {number(levels.active_mean)}", "#fff2bb"),
-        (f"Approved  {BAND[0]} to {BAND[1]}", "#7ae0b2"),
+        ("MONO LUFS", "", "#e1e8f0", None),
+        ("Clip", number(levels.integrated), "#f6f8fc", None),
+        ("3 s", number(s), "#79e4ff", "line"),
+        ("400 ms", number(m), "#9dbbce", "fill"),
+        ("Active avg", number(levels.active_mean), "#ffeda4", "dash"),
+        ("Approved", f"{BAND[0]} to {BAND[1]}", "#7ae0b2", "fill"),
     ]
     for kind, color in COLORS.items():
-        fields.append((f"{kind}  {sum(f[2] == kind for f in levels.flags)}", color))
+        fields.append((kind, str(sum(f[2] == kind for f in levels.flags)), color, "fill"))
     x = 8
     p.save()
     p.fillRect(0, top, wave.width(), HEADER, QColor("#10161f"))
-    for label, color in fields:
-        sample = label
-        for prefix in ("3 s  ", "400 ms  "):
-            if label.startswith(prefix):
-                sample = prefix + "-88.8"
+    for name, value, color, mark in fields:
+        label = f"{name}  {value}" if value else name
+        # Reserve the full width of live values so the legend never shifts.
+        sample = f"{name}  -88.8" if name in ("3 s", "400 ms") else label
         width = p.fontMetrics().horizontalAdvance(sample)
-        if x + width > wave.width():
+        if x + width + (24 if mark else 0) > wave.width():
             break
+        if mark:
+            y = top + HEADER // 2
+            if mark == "fill":
+                p.fillRect(x, y - 4, 16, 9, QColor(color))
+            else:
+                pen = QPen(QColor(color), 2)
+                if mark == "dash":
+                    pen.setStyle(Qt.PenStyle.DashLine)
+                p.setPen(pen)
+                p.drawLine(x, y, x + 17, y)
+            x += 24
         p.setPen(QColor(color))
         p.drawText(
             QRect(x, top, width + 2, HEADER), Qt.AlignmentFlag.AlignVCenter, label
         )
-        x += width + 22
+        x += width + 18
     p.restore()
 
 
@@ -120,9 +130,9 @@ def draw_levels(p, wave, top, bottom):
 def describe_levels(levels, position):
     m, s = levels.at(position)
     lines = [
-        f"Mono LUFS    400 ms  {number(m)}    3 s  {number(s)}",
-        f"Clip  {number(levels.integrated)}    Active average  {number(levels.active_mean)}",
-        f"Approved 3 s range  {BAND[0]} to {BAND[1]} LUFS",
+        f"Mono LUFS    Blue fill · 400 ms  {number(m)}    Cyan line · 3 s  {number(s)}",
+        f"Whole clip  {number(levels.integrated)}    Gold dashes · active average  {number(levels.active_mean)}",
+        f"Green band · middle 90% of approved active 3 s readings  {BAND[0]} to {BAND[1]}",
     ]
     for start, end, kind in levels.flags:
         if start <= position < end:

@@ -25,7 +25,7 @@ class Waveform(QWidget):
     seek = Signal(float)
     zoom_changed = Signal(int)
 
-    def __init__(self, *, take_color=None):
+    def __init__(self, *, take_color=None, flexible_height=False):
         super().__init__()
         self.take_color = take_color
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
@@ -53,7 +53,9 @@ class Waveform(QWidget):
         self.takes = ()
         self.take_starts = ()
         self.background = None
-        self.setFixedHeight(192)
+        # The review layout can allocate extra space. Other timelines stay fixed.
+        self.flexible_height = flexible_height
+        self.update_height()
         self.setMouseTracking(True)
         self.setToolTip("Click to seek")
 
@@ -183,9 +185,16 @@ class Waveform(QWidget):
         self.seek.emit(starts[index % len(starts)])
         return True
 
+    def update_height(self):
+        height = 192 + (HEADER if self.levels_visible else 0)
+        if self.flexible_height:
+            self.setMinimumHeight(height)
+        else:
+            self.setFixedHeight(height)
+
     def set_levels_visible(self, enabled):
         self.levels_visible = enabled
-        self.setFixedHeight(192 + (HEADER if enabled else 0))
+        self.update_height()
         self.background = None
         self.update()
 
@@ -272,7 +281,8 @@ class Waveform(QWidget):
         )
 
     def resizeEvent(self, event):
-        self.set_start(self.position - self.span / 2)
+        if event.size().width() != event.oldSize().width():
+            self.set_start(self.position - self.span / 2)
         self.background = None
         super().resizeEvent(event)
 

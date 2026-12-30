@@ -208,3 +208,55 @@ assert not wave.highlights
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_review_height_steps_keep_panned_time_range():
+    script = """
+from PySide6.QtWidgets import QApplication, QMainWindow, QPushButton, QVBoxLayout, QWidget
+from app import Window
+from timeline import Waveform
+
+app = QApplication([])
+window = Window.__new__(Window)
+QMainWindow.__init__(window)
+window.height_button = QPushButton()
+window.height_button.clicked.connect(window.cycle_wave_height)
+root = QWidget()
+layout = QVBoxLayout(root)
+layout.setContentsMargins(0, 0, 0, 0)
+layout.setSpacing(0)
+layout.addWidget(QWidget(), 1)
+wave = Waveform(flexible_height=True)
+layout.addWidget(wave)
+window.setCentralWidget(root)
+window.resize(1000, 900)
+window.set_wave_height(0)
+window.show()
+app.processEvents()
+wave.set_data(120, ())
+wave.set_position(25)
+wave.zoom(1)
+wave.set_start(22)
+for mode, h in ((0, 192), (1, 300), (2, 450), (0, 192)):
+    app.processEvents()
+    assert window.wave_height == mode and wave.height() == h, (mode, wave.height())
+    wave.set_levels_visible(True)
+    app.processEvents()
+    assert wave.height() == (h if mode else h + 27), wave.height()
+    if mode == 2:
+        window.resize(1000, 750)
+        app.processEvents()
+        assert wave.height() == 375
+        window.resize(1000, 900)
+    wave.set_levels_visible(False)
+    app.processEvents()
+    assert (wave.position, wave.start, wave.span) == (25, 22, 12.5)
+    window.height_button.click()
+"""
+    subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=os.path.dirname(__file__),
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        check=True,
+        timeout=15,
+    )

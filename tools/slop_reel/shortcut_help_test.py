@@ -32,6 +32,8 @@ class Review(Window):
         self.jump_timeline_edge = lambda end=False: self.edges.append(end)
         self.jumps = []
         self.zooms = []
+        self.height_button = QPushButton()
+        self.height_button.clicked.connect(lambda: self.zooms.append("height"))
         self.scrolls = []
         self.speeds = []
         self.playlist_moves = []
@@ -137,6 +139,8 @@ QTest.keyClick(window.button, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModif
 QTest.keyClick(window.button, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.ControlModifier)
+QTest.keyClick(window.button, Qt.Key.Key_W)
+assert window.zooms.pop() == "height"
 QTest.keyClick(window.button, Qt.Key.Key_M)
 QTest.keyClick(window.button, Qt.Key.Key_Right, Qt.KeyboardModifier.AltModifier)
 QTest.keyClick(window.button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)

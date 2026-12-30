@@ -30,6 +30,9 @@ class Review(QMainWindow):
         self.playlist_index = playlist_index
         self.levels_button = QPushButton(self)
         self.levels_button.setCheckable(True)
+        self.wave_height = 0
+    def set_wave_height(self, index):
+        self.wave_height = index
     def closeEvent(self, event):
         if self.remember_review:
             self.player = SimpleNamespace(position=21.25)
@@ -66,11 +69,13 @@ two = app.windows[1]
 assert two.path == first.resolve()
 assert two.playlist == (first.resolve(), second.resolve())
 two.levels_button.setChecked(True)
+two.set_wave_height(1)
 two.playlist_navigation.emit(two, 1)
 two = app.windows[1]
 assert app.history.recent() == []
 assert two.path == second.resolve() and two.playlist_index == 1
 assert two.levels_button.isChecked()
+assert two.wave_height == 1
 # One playlist envelope preserves the batch through Launch Services even while
 # the application is already running, then removes the transient document.
 manifest = root / 'review.slop-reel-playlist'

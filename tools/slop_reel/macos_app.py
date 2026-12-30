@@ -217,11 +217,15 @@ class Application(QApplication):
                 return
         self.create_review(resolved, 0)
 
-    def create_review(self, playlist, index, geometry=None, resume=None, *, levels=False):
+    def create_review(
+        self, playlist, index, geometry=None, resume=None, *, levels=False, wave_height=0
+    ):
         window = self.window_factory(
             playlist[index], playlist=playlist, playlist_index=index
         )
         window.resume_review = resume
+        if wave_height:
+            window.set_wave_height(wave_height)
         if levels:
             window.levels_button.setChecked(True)
         window.remember_review = self.history.remember
@@ -245,9 +249,10 @@ class Application(QApplication):
         geometry = window.saveGeometry()
         playlist = window.playlist
         levels = window.levels_button.isChecked()
+        wave_height = window.wave_height
         window.remember_review = None
         window.close()
-        self.create_review(playlist, index, geometry, levels=levels)
+        self.create_review(playlist, index, geometry, levels=levels, wave_height=wave_height)
 
     def start(self, paths=()):
         self.pending.extend(map(str, paths))

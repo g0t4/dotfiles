@@ -465,6 +465,9 @@ the review.
 - **Log scale** or **L** switches the waveform from linear amplitude to a 60 dB
   display range below the display's reference peak. Use it to see quiet sounds
   such as breath and the tails of words. Press again to return to linear.
+- **W** cycles the waveform or Levels panel through compact, one third and
+  half the review window. It keeps your time range and playhead in place.
+  The selected height follows the playlist and survives an app restart.
 - **Levels · A** swaps the waveform for fixed-scale mono loudness (0 to −42
   LUFS). It follows the playlist and keeps the same playhead, zoom and time
   axis. Press **Shift+A** to jump to the next flagged passage, wrapping at

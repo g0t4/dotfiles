@@ -119,6 +119,8 @@ class Window(QMainWindow):
             Jobs(self),
         )
         self.player = Player(path)
+        # Allow half-height audio review without squeezing out the controls.
+        self.player.setMinimumHeight(180)
         self.player.navigation.connect(self.clear_change_target)
         self.player.navigation.connect(lambda action, fields: self.log_review(action, **fields))
         self.last_span = None
@@ -127,7 +129,7 @@ class Window(QMainWindow):
         self.diagnostic_jobs = Jobs(self)
         self.take_review_jobs = Jobs(self)
         self.change_progress.connect(self.change_scanning)
-        self.wave = Waveform()
+        self.wave = Waveform(flexible_height=True)
         self.word_jobs = Jobs(self)
         self.words_loading = False
         self.words_loaded = False
@@ -232,6 +234,10 @@ class Window(QMainWindow):
             button = QPushButton(label)
             button.clicked.connect(callback)
             review.addWidget(button)
+        self.height_button = QPushButton()
+        self.height_button.setToolTip("Cycle waveform height (W) · compact, one third, half")
+        self.height_button.clicked.connect(self.cycle_wave_height)
+        review.addWidget(self.height_button)
         layout.addLayout(review)
         self.change_status = QLabel("Waiting for frame index…")
         layout.addWidget(self.change_status)
@@ -299,6 +305,7 @@ class Window(QMainWindow):
         workspace_layout.addWidget(split, 1)
         workspace_layout.addWidget(self.wave)
         self.setCentralWidget(workspace)
+        self.set_wave_height(0)
         for key, callback in [("F9", self.close), ("Ctrl+Return", self.send)]:
             if key == "F9" and hasattr(QApplication.instance(), "close_reviews"):
                 continue  # The desktop application owns one global quit action.
@@ -460,6 +467,9 @@ class Window(QMainWindow):
                     self.log_scale_button.click()
             elif not modifiers and key in (Qt.Key.Key_Minus, Qt.Key.Key_Equal, Qt.Key.Key_0):
                 self.wave.handle_zoom_key(key)
+            elif key == Qt.Key.Key_W and not modifiers:
+                if not event.isAutoRepeat():
+                    self.height_button.click()
             elif key == Qt.Key.Key_M and not modifiers:
                 if not event.isAutoRepeat():
                     self.wave.cycle_zoom()
@@ -898,6 +908,18 @@ class Window(QMainWindow):
         self.wave.set_words(words)
         if not words and self.wave.words_visible:
             self.status.setText("WhisperX found no aligned words.")
+
+    def set_wave_height(self, index):
+        # Stretch only the top pane in compact mode, then split 2:1 or 1:1.
+        layout = self.centralWidget().layout()
+        label, upper, lower = (("compact", 1, 0), ("⅓", 2, 1), ("½", 1, 1))[index]
+        layout.setStretch(0, upper)
+        layout.setStretch(1, lower)
+        self.wave_height = index
+        self.height_button.setText(f"Wave {label} · W")
+
+    def cycle_wave_height(self):
+        self.set_wave_height((self.wave_height + 1) % 3)
 
     def toggle_levels(self, visible):
         if visible:
