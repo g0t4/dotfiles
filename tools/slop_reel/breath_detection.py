@@ -29,6 +29,27 @@ class Breath:
     score: float
 
 
+def timeline_audio(video, output):
+    """Decode on the movie clock so interval measurements match the overlay."""
+    return [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(video),
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-af",
+        f"aresample={SAMPLE_RATE}:first_pts=0",
+        "-f",
+        "f32le",
+        str(output),
+    ]
+
+
 def detect_breaths(video, commands):
     video = Path(video).resolve()
     info = video.stat()
@@ -59,26 +80,7 @@ def detect_breaths(video, commands):
             return ()
         with tempfile.TemporaryDirectory(dir=cache) as folder:
             audio = Path(folder) / "timeline.f32"
-            commands.output(
-                [
-                    "ffmpeg",
-                    "-nostdin",
-                    "-v",
-                    "error",
-                    "-i",
-                    str(video),
-                    "-map",
-                    "0:a:0",
-                    "-ac",
-                    "1",
-                    "-af",
-                    f"aresample={SAMPLE_RATE}:first_pts=0",
-                    "-f",
-                    "f32le",
-                    str(audio),
-                ],
-                timeout=600,
-            )
+            commands.output(timeline_audio(video, audio), timeout=600)
             result = Path(folder) / "breaths.json"
             predictions = commands.output(
                 [

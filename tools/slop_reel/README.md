@@ -757,3 +757,20 @@ Use **F** for Full Take before trimming. Press **I / O** to set marks and **K** 
 The first two dials send ordinary keys. On the main timeline L toggles
 logarithmic amplitude. The 1XL Log key sends Shift+L so pressing it inside
 Full Take cannot move Out. Frame and Zoom work in both views.
+
+## Compare breaths with an approved recording
+
+```sh
+# List predictions more than 3 dB above the approved clip's loudest relative breath
+./breath_levels.py --reference approved.mp4 --margin 3 edits/*.mp4
+# Save measurements including the quieter predictions
+./breath_levels.py --json edits/*.mp4 > breaths.json
+```
+
+The report uses the same timeline and cached detections as **B**. It compares
+the loudest 100 ms RMS inside a predicted breath to the median active 100 ms
+window within about four seconds on either side. It excludes predictions
+and a 50 ms guard, then takes windows within 18 dB of the local 95th percentile.
+The reference is a review aid. Laughter, a reaction, or speech can score highly.
+Predictions under 100 ms, digital silence and cases without enough adjacent
+active audio are left unranked. The tool never changes the mix.
