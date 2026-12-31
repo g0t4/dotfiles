@@ -148,6 +148,38 @@ Production notes keep their capture checks. In `session.json` they have
 `"label": "production"` and `"excludeFromEdit": true`. Skip those entries when
 assembling the course. A `take-*` glob alone will include them.
 
+## Talk while recording or between takes
+
+```sh
+./slop-recorder --talk --camera "$HOME/Movies/module/A/session-01"
+```
+
+These optional shortcuts use the default mic for up to 45 seconds per press.
+Use headphones. Your voice still goes into any running take, including the
+question or note. Neither shortcut stops, rates or cuts the take.
+
+- **Hold ⌃⌥⇧⌘J** and say “Keep the analogy, replace the last sentence.”
+  Release to save a silent editor note. A USB pedal should hold the chord
+  down until released. A tap-only macro will end the note immediately.
+- **Tap ⌃⌥⇧⌘A**, ask “Where did I introduce the incident commander?” and
+  **tap again** to send. Tap while thinking or speaking to interrupt.
+  Start with “Note to self” to save a note instead of getting an answer.
+
+Check the terminal for transcription and save status. Each saved note appends
+the Whisper transcript to `spoken-notes.jsonl` in the session folder.
+The anchor records the take index and seconds at key-down during a take,
+or the previous take index between takes (absent before the first take).
+Read this alongside `session.json` when editing. Notes don't change labels.
+Temporary question and note audio is removed after processing.
+
+Use the local Whisper setup below. Finished narration takes are indexed in
+memory newest first on each launch, skipping trash and production notes.
+“Where did I…” and “When did we…” read a keyword match and timestamp.
+Other questions use Apple's on-device model (macOS 26, Apple Intelligence,
+build with the macOS 26 SDK), selected excerpts and the previous exchange.
+Answers can be wrong. There's no access to the current unfinished take,
+screen contents or your ChatGPT history. macOS speaks the reply locally.
+
 ## Record a clapper test
 
 ```sh

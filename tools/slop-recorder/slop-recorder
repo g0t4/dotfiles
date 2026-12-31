@@ -17,6 +17,7 @@ while (( $# )); do
             mode=$1 ;;
         --test) test_mode=1 ;;
         --detail) export SLOP_DETAIL=1 ;;
+        --talk) export SLOP_TALK=1 ;;
         --logical) export SLOP_LOGICAL=1 ;;
         --nv12) export SLOP_NV12=1 ;;
         --preview-main) export SLOP_PREVIEW_MAIN=1 ;;
@@ -38,6 +39,9 @@ Slop Recorder — main display, default microphone and a separate cursor track
 Record the screen at backing resolution up to 4K, or use the old logical size
   ./slop-recorder --camera "$HOME/Movies/module/A/session-01"
   ./slop-recorder --logical --camera "$HOME/Movies/module/A/session-02"
+
+Ask about completed takes with ⌃⌥⇧⌘A (press to talk, again to send)
+  ./slop-recorder --camera --talk "$HOME/Movies/module/A/session-01"
 
 Verify one-pixel detail in the saved 4K movie and stress the encoder with scrolling text
   ./slop-recorder --test --detail
@@ -132,7 +136,7 @@ if (( $# > 1 || (test_mode && $#) )); then echo "Expected one session directory.
 if [[ ${SLOP_DETAIL:-} == 1 && $test_mode == 0 ]]; then echo "Use --detail with --test or --test-all." >&2; exit 2; fi
 if (( save_setup && test_mode != 2 )); then echo "Use --save-setup with --test-all." >&2; exit 2; fi
 bin="$here/.build/slop-recorder"
-sources=("$here"/{record,RecordingSession,ScreenGeometry,FrameHealth,LiveTest,Camera,CameraPreview,PreviewTranscript,Preflight}.swift)
+sources=("$here"/{record,RecordingSession,ScreenGeometry,FrameHealth,LiveTest,Camera,CameraPreview,RecordingCompanion,PreviewTranscript,Preflight}.swift)
 for source in "${sources[@]}"; do
     if [[ ! -x "$bin" || "$source" -nt "$bin" ]]; then
         mkdir -p "$here/.build"

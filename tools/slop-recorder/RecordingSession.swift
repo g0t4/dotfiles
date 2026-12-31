@@ -26,7 +26,7 @@ final class RecordingSession {
         if names.contains("session.json") {
             try loadManifest(Data(contentsOf: manifest))
         } else {
-            guard names.allSatisfy({ $0 == ".DS_Store" || $0 == "TAKE-NOTES.md" || Self.number($0) != nil }) else {
+            guard names.allSatisfy({ $0 == ".DS_Store" || $0 == "TAKE-NOTES.md" || $0 == "spoken-notes.jsonl" || Self.number($0) != nil }) else {
                 throw RecorderError("Choose a new folder or the clip folder that contains session.json.")
             }
             payload = ["project": directory.lastPathComponent]

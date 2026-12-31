@@ -78,6 +78,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         }
     }
 
+    func offset(at time: CFTimeInterval) -> Double? {
+        queue.sync { started && !closed ? max(0, time - clockOrigin) : nil }
+    }
+
     func flagRetake(at time: CFTimeInterval) {
         queue.async {
             guard self.started, !self.closed, time >= self.clockOrigin else { return }
@@ -410,11 +414,13 @@ struct ClickChecks: Sendable {
 }
 
 enum TakeAction: String, CaseIterable {
-    case toggle, love, maybe, trash, production, preview, retake
+    case toggle, love, maybe, trash, production, preview, retake, ask, jot
 
     var key: UInt32 {
         switch self {
         case .toggle, .preview: UInt32(kVK_ANSI_P)
+        case .jot: UInt32(kVK_ANSI_J)
+        case .ask: UInt32(kVK_ANSI_A)
         case .love: UInt32(kVK_ANSI_L)
         case .maybe: UInt32(kVK_ANSI_M)
         case .trash: UInt32(kVK_ANSI_T)
@@ -429,7 +435,7 @@ enum TakeAction: String, CaseIterable {
 
     // Record and preview both use P with different modifiers.
     var hotKeyID: UInt32 { (modifiers << 8) | key }
-    var label: String? { self == .toggle || self == .preview || self == .retake ? nil : rawValue }
+    var label: String? { self == .toggle || self == .preview || self == .retake || self == .ask || self == .jot ? nil : rawValue }
     var skipsDeclick: Bool { self == .trash || self == .production }
     var shortcut: String {
         if self == .toggle { return "⌥P" }
@@ -448,6 +454,7 @@ enum RecordingMode: String {
 #endif
 @MainActor
 struct RecordCLI {
+    static var companion: RecordingCompanion?
     static let checks = ProcessInfo.processInfo.environment["SLOP_DECLICK"].map { ClickChecks(script: $0) }
     static var sigintSource: DispatchSourceSignal?
     static var hotKeys: [EventHotKeyRef] = []
@@ -538,7 +545,9 @@ struct RecordCLI {
         }, events.count, &events, nil, nil)
         guard handler == noErr else { throw RecorderError("Cannot install recorder shortcuts") }
         let usePreview = mode != .screen && ProcessInfo.processInfo.environment["SLOP_NO_PREVIEW"] != "1"
+        let talk = ProcessInfo.processInfo.environment["SLOP_TALK"] == "1"
         for action in TakeAction.allCases where usePreview || action != .preview {
+            if (action == .ask || action == .jot) && !talk { continue }
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: 0x534C4F50, id: action.hotKeyID)
             guard RegisterEventHotKey(action.key, action.modifiers, id, target, 0, &ref) == noErr, let ref
@@ -565,6 +574,12 @@ struct RecordCLI {
             }
         }
         source.resume()
+        if talk {
+            companion = RecordingCompanion()
+            companion?.index(session.takes, in: projectDir)
+            print("Hold ⌃⌥⇧⌘J for an editor note. Release to save.")
+            print("⌃⌥⇧⌘A asks the local assistant. Press again to send, or interrupt a reply.")
+        }
         if usePreview {
             let onMain = ProcessInfo.processInfo.environment["SLOP_PREVIEW_MAIN"] == "1"
             preview = CameraPreview(captured: main.displayID, onMain: onMain)
@@ -587,18 +602,33 @@ struct RecordCLI {
     }
 
     static func quit() async {
+        let pendingNotes = companion?.close()
+        companion = nil
         isToggling = true
         if let take = currentTake { await stop(take) }
         await preview?.hide()
         for key in hotKeys { UnregisterEventHotKey(key) }
+        await pendingNotes?.value
         await checks?.drain()
         print("Finished \(session.takes.count) take(s).")
         exit(failed ? 1 : 0)
     }
 
     static func handle(_ action: TakeAction, down: Bool, time: CFTimeInterval = CACurrentMediaTime()) async {
-        if !down { held.remove(action); return }
+        if !down {
+            held.remove(action)
+            if action == .jot { companion?.releaseNote() }
+            return
+        }
         guard held.insert(action).inserted, !isToggling, !quitting else { return }
+        if action == .ask || action == .jot {
+            let last = session.takes.last
+            let anchor = NoteAnchor(index: currentTake?.index ?? last?["index"] as? Int,
+                                    seconds: currentTake?.recorder.offset(at: time),
+                                    duringTake: currentTake != nil)
+            companion?.toggle(anchor, note: action == .jot)
+            return
+        }
         if action == .retake {
             currentTake?.recorder.flagRetake(at: time)
             return
@@ -675,6 +705,7 @@ struct RecordCLI {
         if !action.skipsDeclick { checks?.enqueue(projectDir.appendingPathComponent(name)) }
         do {
             try session.append(entry)
+            companion?.index([entry], in: projectDir)
         } catch { report(error.localizedDescription) }
     }
 }

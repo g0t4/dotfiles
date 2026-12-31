@@ -85,7 +85,7 @@ final class TranscriptPanel {
     private let body = NSTextView()
     private let title = NSTextField(labelWithString: "")
     private var job: Task<Void, Never>?
-    private var process: Process?
+    private let transcriber = LocalTranscript()
     private var current: URL?
     private var complete = false
 
@@ -112,8 +112,7 @@ final class TranscriptPanel {
         panel.orderOut(nil)
         job?.cancel()
         job = nil
-        if let process, process.isRunning { process.terminate() }
-        process = nil
+        transcriber.cancel()
     }
 
     func show(_ summary: PreviewTranscript.Summary, project: URL, below camera: NSRect, in visible: NSRect) {
@@ -136,7 +135,7 @@ final class TranscriptPanel {
         render([], message: "Transcribing…")
         job = Task {
             do {
-                let lines = try await transcribe(take)
+                let lines = try await transcriber.read(take.appendingPathComponent("nocursor.mov"))
                 try Task.checkCancellation()
                 render(lines, message: "No speech detected.")
                 complete = true
@@ -184,6 +183,17 @@ final class TranscriptPanel {
         body.scrollToEndOfDocument(nil)
     }
 
+}
+
+@MainActor
+final class LocalTranscript {
+    private var process: Process?
+
+    func cancel() {
+        if let process, process.isRunning { process.terminate() }
+        process = nil
+    }
+
     private func run(_ args: [String], log: FileHandle = .nullDevice) async throws {
         try Task.checkCancellation()
         let child = Process()
@@ -201,7 +211,7 @@ final class TranscriptPanel {
         guard status == 0 else { throw RecorderError("\(args[0]) exited \(status)") }
     }
 
-    private func transcribe(_ take: URL) async throws -> [PreviewTranscript.Phrase] {
+    func read(_ media: URL) async throws -> [PreviewTranscript.Phrase] {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -212,7 +222,7 @@ final class TranscriptPanel {
         let file = try FileHandle(forWritingTo: log)
         defer { try? file.close() }
         try await run(["ffmpeg", "-nostdin", "-nostats", "-hide_banner", "-i",
-                       take.appendingPathComponent("nocursor.mov").path, "-map", "0:a:0", "-ac", "1",
+                       media.path, "-map", "0:a:0", "-ac", "1",
                        "-ar", "16000", "-af", "silencedetect=n=-38dB:d=0.38", wav.path], log: file)
         let models = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/pywhispercpp/models")
         try await run(["whisper-cli", "-m", models.appendingPathComponent("ggml-large-v3-turbo.bin").path,

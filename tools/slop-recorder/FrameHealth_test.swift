@@ -15,6 +15,7 @@ struct FrameHealthTest {
 
         let args = CommandLine.arguments
         try await testCameraChroma(in: URL(fileURLWithPath: args[5]).deletingLastPathComponent())
+        try await testRecordingCompanion(in: URL(fileURLWithPath: args[5]).deletingLastPathComponent())
         testCameraPreview()
         try testScreenGeometry()
         try await testPreflight(microphone: URL(fileURLWithPath: args[5]))
