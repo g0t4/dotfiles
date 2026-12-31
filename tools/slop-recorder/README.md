@@ -218,7 +218,9 @@ The panel keeps only the last transcript in memory. Starting a recording
 cancels unfinished transcription and hides both windows.
 
 Press **⌥P** to hide the preview and release the camera to the recorder.
-Wait for **Recording** in the terminal before speaking. The preview returns
+Wait for **Recording** in the terminal and let the button click die away
+before speaking. A quiet beat makes it easy to trim the click without
+cutting into the first word. The preview returns
 after the capture check, including after a pause or trash, and after a
 failed start. It closes on **Ctrl+C**. To keep the camera off between takes
 
@@ -303,3 +305,15 @@ These regenerate `with_cursor.mp4` with microphone audio and `silence.json` resp
 ```
 
 The offline tests simulate USB and display changes, a competing recorder, missing frames, freezes, repeated barcode cycles, camera timing gaps, rejected writes and mic silence across buffer boundaries.
+
+
+## Future idea — optional camera and mic pre-roll
+
+While armed, keep the last two seconds of synchronized camera and mic input
+in a rolling memory buffer. On Record, include that lead-in so the editor
+can recover the start of a glance or turn. Discard unsaved footage on disarm.
+
+Low priority. Across 71 takes of M2-02, the median first camera frame was
+19 ms into the recording timeline. That timing works well. Measure the
+separate delay from pressing Record to the timeline starting before deciding
+whether to build this. Pre-roll can't separate a click that overlaps speech.
