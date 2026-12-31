@@ -238,6 +238,7 @@ class Window(QMainWindow):
         self.height_button.setToolTip("Cycle waveform height (W) · compact, one third, half")
         self.height_button.clicked.connect(self.cycle_wave_height)
         review.addWidget(self.height_button)
+        review.addWidget(self.wave.humps)
         layout.addLayout(review)
         self.change_status = QLabel("Waiting for frame index…")
         layout.addWidget(self.change_status)
@@ -380,6 +381,15 @@ class Window(QMainWindow):
                 return True
             if watched is self and event.type() == QEvent.Type.WindowDeactivate:
                 self.dictation.release()
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and isinstance(getattr(self, "wave", None), LabelWaveform)
+            and (watched is self.wave.note or self.wave.note.hasFocus())
+        ):
+            if event.key() == Qt.Key.Key_Escape:
+                self.wave.setFocus()
+                return True
+            return super().eventFilter(watched, event)
         # Capture player keys before focused buttons/scroll views consume them;
         # leave all editor keys alone, including ordinary Up/Down text navigation.
         if (

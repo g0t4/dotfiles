@@ -9,17 +9,21 @@ from pathlib import Path
 def test_audio_range_review(tmp_path):
     script = r"""
 from types import SimpleNamespace
-import threading, wave, sys
+import threading, wave, sys, sqlite3
 from pathlib import Path
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QPlainTextEdit, QPushButton
 from app import Window
-from audio_labels import LabelWaveform, Labels
+from audio_labels import Annotation, LabelWaveform, Labels
 from player import mpv
 from app_theme import apply_app_theme
 
 root=Path(sys.argv[1])
+# Previous releases have no note column. Keep their rows accessible.
+with sqlite3.connect(root/"audio-labels.sqlite3") as db:
+    db.execute("CREATE TABLE audio_labels (source TEXT, size INTEGER, mtime_ns INTEGER, start_ms INTEGER, end_ms INTEGER, labels TEXT, PRIMARY KEY(source,size,mtime_ns,start_ms,end_ms))")
+    db.execute("INSERT INTO audio_labels VALUES ('old',1,2,3,4,'[]')")
 path=root/'sample.wav'
 with wave.open(str(path),'wb') as f:
     f.setparams((1,2,48000,0,'NONE',''))
@@ -98,7 +102,9 @@ with wave.open(str(out),'rb') as f:
     assert f.readframes(9600)==b'\x00\x10'*9600
 key(Qt.Key.Key_Return)
 assert w.selection is None and not w.bar.isVisible()
-assert Labels(path,root).read()=={(900,1200):['breath','typing']}
+assert Labels(path,root).read()=={(900,1200):Annotation(['breath','typing'])}
+with sqlite3.connect(w.store.db) as db:
+    assert db.execute("SELECT labels,note FROM audio_labels WHERE source='old'").fetchone()==('[]','')
 key(Qt.Key.Key_B)
 assert window.breaths_button.isChecked()
 QTest.mouseClick(w,left,pos=QPoint(w.x_at(1.1),w.strip_y))
@@ -108,11 +114,11 @@ assert w.tags()==['quiet']
 key(Qt.Key.Key_X)
 assert w.tags()==['unsure']
 key(Qt.Key.Key_Escape)
-assert w.selection is None and w.saved=={(900,1200):['breath','typing']}
+assert w.selection is None and w.saved=={(900,1200):Annotation(['breath','typing'])}
 QTest.mouseClick(w,left,pos=QPoint(w.x_at(1.1),w.strip_y))
 drag(1200,1100)
 w.save_button.click()
-assert w.saved=={(900,1100):['breath','typing']}
+assert w.saved=={(900,1100):Annotation(['breath','typing'])}
 QTest.mouseClick(w,left,pos=QPoint(w.x_at(1),w.strip_y))
 w.remove_button.click()
 assert w.store.read()=={}
@@ -124,15 +130,47 @@ w.set_position(.949)
 key(Qt.Key.Key_O)
 key(Qt.Key.Key_S)
 key(Qt.Key.Key_Return)
-assert w.store.read()=={(613,949):['speech']}
+assert w.store.read()=={(613,949):Annotation(['speech'])}
 # Another instance editing the same file cannot clobber newer labels.
-w.store.save(((613,949),['speech']),(613,949),['click'])
+w.store.save(((613,949),Annotation(['speech'])),(613,949),Annotation(['click']))
 try:
-    w.store.save(((613,949),['speech']),(600,800),['typing'])
+    w.store.save(((613,949),Annotation(['speech'])),(600,800),Annotation(['typing']))
     assert False
 except ValueError:
     pass
-assert w.store.read()=={(613,949):['click']}
+assert w.store.read()=={(613,949):Annotation(['click'])}
+# One click selects a hump without seeking. Notes can contain player keys.
+w.set_data(2,[0.0]*400 + [0.2]*100 + [0.0]*500)
+QTest.mouseClick(w,left,Qt.KeyboardModifier.ShiftModifier,pos=pt(900))
+span=w.selection
+assert 760<=span[0]<=810 and 990<=span[1]<=1040
+assert seeks==[.5,.95]
+key(Qt.Key.Key_B)
+key(Qt.Key.Key_Slash)
+assert w.note.hasFocus()
+QTest.keyClicks(w.note,"breath + typing? / little click")
+assert w.tags()==["breath"] and w.note.text()=="breath + typing? / little click"
+QTest.keyClick(w.note,Qt.Key.Key_Return)
+assert w.selection is None
+assert w.store.read()[span]==Annotation(["breath"],"breath + typing? / little click")
+key(Qt.Key.Key_U)
+assert w.humps.isChecked()
+QTest.mouseMove(w,pt(900))
+assert w.hover_span==span
+QTest.mouseClick(w,left,pos=pt(900))
+assert w.editing==span and w.note.text()=="breath + typing? / little click"
+key(Qt.Key.Key_B)
+key(Qt.Key.Key_Slash)
+w.note.setText("annotation only")
+QTest.keyClick(w.note,Qt.Key.Key_Escape)
+assert w.hasFocus() and w.selection==span
+key(Qt.Key.Key_Return)
+assert w.store.read()[span]==Annotation([],"annotation only")
+QTest.mouseClick(w,left,pos=pt(100))
+assert w.selection is None and seeks==[.5,.95]
+key(Qt.Key.Key_U)
+QTest.mouseClick(w,left,pos=pt(100))
+assert seeks[-1]==.1
 w.zoom(-2)
 w.set_data(120,[.1]*60000)
 w.set_position(1)
@@ -146,7 +184,7 @@ assert path.read_bytes()==original
 path.write_bytes(b'new version')
 assert Labels(path,root).read()=={}
 try:
-    w.store.save(None,(200,300),['breath'])
+    w.store.save(None,(200,300),Annotation(['breath']))
     assert False
 except ValueError:
     pass

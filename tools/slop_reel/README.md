@@ -99,12 +99,21 @@ Drag an edge to refine it. **=** zooms around the selection. For keyboard
 selection press **I** at the start, move the playhead, then press **O** at
 the exclusive end. A normal click still seeks.
 
+**Shift+click** a hump to select the sound between nearby valleys. For a
+labeling pass, toggle **Humps · U**, hover to preview the mint range and
+click once. Aim near the crest. This follows the smoothed 2 ms peaks on
+the recording clock, regardless of display gain. It does not infer the
+type of sound. When there is no clear valley, drag to set both edges.
+
 With a range selected, **Space** auditions the audio at 1× and **R** adds
 600 ms on both sides without moving the video playhead. Toggle **B** breath,
 **T** typing, **C** click, **S** speech, **L** laugh or **O** other.
 Combine tags for simultaneous sounds. **Q** quiet and **X** unsure stand
-alone. **Enter** saves and restores normal shortcuts. **Esc** cancels.
-Click a saved mint strip near the bottom to edit or delete its label.
+alone. Press **/** or click the note field to describe a sound in your own
+words. A note by itself is enough. **Esc** in the field returns to tag keys.
+**Enter** saves. **Esc** outside the field cancels the selection. Hover a
+saved mint strip near the bottom to read the note, or click to edit or delete.
+Press **U** again to go back to click-to-seek.
 
 Labels belong to the exact reviewed file and use its playback clock in
 milliseconds. They stay local in `~/.local/state/slop-reel/audio-labels.sqlite3`.
@@ -116,7 +125,7 @@ The recording, Playground cuts and predicted breaths stay unchanged.
 
 # Read saved manual ranges and tags
 sqlite3 -json ~/.local/state/slop-reel/audio-labels.sqlite3 \
-  'SELECT source, start_ms, end_ms, labels FROM audio_labels ORDER BY source, start_ms'
+  'SELECT source, start_ms, end_ms, labels, note FROM audio_labels ORDER BY source, start_ms'
 ```
 
 ## Mark moments for review
