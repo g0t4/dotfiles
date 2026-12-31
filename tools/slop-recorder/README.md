@@ -317,3 +317,14 @@ Low priority. Across 71 takes of M2-02, the median first camera frame was
 19 ms into the recording timeline. That timing works well. Measure the
 separate delay from pressing Record to the timeline starting before deciding
 whether to build this. Pre-roll can't separate a click that overlaps speech.
+
+## Future idea — “Got the take!”
+
+Sometimes the warmup is the explanation worth keeping. Try a rolling two-minute
+camera and mic buffer during practice. Tap **Keep that!** to save the last
+two minutes as a take without interrupting the next thought. Once the take
+is safely written, Clanker pops up with “Got the take!”
+
+Explore an opt-in always-on mode that keeps rolling between takes, with a
+visible indicator and an easy way to pause. Let unsaved footage expire
+locally. See how often a saved warmup makes the final cut.
