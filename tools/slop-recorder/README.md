@@ -328,3 +328,20 @@ is safely written, Clanker pops up with “Got the take!”
 Explore an opt-in always-on mode that keeps rolling between takes, with a
 visible indicator and an easy way to pause. Let unsaved footage expire
 locally. See how often a saved warmup makes the final cut.
+
+## Future idea — let an agent find the takes
+
+Start recording once and teach for hours. Tap Like or Dislike whenever an
+attempt stands out. Each tap is a reaction to what just happened. It may
+come several seconds after the part worth keeping.
+
+Where did that take start? Have an agent work backward from a reaction,
+looking for repeated opening phrases, pauses, or a reset on screen. Check
+the lead-in for a glance, gesture, or demo step that sets up the first
+word. When two starts look plausible, let me preview both in Slop Reel.
+Keep takes as editable time ranges over the original session.
+
+Try ten minutes first. Mark the starts by hand afterward, then hide those
+marks and compare the agent's picks with and without reactions. Count
+clipped words or missed visual cues separately from extra lead-in. How
+many starts would I actually need to fix?
