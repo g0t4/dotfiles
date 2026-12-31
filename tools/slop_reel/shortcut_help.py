@@ -53,7 +53,7 @@ class ShortcutHelp(ShortcutReference):
             ("A / Shift+A", "Audio levels · toggle / next flagged passage"),
             ("Z", "Frame zoom"),
             ("Shift+Z", "Changed-frame sequence"),
-            ("F13", "Tap Codex · selection, just-saved label or playhead"),
+            ("F13", "Just Tap!™ · send selection, just-saved label or playhead to Codex"),
             ("F6 (hold)", "Dictate into the chat box; release to insert"),
             (
                 "⇧⌘C" if sys.platform == "darwin" else "Ctrl+Shift+C",

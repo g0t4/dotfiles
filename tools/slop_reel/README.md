@@ -94,7 +94,7 @@ Existing files are preserved.
 
 ## Hand a moment to Codex
 
-Click **Tap Codex · F13** beside Labels, or map a pedal to F13 while the
+Click **Just Tap!™ · F13** beside Labels, or map a pedal to F13 while the
 review window is active. Keep watching. Only an explicit tap sends a message.
 Saving a label, selecting audio and playing a range stay local.
 

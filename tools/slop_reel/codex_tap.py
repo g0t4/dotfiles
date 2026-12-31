@@ -97,7 +97,7 @@ def queue_tap(thread, data):
 
 class CodexTap(QPushButton):
     def __init__(self, wave, jobs):
-        super().__init__("Tap Codex · F13")
+        super().__init__("Just Tap!™ · F13")
         self.wave = wave
         self.jobs = jobs
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)

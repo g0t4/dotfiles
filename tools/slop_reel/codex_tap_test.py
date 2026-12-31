@@ -79,6 +79,7 @@ def finish(error=None):
     f, done = jobs.pop()
     done(None if error else f(), error)
     assert button.isEnabled()
+assert button.text() == "Just Tap!™ · F13"
 assert not button.shortcut.autoRepeat()
 tap()
 assert len(jobs)==1 and not player.engine.pause
