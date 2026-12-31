@@ -32,3 +32,19 @@ def test_sound_at_file_edge_and_duration_clamp():
     peaks = [0.2] * 80 + [0.0] * 340 + [0.2] * 80
     assert hump_at(peaks, 0, 1)[0] == 0
     assert hump_at(peaks, 0.98, 0.997)[1] == 997
+
+
+def test_keyboard_navigation_skips_silence_and_reverses_at_same_boundaries():
+    from audio_hump import adjacent_hump
+
+    peaks = [0.2] * 80 + [0.0] * 3900 + [0.3] * 100 + [0.0] * 840 + [0.2] * 80
+    first = adjacent_hump(peaks, 0, 10, 1)
+    middle = adjacent_hump(peaks, first[1] / 1000, 10, 1)
+    last = adjacent_hump(peaks, middle[1] / 1000, 10, 1)
+    assert first[0] == 0 and middle[0] < 8000 < middle[1] and last[1] == 10000
+    assert adjacent_hump(peaks, last[1] / 1000, 10, 1) is None
+    assert adjacent_hump(peaks, last[0] / 1000, 10, -1) == middle
+    assert adjacent_hump(peaks, middle[0] / 1000, 10, -1) == first
+    assert adjacent_hump(peaks, 0, 10, -1) is None
+    assert adjacent_hump([0.1] * 8000, 14, 16, -1) is None
+    assert adjacent_hump([], 0, 1, 1) is None

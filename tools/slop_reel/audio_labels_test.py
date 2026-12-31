@@ -44,7 +44,7 @@ class TestWindow(Window):
         w=QWidget()
         self.setCentralWidget(w)
         layout=QVBoxLayout(w)
-        for widget in (self.input,self.breaths_button,self.wave,self.wave.bar):
+        for widget in (self.input,self.breaths_button,self.wave,self.wave.history,self.wave.bar):
             layout.addWidget(widget)
         app.installEventFilter(self)
         self.resize(1200,540)
@@ -171,9 +171,79 @@ assert w.selection is None and seeks==[.5,.95]
 key(Qt.Key.Key_U)
 QTest.mouseClick(w,left,pos=pt(100))
 assert seeks[-1]==.1
+# Pick at the playhead, nudge and save. Navigation continues from the
+# saved range even though none of these gestures moved the playhead.
+w.set_data(2,[0.0]*50+[0.2]*100+[0.0]*250+[0.2]*100+[0.0]*200+[0.3]*100+[0.0]*200)
+w.set_position(.2)
+key(Qt.Key.Key_P)
+first=w.selection
+assert first[0]<200<first[1]
+key(Qt.Key.Key_J)
+assert w.selection==span and w.editing==span
+key(Qt.Key.Key_K)
+assert w.selection==first
+key(Qt.Key.Key_T)
+key(Qt.Key.Key_Period)
+shift=Qt.KeyboardModifier.ShiftModifier
+QTest.keyClick(w,Qt.Key.Key_Comma,shift)
+shorter=(first[0]+5,first[1]-5)
+assert w.selection==shorter and w.tags()==["typing"]
+key(Qt.Key.Key_J)
+assert w.selection==shorter  # protect pending label
+key(Qt.Key.Key_Return)
+assert w.store.read()[shorter]==Annotation(["typing"])
+key(Qt.Key.Key_J)
+assert w.selection==span
+key(Qt.Key.Key_P)
+assert w.selection==shorter and w.editing==shorter
+key(Qt.Key.Key_J)
+assert w.selection==span
+key(Qt.Key.Key_J)
+assert w.selection[0]<1500<w.selection[1] and w.editing is None
+QTest.keyClick(w,Qt.Key.Key_K,shift)
+assert w.history.isVisible() and w.items.count()==3 and w.items.currentRow()==2
+assert w.selection==span and w.note.text()=="annotation only"
+QTest.keyClick(w,Qt.Key.Key_J,shift)
+assert w.selection==shorter and w.tags()==["typing"]
+QTest.keyClick(w,Qt.Key.Key_Greater,shift)
+assert w.selection==(shorter[0],first[1]) and w.editing==shorter
+QTest.keyClick(w,Qt.Key.Key_J,shift)
+assert w.editing==shorter
+key(Qt.Key.Key_Return)
+assert shorter not in w.saved and w.saved[shorter[0],first[1]].tags==["typing"]
+app.processEvents()
+def click_item(i):
+    QTest.mouseClick(w.items.viewport(),left,pos=w.items.visualItemRect(w.items.item(i)).center())
+click_item(1)
+assert w.editing==(613,949) and w.tags()==["click"]
+key(Qt.Key.Key_Slash)
+QTest.keyClicks(w.note,"jkP,.")
+assert w.note.text()=="jkP,." and w.selection==(613,949)
+QTest.keyClick(w.note,Qt.Key.Key_Escape)
+click_item(0)
+assert w.note.text()=="jkP,." and w.items.currentRow()==1
+key(Qt.Key.Key_Escape)
+window.input.setFocus()
+QTest.keyClicks(window.input,"jKp,.")
+assert w.selection is None and window.input.toPlainText().endswith("jKp,.")
+w.setFocus()
+key(Qt.Key.Key_U)
+assert not w.history.isVisible()
+assert seeks==[.5,.95,.1]
+w.select((0,3))
+key(Qt.Key.Key_Comma)
+key(Qt.Key.Key_Period)
+assert w.selection==(2,3)
+key(Qt.Key.Key_Escape)
 w.zoom(-2)
 w.set_data(120,[.1]*60000)
 w.set_position(1)
+w.set_data(120,[0.0]*40000+[0.3]*200+[0.0]*19800)
+w.zoom(2)
+key(Qt.Key.Key_J)
+assert w.start < 80 < w.start+w.span and w.selection[0] < 80100 < w.selection[1]
+key(Qt.Key.Key_Escape)
+w.zoom(-2)
 w.select((80000,80400))
 w.zoom(2)
 w.set_position(1)

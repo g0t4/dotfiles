@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from bisect import bisect_left, bisect_right
 from contextlib import closing
 from dataclasses import dataclass
 from html import escape
@@ -13,12 +14,14 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
-from audio_hump import hump_at
+from audio_hump import adjacent_hump, hump_at
 from level_plot import HEADER
 from player import mpv
 from timecode import format_timecode
@@ -125,14 +128,36 @@ class LabelWaveform(Waveform):
         self.store = Labels(path, root)
         self.preview = None
         self.saved = {}
+        self.spans = []
         self.selection = None
         self.editing = None
-        self.humps = QPushButton("Humps · U")
+        self.last_saved = None
+        self.humps = QPushButton("Labels · U")
         self.humps.setCheckable(True)
         self.humps.setToolTip(
-            "Click a waveform hump to mark it (U) · Shift+click once without this mode"
+            "Show saved labels and click humps (U) · Shift+click once without this mode"
         )
-        self.humps.toggled.connect(self.reset_hover)
+        self.humps.toggled.connect(self.toggle_labels)
+        self.history = QWidget()
+        row = QHBoxLayout(self.history)
+        row.setContentsMargins(6, 0, 6, 0)
+        self.count = QLabel()
+        row.addWidget(self.count)
+        self.items = QListWidget()
+        self.items.setAccessibleName("Saved audio labels")
+        self.items.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.items.setFlow(QListWidget.Flow.LeftToRight)
+        self.items.setHorizontalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        self.items.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.items.setFixedHeight(self.items.fontMetrics().height() + 28)
+        self.items.setStyleSheet("""
+            QListWidget { border: none; background: transparent; }
+            QListWidget::item { background: #203948; color: #a8f3df; padding: 4px 8px; margin-right: 4px; border-radius: 4px; }
+            QListWidget::item:selected { background: #70e5cc; color: #10202a; }
+        """)
+        self.items.itemClicked.connect(self.open_item)
+        row.addWidget(self.items, 1)
+        self.history.hide()
         self.zoom_changed.connect(self.reset_hover)
         self.hover_span = None
         self.press = None
@@ -164,6 +189,12 @@ class LabelWaveform(Waveform):
             row.addWidget(btn)
             return btn
 
+        button(row, "‹ K", lambda: self.navigate(-1)).setToolTip("Previous hump · K")
+        button(row, "Pick · P", self.pick).setToolTip(
+            "Select the hump at the playhead · P"
+        )
+        button(row, "J ›", lambda: self.navigate(1)).setToolTip("Next hump · J")
+        self.stamp.setToolTip("Nudge In 5 ms with , or . · hold Shift to nudge Out")
         button(top, "Listen · Space", lambda: self.listen(0))
         button(top, "Context · R", lambda: self.listen(600))
         self.remove_button = button(
@@ -193,20 +224,59 @@ class LabelWaveform(Waveform):
         return self.position
 
     def set_position(self, position):
+        if self.last_saved and self.position != position:
+            self.last_saved = None
+            self.sync_history()
         # A paused player still publishes its time every 40 ms. Keep the
         # selection in view during zoom until playback actually moves.
-        if self.selection and self.position == position:
+        if (self.selection or self.last_saved) and self.position == position:
             return
         previous_start = self.start
         super().set_position(position)
         if self.start != previous_start:
             self.reset_hover()
 
+    def toggle_labels(self, enabled):
+        self.reset_hover()
+        if enabled and self.selection is None:
+            self.reload_labels()
+        self.history.setVisible(enabled)
+        self.sync_history()
+
+    def sync_history(self):
+        span = self.editing or self.last_saved
+        if span and span in self.saved:
+            self.items.setCurrentRow(bisect_left(self.spans, span))
+            self.items.scrollToItem(self.items.currentItem())
+        else:
+            self.items.setCurrentRow(-1)
+
+    def open_item(self, item):
+        if self.can_leave():
+            self.select(self.spans[self.items.row(item)], existing=True)
+            self.reveal()
+            self.setFocus()
+        else:
+            self.sync_history()
+
     def reload_labels(self):
         try:
             self.saved = self.store.read()
         except (OSError, sqlite3.Error, ValueError) as e:
             self.notice.emit(f"Cannot read audio labels: {e}")
+        self.spans = list(self.saved)  # sorted by (in, out) in Labels.read
+        self.count.setText(f"{len(self.spans)} saved · ⇧K / ⇧J")
+        self.items.clear()
+        for (a, b), annotation in self.saved.items():
+            text = self.items.fontMetrics().elidedText(
+                annotation.text, Qt.TextElideMode.ElideRight, 200
+            )
+            item = QListWidgetItem(f"{format_timecode(a / 1000)}  {text}")
+            item.setToolTip(
+                f"<b>{escape(annotation.text)}</b><br>{b - a} ms · click to review"
+            )
+            self.items.addItem(item)
+        self.sync_history()
         self.update()
 
     def stop_preview(self):
@@ -264,6 +334,7 @@ class LabelWaveform(Waveform):
     def select(self, span, existing=False):
         self.stop_preview()
         self.player.engine.pause = True
+        self.last_saved = None
         self.selection = span
         self.editing = span if existing else None
         self.hover_span = None
@@ -273,6 +344,7 @@ class LabelWaveform(Waveform):
         self.note.setText(annotation.note)
         self.refresh()
         self.bar.show()
+        self.sync_history()
 
     def clear(self):
         self.stop_preview()
@@ -280,6 +352,7 @@ class LabelWaveform(Waveform):
         self.note.clear()
         self.setFocus()
         self.bar.hide()
+        self.sync_history()
         self.unsetCursor()
         self.set_position(self.position)
         self.update()
@@ -301,11 +374,116 @@ class LabelWaveform(Waveform):
             if remove
             else f"Saved {', '.join(annotation.tags) or 'note'} · {self.stamp.text()}"
         )
+        self.last_saved = None if remove else self.selection
         self.clear()
         self.reload_labels()
 
+    def can_leave(self):
+        if self.selection is None:
+            return True
+        original = self.saved.get(self.editing, Annotation([]))
+        if (self.editing and self.selection != self.editing) or original != Annotation(
+            self.tags(), self.note.text().strip()
+        ):
+            self.notice.emit("Save with Enter or cancel with Esc before moving on.")
+            return False
+        return True
+
+    def reveal(self, edge=None):
+        a, b = self.selection
+        if a / 1000 < self.start or b / 1000 > self.start + self.span:
+            focus = self.zoom_center if edge is None else self.selection[edge] / 1000
+            self.set_start(focus - self.span / 2)
+            self.reset_hover()
+
+    def match_hump(self, span):
+        # Approaching the same sound from opposite sides can shift a valley
+        # a few samples. Reopen a unique close match, preserving hand trims.
+        if not span or span in self.saved:
+            return span
+        a, b = span
+        matches = [
+            (x, y) for x, y in self.spans if abs(x - a) <= 10 and abs(y - b) <= 10
+        ]
+        return matches[0] if len(matches) == 1 else span
+
+    def pick(self):
+        if not self.can_leave():
+            return
+        if span := self.match_hump(hump_at(self.peaks, self.position, self.duration)):
+            self.select(span, existing=span in self.saved)
+            self.reveal()
+        else:
+            self.notice.emit(
+                "No clear hump here. Use K / J to browse or I / O to mark a range."
+            )
+
+    def navigate(self, direction, saved_only=False):
+        if not self.can_leave():
+            return
+        anchor = self.selection or self.last_saved
+        if saved_only:
+            if not self.humps.isChecked():
+                self.humps.setChecked(True)
+            if not self.saved:
+                self.notice.emit("No saved labels for this recording yet.")
+                return
+            if anchor:
+                index = (
+                    bisect_right(self.spans, anchor)
+                    if direction > 0
+                    else bisect_left(self.spans, anchor) - 1
+                )
+            else:
+                index = bisect_left(self.spans, (round(self.position * 1000), 0))
+                if direction < 0:
+                    index -= 1
+            span = self.spans[index % len(self.spans)]
+        else:
+            pos = anchor[1 if direction > 0 else 0] / 1000 if anchor else self.position
+            span = self.match_hump(
+                adjacent_hump(self.peaks, pos, self.duration, direction)
+            )
+            if span is None:
+                self.notice.emit("No more humps in that direction.")
+                return
+        self.select(span, existing=span in self.saved)
+        self.reveal()
+
+    def nudge(self, out, delta):
+        a, b = self.selection
+        self.stop_preview()
+        if out:
+            b = max(a + 1, min(round(self.duration * 1000), b + delta))
+        else:
+            a = max(0, min(b - 1, a + delta))
+        self.selection = (a, b)
+        self.reveal(int(out))
+        self.refresh()
+
     def handle_label_key(self, event):
         key = event.key()
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        shift = modifiers == Qt.KeyboardModifier.ShiftModifier
+        if modifiers and not shift:
+            return False
+        if key in (Qt.Key.Key_J, Qt.Key.Key_K):
+            self.navigate(1 if key == Qt.Key.Key_J else -1, saved_only=shift)
+            return True
+        if self.selection and self.selection[0] < self.selection[1]:
+            # Qt can report the shifted punctuation itself on macOS.
+            if key in (Qt.Key.Key_Comma, Qt.Key.Key_Less):
+                self.nudge(shift or key == Qt.Key.Key_Less, -5)
+                return True
+            if key in (Qt.Key.Key_Period, Qt.Key.Key_Greater):
+                self.nudge(shift or key == Qt.Key.Key_Greater, 5)
+                return True
+        if shift:
+            return False
+        if key == Qt.Key.Key_P:
+            if not event.isAutoRepeat():
+                self.pick()
+            return True
         if key == Qt.Key.Key_U:
             if not event.isAutoRepeat():
                 self.humps.click()
@@ -329,7 +507,7 @@ class LabelWaveform(Waveform):
                 return False
             end = round(min(self.duration, self.position) * 1000)
             if end > a:
-                self.select((a, end))
+                self.select((a, end), existing=(a, end) in self.saved)
             else:
                 self.notice.emit("Place Out after In.")
         elif key == Qt.Key.Key_Slash:
@@ -406,7 +584,7 @@ class LabelWaveform(Waveform):
         ) and self.plot_top <= event.position().y() < self.height() - 24
 
     def hump(self, pt):
-        return hump_at(self.peaks, self.time_at(pt.x()), self.duration)
+        return self.match_hump(hump_at(self.peaks, self.time_at(pt.x()), self.duration))
 
     def mousePressEvent(self, event):
         self.reset_hover()
@@ -429,6 +607,8 @@ class LabelWaveform(Waveform):
         if abs(pt.x() - self.press.x()) < 3 and self.anchor is None:
             return
         if self.anchor is None:
+            if not self.can_leave():
+                return
             self.anchor = round(self.time_at(self.press.x()) * 1000)
             self.select((self.anchor, self.anchor))
         end = round(self.time_at(pt.x()) * 1000)
@@ -478,7 +658,7 @@ class LabelWaveform(Waveform):
         if self.press is None or event.button() != Qt.MouseButton.LeftButton:
             return super().mouseReleaseEvent(event)
         self.drag_to(event.position())
-        if self.anchor is None:
+        if self.anchor is None and self.can_leave():
             if span := self.marker(self.press):
                 self.select(span, existing=True)
             elif self.picking(event):

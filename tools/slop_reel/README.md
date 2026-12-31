@@ -100,10 +100,20 @@ selection press **I** at the start, move the playhead, then press **O** at
 the exclusive end. A normal click still seeks.
 
 **Shift+click** a hump to select the sound between nearby valleys. For a
-labeling pass, toggle **Humps · U**, hover to preview the mint range and
+labeling pass, toggle **Labels · U**, hover to preview the mint range and
 click once. Aim near the crest. This follows the smoothed 2 ms peaks on
 the recording clock, regardless of display gain. It does not infer the
 type of sound. When there is no clear valley, drag to set both edges.
+
+For a keyboard pass, try **P** at the playhead or **J** for the next hump
+(**K** goes back). **,** and **.** move In earlier or later by 5 ms. Hold
+**Shift** with either key to move Out. For example, **J → Space → B → Enter**
+finds a sound, plays it and saves a breath label. Press **J** to continue
+from that label. Moving the playhead resets the starting point.
+
+**U** also shows a scrollable row of saved tags and notes for this recording.
+Click any entry or cycle through saved labels with **Shift+J / Shift+K**
+to listen and refine them. Save or cancel pending edits before switching.
 
 With a range selected, **Space** auditions the audio at 1× and **R** adds
 600 ms on both sides without moving the video playhead. Toggle **B** breath,

@@ -305,6 +305,7 @@ class Window(QMainWindow):
         workspace_layout.setSpacing(0)
         workspace_layout.addWidget(split, 1)
         workspace_layout.addWidget(self.wave)
+        workspace_layout.addWidget(self.wave.history)
         workspace_layout.addWidget(self.wave.bar)
         self.wave.notice.connect(self.status.setText)
         self.wave.reload_labels()
@@ -410,7 +411,7 @@ class Window(QMainWindow):
             modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
             prefix = getattr(self, "_g_prefix", None)
             self._g_prefix = None
-            if not modifiers and isinstance(self.wave, LabelWaveform) and self.wave.handle_label_key(event):
+            if isinstance(self.wave, LabelWaveform) and self.wave.handle_label_key(event):
                 return True
             if key in (Qt.Key.Key_Home, Qt.Key.Key_End) and not modifiers:
                 self.jump_timeline_edge(end=key == Qt.Key.Key_End)
