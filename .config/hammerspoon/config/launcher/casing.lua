@@ -106,21 +106,70 @@ function M.sentence_case(original_text)
     return to_sentence_case(text_without_metadata)
 end
 
-function M.transform_selection_via_clipboard(operation)
-    local original_clipboard_text = hs.pasteboard.readString() or "" -- FYI not handling case where pasteboard is not text which I could theoretically handle but MEH
+-- Keep the current timer alive through garbage collection. Only one action
+-- can own the clipboard until Paste has had a chance to consume the result.
+local pending
 
-    -- * copy selection
-    hs.eventtap.keyStroke({ 'cmd' }, 'c')
-    local selected_text = hs.pasteboard.readString() or ""
+local function copy_and_transform(operation, target)
+    local pb = hs.pasteboard
+    if hs.window.frontmostWindow() ~= target then
+        pending = nil
+        return hs.alert.show("Focus changed before copy")
+    end
+    local original = pb.readAllData() or {}
+    local function restore(count)
+        pending = nil
+        if pb.changeCount() ~= count then return end  -- a newer copy wins
+        if next(original) then
+            pb.writeAllData(original)
+        else
+            pb.clearContents()
+        end
+    end
 
-    local new_text = operation(selected_text)
+    -- Watch before sending Copy so even an immediate write is detected.
+    local before = pb.changeCount()
+    local deadline = hs.timer.secondsSinceEpoch() + 0.8
+    pending = hs.timer.waitUntil(function()
+        return pb.changeCount() ~= before or hs.timer.secondsSinceEpoch() >= deadline
+    end, function()
+        local copied = pb.changeCount()
+        if copied == before or hs.window.frontmostWindow() ~= target then
+            pending = nil
+            return hs.alert.show("Couldn't copy the selection")
+        end
+        local text = pb.readString()
+        if not text or text == "" then
+            restore(copied)
+            return hs.alert.show("Select text first")
+        end
+        local ok, result = pcall(operation, text)
+        if pb.changeCount() ~= copied or hs.window.frontmostWindow() ~= target then
+            pending = nil
+            return
+        end
+        if not ok or not result or result == "" then
+            restore(copied)
+            if not ok then hs.alert.show("Case conversion failed") end
+            return
+        end
+        if not pb.setContents(result) then
+            pending = nil
+            return hs.alert.show("Couldn't put the converted text on the clipboard")
+        end
+        local pasted = pb.changeCount()
+        hs.eventtap.keyStroke({"cmd"}, "v", 0, target:application())
+        -- The receiving app reads the pasteboard asynchronously.
+        pending = hs.timer.doAfter(0.35, function() restore(pasted) end)
+    end, 0.015)
+    hs.eventtap.keyStroke({"cmd"}, "c", 0, target:application())
+end
 
-    -- * paste it over selection
-    hs.pasteboard.writeObjects({ new_text })
-    hs.eventtap.keyStroke({ 'cmd' }, 'v')
-
-    -- * restore clipboard
-    hs.pasteboard.setContents(original_clipboard_text)
+function M.transform_selection_via_clipboard(operation, target)
+    if pending then return end
+    if not target then return hs.alert.show("Select text in a window first") end
+    -- Yield to the chooser so it can return focus to the original window.
+    pending = hs.timer.doAfter(0.05, function() copy_and_transform(operation, target) end)
 end
 
 local function execOrLog(cmd)

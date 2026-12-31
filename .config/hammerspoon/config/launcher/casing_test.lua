@@ -150,3 +150,90 @@ describe("sentence_case", function()
         end)
     end)
 end)
+
+describe("clipboard casing", function()
+    local saved_hs, target, focused, clipboard, generation, keys, timers, now
+    local function write(data)
+        clipboard = data
+        generation = generation + 1
+        return true
+    end
+    local function later(delay, fn)
+        table.insert(timers, fn)
+        return fn
+    end
+    local function tick()
+        table.remove(timers, 1)()
+    end
+    local function start()
+        casing.transform_selection_via_clipboard(casing.sentence_case, target)
+        tick() -- chooser dismissed
+    end
+    before_each(function()
+        saved_hs = hs
+        target = {application = function() return "editor" end}
+        focused, keys, timers, now, generation = target, {}, {}, 0, 0
+        clipboard = {text = "Old clipboard", html = "<b>Old clipboard</b>"}
+        hs = {
+            window = {frontmostWindow = function() return focused end},
+            alert = {show = function() end},
+            pasteboard = {
+                changeCount = function() return generation end,
+                readAllData = function() return clipboard end,
+                writeAllData = write,
+                readString = function() return clipboard.text end,
+                setContents = function(s) return write({text = s}) end,
+            },
+            eventtap = {keyStroke = function(_, key, _, app)
+                should.be_equal(app, "editor")
+                table.insert(keys, key)
+            end},
+            timer = {
+                secondsSinceEpoch = function() return now end,
+                doAfter = later,
+                waitUntil = function(ready, fn)
+                    local function poll()
+                        if ready() then fn() else later(0, poll) end
+                    end
+                    return later(0, poll)
+                end,
+            },
+        }
+    end)
+    after_each(function() hs = saved_hs end)
+
+    it("waits for the selection, holds the result for paste and restores rich data", function()
+        start()
+        tick()
+        should.be_equal(table.concat(keys), "c")
+        write({text = "Did They Just Get Lucky?"})
+        tick()
+        should.be_equal(table.concat(keys), "cv")
+        should.be_equal(clipboard.text, "Did they just get lucky?")
+        tick()
+        should.be_equal(clipboard.html, "<b>Old clipboard</b>")
+    end)
+    it("never pastes stale clipboard text on timeout", function()
+        start()
+        now = 1
+        tick()
+        should.be_equal(table.concat(keys), "c")
+        should.be_equal(generation, 0)
+    end)
+    it("aborts if the user switches windows while copying", function()
+        start()
+        focused = nil
+        write({text = "Another Selection"})
+        tick()
+        should.be_equal(table.concat(keys), "c")
+        should.be_equal(clipboard.text, "Another Selection")
+    end)
+    it("leaves a newer copy alone", function()
+        start()
+        write({text = "A Small Mistake"})
+        tick()
+        write({text = "Saved later"})
+        tick()
+        should.be_equal(clipboard.text, "Saved later")
+    end)
+end)

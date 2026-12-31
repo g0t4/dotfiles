@@ -9,6 +9,7 @@ local voicePreview
 local dictated = false
 local resetVoiceQuery = false
 local chooser = nil
+local selectionWindow
 local currentCancelFunc = nil  -- Function to cancel current search
 local currentSearchId = 0  -- Track current search across all searchers
 local MAX_RESULTS = 30
@@ -1373,16 +1374,16 @@ local bookmarks = {
     },
     {
         name = "sentence_case",
-        keywords = {"sentence", "case", "sentencecase"},
+        keywords = {"sentence", "case", "sentencecase", "sentence_case", "sentence case"},
         text = "Sentence Case",
-        subText = "Convert clipboard text to sentence case, copy and paste",
+        subText = "Convert the selected text to sentence case in place",
         image = hs.image.imageFromName("NSActionTemplate"),
     },
     {
         name = "title_case",
         keywords = {"title", "titlecase", "title_case"},
         text = "Title Case",
-        subText = "Convert clipboard text to title case, copy and paste",
+        subText = "Convert the selected text to title case in place",
         image = hs.image.imageFromName("NSActionTemplate"),
     },
     {
@@ -1546,7 +1547,7 @@ local bookmarkActions = {
         osascriptOrLog('tell app "System Events" to tell appearance preferences to set dark mode to not dark mode')
     end,
     sentence_case = function()
-        casing.transform_selection_via_clipboard(casing.sentence_case)
+        casing.transform_selection_via_clipboard(casing.sentence_case, selectionWindow)
     end,
     spinner_test = function()
         local canvas_spinner = require("config.ui.canvas_spinner")
@@ -1557,7 +1558,7 @@ local bookmarkActions = {
         end)
     end,
     title_case = function()
-        casing.transform_selection_via_clipboard(casing.title_case)
+        casing.transform_selection_via_clipboard(casing.title_case, selectionWindow)
     end,
 }
 
@@ -2523,6 +2524,7 @@ function M.show()
     end
     local frame, _, rows = layout.frames(hs.screen.mainScreen():frame())
     if chooser:rows() ~= rows then chooser:rows(rows) end
+    selectionWindow = hs.window.frontmostWindow()
     chooser:show(hs.geometry.point(frame.x, frame.y))
 end
 
