@@ -1,4 +1,5 @@
 # USAGE: video_editing_1_check_audio *.mp4
+# Check 0.5–1.3 s of padding at each edge and report audio levels.
 function video_editing_1_check_audio() {
 
   if [ "${#@}" -eq 0 ]; then
@@ -8,35 +9,29 @@ function video_editing_1_check_audio() {
     search_in=("${@[@]}")
   fi
 
+  local min_padding=0.5 max_padding=1.3
+  local first_silence_start start_silence_detects start_silence_ends _ends_at
   local silence_remove="silenceremove=start_periods=1:start_threshold=-40dB:stop_periods=-1:stop_threshold=-40dB:detection=rms"
 
   for clip in ${search_in}; do
 
     log_blue "\n## ${clip:t} "
 
-    # CASES
-    # - end silence < 0.5 seconds
-    # - end silence > 1.3 second
-    # - no silence at end (IIUC this means < 0.5 since that is my threshold for silencedetect duration (d=0.5))
-    # START SILENCE CHECK
-    # read in first 2 seconds else it will always find end at 1.3 second or less :)
-    # FYI -t is duration to read at start, -to is position (so if timecodes are off then it doesn't take first 2 seconds)... IIUC from docs https://ffmpeg.org/ffmpeg-all.html#Main-options
-    start_silence_detects=$( ffmpeg -hide_banner -t 2 -i "$clip" \
-      -af "silencedetect=d=0.5" \
+    # A pause after speech can be the first silence long enough for FFmpeg
+    # to report. Only count it as opening padding if it starts at time zero.
+    start_silence_detects=$( ffmpeg -hide_banner -nostats -t 2 -i "$clip" -vn \
+      -af "silencedetect=d=$min_padding" \
       -f null /dev/null 2>&1 )
-    start_silence_ends=$( echo $start_silence_detects  | grep -o "silence_end:.*" | head -n 1 )
-    # ffmpeg output goes to stderr so redir to stdout (2>&1) and then grep for silence_end
-    # FYI end paren must have space between it and -f2 )... NOT f2) or it will fail
-    _ends_at=$( echo $start_silence_ends | cut -d' ' -f2 )
-    _duration=$( echo $start_silence_ends | cut -d' ' -f5 )
-    if [ -z "$start_silence_ends" ]; then
-      # no silence_end records => less than 0.5 seconds
-      log_error "@start no silence > 0.5 seconds detected"
+    first_silence_start=$(awk '/silence_start:/ {print $NF; exit}' <<< "$start_silence_detects")
+    start_silence_ends=$(awk '/silence_end:/ {sub(/^.*silence_end:/, "silence_end:"); print; exit}' <<< "$start_silence_detects")
+    if [[ -z "$first_silence_start" || -z "$start_silence_ends" ]]; then
+      log_error "@start no silence of at least $min_padding seconds detected"
+    elif (( first_silence_start != 0 )); then
+      log_error "@start less than $min_padding seconds of padding (first qualifying pause starts at ${first_silence_start}s)"
     else
-      # silence detect records => greater than 0.5 seconds, so now just check for > 1.3 second
-      # NOTE: use end at (silence_end) b/c that will catch duration > 1.3 AND/OR if first silence isn't at start of file
-      if (( $_ends_at > 1.3 )); then
-        log_error "@start silence greater than 1.3 second"
+      _ends_at=$(cut -d' ' -f2 <<< "$start_silence_ends")
+      if (( _ends_at > max_padding )); then
+        log_error "@start silence greater than $max_padding seconds"
       fi
       echo "[@start] ${start_silence_ends}"
     fi
@@ -44,17 +39,16 @@ function video_editing_1_check_audio() {
     # END SILENCE CHECK
     # look at silence in last 2 seconds... should enough to assume that duration as a check is all I need
     end_silence_detects=$( ffmpeg -hide_banner -sseof -2 -i "$clip" \
-      -af "silencedetect=d=0.5" \
+      -af "silencedetect=d=$min_padding" \
       -f null /dev/null 2>&1 )
     end_silence_duration=$( echo $end_silence_detects | grep -o "silence_end:.*" | tail -n 1 )
     _end_ends_at=$( echo $end_silence_duration | cut -d' ' -f2 )
     _end_duration=$( echo $end_silence_duration | cut -d' ' -f5 )
     if [ -z "$end_silence_duration" ]; then
-      # no silence_end records => less than 0.5 seconds
-      log_error "@end no silence > 0.5 seconds detected"
+      log_error "@end no silence of at least $min_padding seconds detected"
     else
-      if (( $_end_duration > 1.3 )); then
-        log_error "@end silence greater than 1.3 seconds"
+      if (( $_end_duration > max_padding )); then
+        log_error "@end silence greater than $max_padding seconds"
       fi
       # PRN 1.95 might not always work depending on the video but I think it will, maybe drop to 1.92 if false positive
       if (( $_end_ends_at < 1.95 )); then
