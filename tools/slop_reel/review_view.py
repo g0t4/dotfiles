@@ -51,6 +51,11 @@ def describe(review):
         },
         "edit_time": position,
     }
+    if view is review and getattr(wave, "selection", None):
+        start, end = wave.selection
+        state["timeline"]["audio_selection"] = {
+            "start_ms": start, "end_ms": end if start < end else None, "labels": wave.tags()
+        }
     if wave.levels_visible:
         state["timeline"]["levels"] = None
         if wave.levels:

@@ -72,7 +72,7 @@ def add_view_options(parser):
         help="Include the Slop Reel controls, diagnostics and chat in a new image",
     )
     parser.add_argument("--pid", type=int, help="Select a running Slop Reel process")
-    parser.epilog = "Inspect a running review\n  slop-reel --state\n  slop-reel --snapshot /tmp/review.png\n  slop-reel --full-ui /tmp/review-ui.png"
+    parser.epilog = "Inspect a running review\n  slop-reel --state\n  slop-reel --state | jq '.timeline.audio_selection'\n  slop-reel --snapshot /tmp/review.png\n  slop-reel --full-ui /tmp/review-ui.png"
 
 
 def run(args):

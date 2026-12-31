@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from audio_labels import LabelWaveform
 from breath_detection import detect_breaths
 from changes import next_change, page_changes, scan, sequence
 from chat import Chat, request_content
@@ -47,7 +48,6 @@ from take_feedback import Reviews
 from take_review import cached_review
 from take_review import review as review_take
 from timecode import copy_timecode_actions, format_timecode
-from timeline import Waveform
 from video_tools import ReviewIndex, VideoTools
 from voice import Dictation
 from word_alignment import align_words
@@ -129,7 +129,7 @@ class Window(QMainWindow):
         self.diagnostic_jobs = Jobs(self)
         self.take_review_jobs = Jobs(self)
         self.change_progress.connect(self.change_scanning)
-        self.wave = Waveform(flexible_height=True)
+        self.wave = LabelWaveform(path, self.player)
         self.word_jobs = Jobs(self)
         self.words_loading = False
         self.words_loaded = False
@@ -304,6 +304,9 @@ class Window(QMainWindow):
         workspace_layout.setSpacing(0)
         workspace_layout.addWidget(split, 1)
         workspace_layout.addWidget(self.wave)
+        workspace_layout.addWidget(self.wave.bar)
+        self.wave.notice.connect(self.status.setText)
+        self.wave.reload_labels()
         self.setCentralWidget(workspace)
         self.set_wave_height(0)
         for key, callback in [("F9", self.close), ("Ctrl+Return", self.send)]:
@@ -397,6 +400,8 @@ class Window(QMainWindow):
             modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
             prefix = getattr(self, "_g_prefix", None)
             self._g_prefix = None
+            if not modifiers and isinstance(self.wave, LabelWaveform) and self.wave.handle_label_key(event):
+                return True
             if key in (Qt.Key.Key_Home, Qt.Key.Key_End) and not modifiers:
                 self.jump_timeline_edge(end=key == Qt.Key.Key_End)
                 return True
@@ -718,6 +723,7 @@ class Window(QMainWindow):
         self.media_jobs.submit(extract, ready)
 
     def toggle(self):
+        self.wave.stop_preview()
         self.clear_change_target()
         self.player.engine.pause = not self.player.engine.pause
         self.log_review("pause" if self.player.engine.pause else "play")
@@ -1144,6 +1150,7 @@ class Window(QMainWindow):
         self.commands.stop()
         self.timer.stop()
         self.chat.cancelled.set()
+        self.wave.shutdown()
         self.player.close_player()
         if self.media:
             self.media_jobs.pool.submit(self.media.close)

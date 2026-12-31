@@ -252,6 +252,10 @@ class Waveform(QWidget):
             self.set_start(position - self.span / 2)
         self.update()
 
+    @property
+    def zoom_center(self):
+        return self.position
+
     def handle_zoom_key(self, key):
         directions = {Qt.Key.Key_Minus: -1, Qt.Key.Key_Equal: 1, Qt.Key.Key_0: -self.level}
         if key not in directions:
@@ -264,14 +268,14 @@ class Waveform(QWidget):
         if level != self.level:
             self.level = level
             self.zoom_changed.emit(level)
-            self.set_start(self.position - self.span / 2)
+            self.set_start(self.zoom_center - self.span / 2)
             self.background = None
             self.update()
 
     def cycle_zoom(self):
         self.level = (self.level + 1) % len(SCALES)
         self.zoom_changed.emit(self.level)
-        self.set_start(self.position - self.span / 2)
+        self.set_start(self.zoom_center - self.span / 2)
         self.background = None
         self.update()
 
@@ -282,7 +286,7 @@ class Waveform(QWidget):
 
     def resizeEvent(self, event):
         if event.size().width() != event.oldSize().width():
-            self.set_start(self.position - self.span / 2)
+            self.set_start(self.zoom_center - self.span / 2)
         self.background = None
         super().resizeEvent(event)
 

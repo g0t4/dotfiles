@@ -92,6 +92,33 @@ The tool verifies the container, decoded starts, and every packet before
 writing the final filename. Use a separate output directory for the copies.
 Existing files are preserved.
 
+## Label sounds in the review waveform
+
+Drag either way across the main waveform. The mint selection pauses the video.
+Drag an edge to refine it. **=** zooms around the selection. For keyboard
+selection press **I** at the start, move the playhead, then press **O** at
+the exclusive end. A normal click still seeks.
+
+With a range selected, **Space** auditions the audio at 1× and **R** adds
+600 ms on both sides without moving the video playhead. Toggle **B** breath,
+**T** typing, **C** click, **S** speech, **L** laugh or **O** other.
+Combine tags for simultaneous sounds. **Q** quiet and **X** unsure stand
+alone. **Enter** saves and restores normal shortcuts. **Esc** cancels.
+Click a saved mint strip near the bottom to edit or delete its label.
+
+Labels belong to the exact reviewed file and use its playback clock in
+milliseconds. They stay local in `~/.local/state/slop-reel/audio-labels.sqlite3`.
+The recording, Playground cuts and predicted breaths stay unchanged.
+
+```sh
+# See the active selection without taking a screenshot
+./slop-reel --state | jq '.timeline.audio_selection'
+
+# Read saved manual ranges and tags
+sqlite3 -json ~/.local/state/slop-reel/audio-labels.sqlite3 \
+  'SELECT source, start_ms, end_ms, labels FROM audio_labels ORDER BY source, start_ms'
+```
+
 ## Mark moments for review
 
 Add labeled ranges or individual points in seconds on the **finished edit**
