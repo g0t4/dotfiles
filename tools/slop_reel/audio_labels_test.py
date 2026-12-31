@@ -310,3 +310,94 @@ app.removeEventFilter(window)
         env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_tools_hold_waveform_steady(tmp_path):
+    script = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, QSplitter, QPushButton
+from app import Window
+from audio_labels import LabelWaveform
+from app_theme import apply_app_theme
+
+app = QApplication([])
+apply_app_theme(app)
+window = Window.__new__(Window)
+QMainWindow.__init__(window)
+window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+window.setWindowOpacity(0)
+window.height_button = QPushButton()
+player = QWidget()
+player.engine = SimpleNamespace(pause=True)
+# Even half-height review at the video's minimum should leave the wave intact.
+player.setMinimumHeight(320)
+split = QSplitter()
+split.addWidget(player)
+root = QWidget()
+wave = LabelWaveform(Path('audio_labels.py'), player, Path(sys.argv[1]))
+root.setLayout(wave.review_layout(split))
+window.setCentralWidget(root)
+window.resize(1200, 640)
+window.show()
+wave.set_data(287.3, [.1]*143650)
+wave.set_position(25.6)
+wave.zoom(2)
+
+def settled():
+    for _ in range(3):
+        app.processEvents()
+    return wave.mapToGlobal(QPoint()), wave.size(), wave.start, wave.span
+
+def place(bottom):
+    area = window.screen().availableGeometry()
+    pos = area.topLeft()
+    if bottom:
+        pos.setY(area.bottom()-window.frameGeometry().height()-2)
+    window.move(pos)
+    settled()
+
+for bottom in (False, True):
+    place(bottom)
+    for mode in (0, 1, 2):
+        window.set_wave_height(mode)
+        anchor = settled()
+        height, video = window.height(), player.height()
+        for row in (wave.bar, wave.history):
+            if row is wave.bar:
+                QTest.mousePress(wave, Qt.LeftButton, pos=QPoint(580,90))
+                QTest.mouseMove(wave, QPoint(630,90))
+                QTest.mouseRelease(wave, Qt.LeftButton, pos=QPoint(630,90))
+            else:
+                wave.humps.click()
+            assert settled() == anchor and row.isVisible(), (bottom,mode,anchor,settled())
+            if bottom:
+                assert row.geometry().bottom() < wave.y()
+                assert window.height() == height
+            else:
+                assert row.y() > wave.geometry().bottom()
+                assert player.height() == video
+        wave.clear()
+        assert settled() == anchor
+        wave.humps.click()
+        assert settled() == anchor and window.height() == height
+        assert player.minimumHeight() == 320
+place(False)
+wave.select((25572,25682))
+settled()
+window.resize(window.width(), window.height()+15)
+user_height = window.height()
+wave.clear()
+settled()
+assert window.height() == user_height
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)],
+        cwd=Path(__file__).parent,
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        check=True,
+        timeout=15,
+    )

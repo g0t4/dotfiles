@@ -99,6 +99,12 @@ Drag an edge to refine it. **=** zooms around the selection. For keyboard
 selection press **I** at the start, move the playhead, then press **O** at
 the exclusive end. A normal click still seeks.
 
+Selecting a range or showing saved labels keeps the waveform in place.
+The window grows downward when there's room. Near the bottom of the screen,
+or in a maximized or full-screen window, the video shrinks to make room
+above the waveform. Closing the tools gives back the extra height unless
+you resized the window yourself.
+
 **Shift+click** a hump to select the sound between nearby valleys. For a
 labeling pass, toggle **Labels · U**, hover to preview the mint range and
 click once. Aim near the crest. This follows the smoothed 2 ms peaks on

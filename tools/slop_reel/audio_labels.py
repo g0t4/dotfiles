@@ -138,6 +138,7 @@ class LabelWaveform(Waveform):
     def __init__(self, path, player, root=None):
         super().__init__(flexible_height=True)
         self.player = player
+        self.above = None
         self.store = Labels(path, root)
         self.preview = None
         self.saved = {}
@@ -233,6 +234,68 @@ class LabelWaveform(Waveform):
         self.bar.hide()
         self.setToolTip(HINT)
 
+    def review_layout(self, split):
+        """Keep the video and waveform stretch factors independent of tools."""
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.above = QVBoxLayout()
+        self.above.setSpacing(0)
+        self.above.addWidget(split, 1)
+        layout.addLayout(self.above, 1)
+        layout.addWidget(self)
+        self.below = QVBoxLayout()
+        self.below.setSpacing(0)
+        layout.addLayout(self.below)
+        for tools in (self.history, self.bar):
+            self.below.addWidget(tools)
+        self.video_minimum = self.player.minimumHeight()
+        self.expanded_height = None
+        self.added_heights = {}
+        return layout
+
+    def show_tools(self, tools, show):
+        if show == (not tools.isHidden()):
+            return
+        win = self.window()
+        if self.above is None or not win.isVisible():
+            tools.setVisible(show)
+            return
+        # Only undo height we added ourselves. Respect manual window resizing.
+        normal = not (win.isMaximized() or win.isFullScreen())
+        if not normal or win.height() != self.expanded_height:
+            self.added_heights.clear()
+        if show:
+            room = (
+                win.screen().availableGeometry().bottom() - win.frameGeometry().bottom()
+            )
+            height = tools.sizeHint().height()
+            grow = normal and height <= room
+            target = self.below if grow else self.above
+            if target.indexOf(tools) < 0:
+                (self.above if grow else self.below).removeWidget(tools)
+                target.addWidget(tools)
+            if grow:
+                self.added_heights[tools] = height
+
+        # Leave the split pane's combined minimum unchanged, including when
+        # the half-height waveform has already squeezed the picture.
+        tools.setVisible(show)
+        occupied = sum(
+            row.sizeHint().height()
+            for row in (self.history, self.bar)
+            if not row.isHidden() and self.above.indexOf(row) >= 0
+        )
+        self.player.setMinimumHeight(max(1, self.video_minimum - occupied))
+        change = (
+            self.added_heights.get(tools, 0)
+            if show
+            else -self.added_heights.pop(tools, 0)
+        )
+        if change:
+            win.resize(win.width(), win.height() + change)
+        self.expanded_height = win.height() if self.added_heights else None
+
     @property
     def zoom_center(self):
         if self.selection and self.selection[0] < self.selection[1]:
@@ -256,7 +319,7 @@ class LabelWaveform(Waveform):
         self.reset_hover()
         if enabled and self.selection is None:
             self.reload_labels()
-        self.history.setVisible(enabled)
+        self.show_tools(self.history, enabled)
         self.sync_history()
 
     def sync_history(self):
@@ -385,7 +448,7 @@ class LabelWaveform(Waveform):
             button.setChecked(TAGS[k].lower() in annotation.tags)
         self.note.setText(annotation.note)
         self.refresh()
-        self.bar.show()
+        self.show_tools(self.bar, True)
         self.sync_history()
 
     def clear(self):
@@ -393,7 +456,7 @@ class LabelWaveform(Waveform):
         self.selection = self.editing = self.press = self.anchor = None
         self.note.clear()
         self.setFocus()
-        self.bar.hide()
+        self.show_tools(self.bar, False)
         self.sync_history()
         self.unsetCursor()
         self.set_position(self.position)
