@@ -1,6 +1,7 @@
 """Slop Reel: player, source-frame inspection and explicit multimodal chat."""
 
 import argparse
+import os
 import sys
 import time
 from bisect import bisect_left
@@ -35,6 +36,7 @@ from breath_detection import detect_breaths
 from changes import next_change, page_changes, scan, sequence
 from chat import Chat, request_content
 from chat_theme import append_markdown, apply_chat_theme, trace_link
+from codex_tap import CodexTap, pin_thread
 from commands import Commands, apply_bundle_tool_path
 from diagnostics import scan as scan_diagnostics
 from full_take import FullTake, take_directory
@@ -239,6 +241,9 @@ class Window(QMainWindow):
         self.height_button.clicked.connect(self.cycle_wave_height)
         review.addWidget(self.height_button)
         review.addWidget(self.wave.humps)
+        self.tap_jobs = Jobs(self)
+        self.codex_tap = CodexTap(self.wave, self.tap_jobs)
+        review.addWidget(self.codex_tap)
         layout.addLayout(review)
         self.change_status = QLabel("Waiting for frame index…")
         layout.addWidget(self.change_status)
@@ -1161,6 +1166,7 @@ class Window(QMainWindow):
             self.media_jobs.pool.submit(self.media.close)
         self.chat_jobs.pool.submit(self.chat.close)
         for jobs in (
+            self.tap_jobs,
             self.media_jobs,
             self.wave_jobs,
             self.chat_jobs,
@@ -1191,8 +1197,21 @@ def main():
         help="Videos to open as one review playlist",
     )
     parser.add_argument("--restore-session", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--pin-codex", nargs="?", const=os.getenv("CODEX_THREAD_ID", ""), metavar="UUID",
+        help="Route explicit taps to this Codex thread (defaults to CODEX_THREAD_ID) and exit",
+    )
     view_client.add_view_options(parser)
+    parser.epilog += "\n\nPair from a Codex shell\n  slop-reel --pin-codex"
     args = parser.parse_args()
+    if args.pin_codex is not None:
+        if args.videos or args.restore_session or args.state or args.snapshot or args.full_ui or args.pid:
+            parser.error("Use --pin-codex on its own")
+        try:
+            print(f"Slop Reel taps pinned to {pin_thread(args.pin_codex)}")
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        return
     if args.state or args.snapshot or args.full_ui:
         if args.videos or args.restore_session:
             parser.error("Inspect an existing review without opening another video")

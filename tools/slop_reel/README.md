@@ -92,6 +92,30 @@ The tool verifies the container, decoded starts, and every packet before
 writing the final filename. Use a separate output directory for the copies.
 Existing files are preserved.
 
+## Hand a moment to Codex
+
+Click **Tap Codex · F13** beside Labels, or map a pedal to F13 while the
+review window is active. Keep watching. Only an explicit tap sends a message.
+Saving a label, selecting audio and playing a range stay local.
+
+The tap captures the selection (including pending tags and note), otherwise
+the just-saved label until playback moves, otherwise the playhead. It includes
+the reviewed file path, size, modification time, millisecond positions and
+overlapping take numbers. No media is attached. The request asks Codex to
+check the lead-in, make the editorial call and preserve existing work.
+
+Pair once from a shell running inside the intended local Codex thread.
+
+```sh
+slop-reel --pin-codex
+```
+
+To switch from a regular shell, supply the thread UUID as the argument to
+`--pin-codex`. The pin lives in `~/.local/state/slop-reel/codex-thread`.
+An explicit `SLOP_REEL_CODEX_THREAD` overrides it for one process. Taps use
+`codex queue --resume` in the background. Queued means the CLI accepted the
+message. If resume fails, reopen that thread to pick up the queued request.
+
 ## Label sounds in the review waveform
 
 Drag either way across the main waveform. The mint selection pauses the video.
