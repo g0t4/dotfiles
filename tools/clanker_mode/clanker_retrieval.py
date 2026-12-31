@@ -457,7 +457,19 @@ def print_snippets(snippets, stdout, *, compare_root=None):
 
 
 def semantic_grep_command(args, stdout=None, stderr=None):
-    parser = argparse.ArgumentParser(prog="semantic_grep", description="Search the current Git repo's semantic index.")
+    if args and args[0] == "--screens":
+        try:
+            result = subprocess.run([str(SLOP_GREP_BIN), *args], capture_output=True, text=True)
+        except OSError as error:
+            print(f"slop_grep: {error}", file=stderr or sys.stderr)
+            return 1
+        print(result.stdout, end="", file=stdout or sys.stdout)
+        print(result.stderr, end="", file=stderr or sys.stderr)
+        return result.returncode
+    parser = argparse.ArgumentParser(
+        prog="semantic_grep", description="Search the current Git repo's semantic index.",
+        epilog="Local screenshots in Xonsh: sg --screens time for a break | sg --screens --refresh",
+    )
     parser.add_argument("query", help="Search text")
     parser.add_argument("instruct", nargs="?", default=DEFAULT_INSTRUCTION, help="Optional retrieval instruction")
     parser.add_argument("--domain", default="GLOBAL", help="Indexed domain name, such as py (default: GLOBAL)")

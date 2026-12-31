@@ -391,3 +391,13 @@ def test_slop_grep_preserves_code_and_reports_both_scores():
     result = rag.format_slop_grep_rows([row])
     assert result == "/repo/test.py:1-2 [qwen 0.550 → jina 0.890]\nif x:\n    return x"
     assert len(rag.format_slop_grep_rows([row] * 3, max_total=2 * len(result))) <= 2 * len(result)
+
+
+def test_screens_routes_without_repo(monkeypatch, capsys):
+    def run(argv, **kwargs):
+        assert argv == [str(rag.SLOP_GREP_BIN), "--screens", "go", "touch", "grass"]
+        return SimpleNamespace(stdout="one.png\n", stderr="", returncode=0)
+
+    monkeypatch.setattr(rag.subprocess, "run", run)
+    assert rag.semantic_grep_command(["--screens", "go", "touch", "grass"]) == 0
+    assert capsys.readouterr().out == "one.png\n"
