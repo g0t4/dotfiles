@@ -1,6 +1,7 @@
 """Human audio annotations on the main review clock, independent of the edit."""
 
 import json
+import os
 import sqlite3
 from bisect import bisect_left, bisect_right
 from contextlib import closing
@@ -38,6 +39,18 @@ TAGS = {
     "X": "Unsure",
 }
 EXCLUSIVE = {"Q", "X"}
+CONTEXT_MS = 600
+AUDITIONS = {
+    Qt.Key.Key_1: (
+        "Before · 1",
+        "before",
+        "Play the 600 ms leading into the selection",
+    ),
+    Qt.Key.Key_2: ("Skip · 2", "skip", "Join the two sides without the selection"),
+    Qt.Key.Key_3: ("After · 3", "after", "Play the 600 ms after the selection"),
+    Qt.Key.Key_Space: ("Listen · Space", "selection", "Play just the selection"),
+    Qt.Key.Key_R: ("Context · R", "context", "Include 600 ms on either side"),
+}
 
 
 HINT = "Click to seek · drag to label audio · Shift+click to select a hump"
@@ -195,8 +208,11 @@ class LabelWaveform(Waveform):
         )
         button(row, "J ›", lambda: self.navigate(1)).setToolTip("Next hump · J")
         self.stamp.setToolTip("Nudge In 5 ms with , or . · hold Shift to nudge Out")
-        button(top, "Listen · Space", lambda: self.listen(0))
-        button(top, "Context · R", lambda: self.listen(600))
+        self.auditions = {}
+        for title, mode, hint in AUDITIONS.values():
+            btn = button(top, title, lambda checked=False, m=mode: self.listen(m))
+            btn.setToolTip(hint)
+            self.auditions[mode] = btn
         self.remove_button = button(
             top, "Delete label", lambda: self.commit(remove=True)
         )
@@ -288,20 +304,41 @@ class LabelWaveform(Waveform):
             self.preview.terminate()
             self.preview = None
 
-    def listen(self, pad):
-        if not self.selection or self.selection[0] == self.selection[1]:
+    def listen(self, mode):
+        if not self.selection or not self.auditions[mode].isEnabled():
             return
         a, b = self.selection
+        left = max(0, a - CONTEXT_MS)
+        right = min(round(self.duration * 1000), b + CONTEXT_MS)
+        source = str(self.store.source)
+        if mode == "skip" and left < a and b < right:
+            # One gapless mpv edit list. Escape the path by byte count for
+            # Unicode names and literal EDL delimiters. Taper only the join
+            # (2 ms per side) so the preview doesn't manufacture a tick.
+            ref = f"%{len(os.fsencode(source))}%{source}"
+            join = (a - left) / 1000
+            source = (
+                f"edl://{ref},{left / 1000:.3f},{join:.3f};"
+                f"{ref},{b / 1000:.3f},{(right - b) / 1000:.3f}"
+            )
+            options = {
+                "af": f"[lavfi=[aeval='val(ch)*clip(abs(t-{join:.3f})*500,0,1)':c=same]]"
+            }
+        else:
+            start, end = {
+                "before": (left, a),
+                "after": (b, right),
+                "skip": (left, a) if left < a else (b, right),
+                "selection": (a, b),
+                "context": (left, right),
+            }[mode]
+            options = {"start": f"{start / 1000:.3f}", "end": f"{end / 1000:.3f}"}
         self.player.engine.pause = True
         if self.preview is None:
             self.preview = mpv.MPV(
                 vid="no", aid=1, audio_display="no", config=False, terminal=False
             )
-        self.preview.loadfile(
-            str(self.store.source),
-            start=f"{max(0, a - pad) / 1000:.3f}",
-            end=f"{min(self.duration, (b + pad) / 1000):.3f}",
-        )
+        self.preview.loadfile(source, **options)
 
     def choose(self, key, checked):
         if checked:
@@ -326,6 +363,11 @@ class LabelWaveform(Waveform):
         )
         self.remove_button.setVisible(self.editing is not None)
         self.note.setEnabled(a < b)
+        before = a > 0
+        after = b < round(self.duration * 1000)
+        available = {"before": before, "after": after, "skip": before or after}
+        for mode, btn in self.auditions.items():
+            btn.setEnabled(a < b and available.get(mode, True))
         self.save_button.setEnabled(
             a < b and bool(self.tags() or self.note.text().strip())
         )
@@ -515,9 +557,9 @@ class LabelWaveform(Waveform):
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if not event.isAutoRepeat():
                 self.commit()
-        elif key in (Qt.Key.Key_Space, Qt.Key.Key_R):
+        elif key in AUDITIONS:
             if not event.isAutoRepeat():
-                self.listen(0 if key == Qt.Key.Key_Space else 600)
+                self.auditions[AUDITIONS[key][1]].click()
         elif 0 <= key < 128 and chr(key) in self.buttons:
             if not event.isAutoRepeat():
                 self.buttons[chr(key)].click()

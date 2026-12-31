@@ -116,7 +116,14 @@ Click any entry or cycle through saved labels with **Shift+J / Shift+K**
 to listen and refine them. Save or cancel pending edits before switching.
 
 With a range selected, **Space** auditions the audio at 1× and **R** adds
-600 ms on both sides without moving the video playhead. Toggle **B** breath,
+600 ms on both sides without moving the video playhead. To check the edges,
+press **1** for the preceding 600 ms, **2** to hear both sides joined with
+the selection skipped, or **3** for the following 600 ms. Compare **R** and
+**2** to check what disappears. Skip tapers the join over 2 ms on each side.
+At the start or end of a recording it plays whichever side exists.
+All five previews leave the selection, tags and source untouched.
+
+Toggle **B** breath,
 **T** typing, **C** click, **S** speech, **L** laugh or **O** other.
 Combine tags for simultaneous sounds. **Q** quiet and **X** unsure stand
 alone. Press **/** or click the note field to describe a sound in your own

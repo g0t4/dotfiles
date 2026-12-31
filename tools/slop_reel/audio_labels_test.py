@@ -24,7 +24,7 @@ root=Path(sys.argv[1])
 with sqlite3.connect(root/"audio-labels.sqlite3") as db:
     db.execute("CREATE TABLE audio_labels (source TEXT, size INTEGER, mtime_ns INTEGER, start_ms INTEGER, end_ms INTEGER, labels TEXT, PRIMARY KEY(source,size,mtime_ns,start_ms,end_ms))")
     db.execute("INSERT INTO audio_labels VALUES ('old',1,2,3,4,'[]')")
-path=root/'sample.wav'
+path=root/'sample é,;=.wav'
 with wave.open(str(path),'wb') as f:
     f.setparams((1,2,48000,0,'NONE',''))
     f.writeframes(b'\x00\x00'*48000+b'\x00\x10'*48000)
@@ -87,6 +87,10 @@ w.preview=SimpleNamespace(loadfile=lambda name,**kwargs:recorded.append(kwargs),
 key(Qt.Key.Key_Space)
 key(Qt.Key.Key_R)
 assert recorded==[dict(start='0.900',end='1.200'),dict(start='0.300',end='1.800')]
+key(Qt.Key.Key_1)
+key(Qt.Key.Key_3)
+assert recorded[-2:]==[dict(start='0.300',end='0.900'),dict(start='1.200',end='1.800')]
+assert w.selection==(900,1200) and w.tags()==['breath','typing'] and seeks==[.5]
 # Actual audio-only mpv playback goes to a WAV file. Verify sample count and
 # the signal change 100ms into the selected 300ms.
 out=root/'played.wav'
@@ -100,6 +104,42 @@ with wave.open(str(out),'rb') as f:
     assert f.getnframes()==14400 and f.getframerate()==48000
     assert f.readframes(4800)==bytes(9600)
     assert f.readframes(9600)==b'\x00\x10'*9600
+# Both sides joined on the same clock, no selected samples in the seam.
+# Straddle a unique loud tone so a stray middle sample would be audible.
+from array import array
+clip=root/'click é,;=.wav'
+with wave.open(str(clip),'wb') as f:
+    f.setparams((1,2,48000,0,'NONE',''))
+    f.writeframes(array('h',[3000]*48000+[26000]*4800+[5000]*48000).tobytes())
+old_store=w.store
+w.store=Labels(clip,root)
+w.select((1000,1100))
+def listen_to_file(k):
+    out=root/f'played-{int(k)}.wav'
+    w.preview=mpv.MPV(vid="no",aid=1,audio_display="no",config=False,ao="pcm",ao_pcm_file=str(out),audio_format="s16")
+    done.clear()
+    w.preview.event_callback('end-file')(lambda event:done.set())
+    key(k)
+    assert done.wait(5)
+    w.shutdown()
+    with wave.open(str(out),'rb') as f:
+        return array('h',f.readframes(f.getnframes()))
+skip=listen_to_file(Qt.Key.Key_2)
+assert abs(len(skip)-57600)<=1 and max(skip)<=5000
+assert skip[0]==skip[28600]==3000 and skip[29000]==skip[-1]==5000
+assert abs(skip[28800])<100 and max(abs(x-y) for x,y in zip(skip,skip[1:]))<100
+assert w.selection==(1000,1100) and seeks==[.5]
+for span,side,value in [((0,1100),'before',5000),((1000,2000),'after',3000)]:
+    w.select(span)
+    assert not w.auditions[side].isEnabled()
+    data=listen_to_file(Qt.Key.Key_2)
+    assert abs(len(data)-28800)<=1 and set(data)=={value}
+w.select((0,2000))
+assert not w.auditions['skip'].isEnabled()
+w.store=old_store
+w.select((900,1200))
+key(Qt.Key.Key_B)
+key(Qt.Key.Key_T)
 key(Qt.Key.Key_Return)
 assert w.selection is None and not w.bar.isVisible()
 assert Labels(path,root).read()=={(900,1200):Annotation(['breath','typing'])}
