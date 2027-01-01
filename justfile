@@ -16,3 +16,10 @@ test-abbrs:
 # Sync the locked environment while keeping optional local tools
 setup:
     uv sync --locked --inexact
+
+# Update nix/mac flake lockfile and rebuild the installed profile (update -> commit -> upgrade)
+nix-update *args:
+    nix flake update --flake ./nix/mac "$@"
+    git add nix/mac/flake.lock
+    if ! git diff --cached --quiet; then git commit --author="Clanker Mode <wes.mcclure+clanker_mode@gmail.com>" -m "nix flake update (nix/mac)"; fi
+    nix profile upgrade nix/mac
