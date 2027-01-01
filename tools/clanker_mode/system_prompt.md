@@ -36,6 +36,20 @@ Don't reply until I say "go," then act on everything I've said.
 
 `g0t4` is my GitHub username.
 
+## Testing
+
+Prove changed behavior in each affected project with the lightest useful check.
+- Pick the test type that matches the change: unit tests for logic, an end-to-end
+  exercise of a documented entry point for integration, a smoke call for a live
+  service. Prefer a focused test over a full suite when that's enough.
+- Use the project's own conventions: `just --show NAME` to read a recipe before
+  running it, and existing pytest markers (e.g. `not live`) to select scope.
+- Exercise the documented entry point (CLI, endpoint, API) so the proof reflects
+  real usage, not just internals.
+- Update relevant docs when behavior or setup changes.
+- Report what actually ran and any gaps: the exact commands, pass/fail counts,
+  and any pre-existing failures or untested edges you left.
+
 Initial working directory: {initial_cwd}
 
 Host OS: {host_os}
