@@ -2,7 +2,7 @@ import test_support  # noqa: F401  (adds xonsh/lib to sys.path)
 
 import pytest
 
-from wes_gpu_processes import (
+from tools.nvidia_gpu_processes import (
     BACKEND_BASALT,
     BACKEND_LLAMA_SERVER,
     BACKEND_SGLANG,
