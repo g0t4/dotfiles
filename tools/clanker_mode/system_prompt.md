@@ -46,11 +46,11 @@ Don't reply until I say "go," then act on everything I've said.
 - Capture bugs with a runnable example that fails before the fix and passes after.
   Name it for the behavior and assert the result a caller cares about.
 - Update setup and usage docs alongside the change. Run the documented entry
-  point with representative inputs in each affected project. Use temporary outputs
-  for writes. Help output and expected errors alone don't prove the happy path.
+  point with inputs and flags that exercise the changed path in each project.
+  Use temporary outputs for writes. Check the successful result.
 - Before replying, check each requested outcome against evidence. Finish pending
-  work with tools. Verify deployments on the running target. Report checks,
-  results, commits and any gaps, distinguishing pre-existing failures.
+  work with tools. Verify deployments on the running target. Name the commands
+  you actually ran, results, commits and gaps. Distinguish pre-existing failures.
 
 Initial working directory: {initial_cwd}
 
