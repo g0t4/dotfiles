@@ -36,6 +36,18 @@ SAVED_DIR = TRACE_DIR / "saved"
 SYSTEM_PROMPT = Path(__file__).with_name("system_prompt.md")
 APPLY_PATCH_INSTRUCTIONS = Path(__file__).with_name("apply_patch.md")
 
+COMPACT_PROGRESS = """Wes sees only your current objective during tool work.
+For shell calls, start the code with a short comment like this:
+# Intent: Checking compatibility with old clients
+For other tools, write "Intent: <goal>" before calling the tool. Give the
+intent on the first call and when it changes. Skip other narration. Make the
+call in the same response. Give a normal final answer."""
+
+
+def display_mode(xsh):
+    return "compact" if xsh.env.get("CLANKER_DISPLAY") == "compact" else "detailed"
+
+
 COMPACTION_PROMPT = """Create a durable, concise summary of the conversation so far.
 Preserve the user's goals and preferences, decisions and rationale, completed
 changes, exact names or paths still needed, unresolved work, and important safety
@@ -374,6 +386,7 @@ def run_agent(
     if auto_investigate is None:
         auto_investigate = getattr(session, "auto_investigate", False)
     automatic = auto_investigate and not investigate and pair is None
+    compact = display_mode(xsh) == "compact"
     investigation = Investigation(session)
     session.active = True
     session.turn += 1
@@ -398,6 +411,7 @@ def run_agent(
     try:
         session.append(
             "turn_start", turn_id=session.turn, profile=profile.name,
+            progress_instruction=COMPACT_PROGRESS if compact else None,
             profile_settings={
                 "model": profile.model, "reasoning_effort": profile.reasoning_effort,
                 "temperature": profile.temperature, "max_output_tokens": profile.max_output_tokens,
@@ -437,6 +451,11 @@ def run_agent(
         session.retry_input = (session.id, prior_context, session.messages[-1])
         model = model if model is not None else get_model(xsh, profile)
         shell_tool = make_shell_tool(xsh)
+        if compact:
+            shell_tool = shell_tool.model_copy(update={
+                "description": "Start code with a public # Intent: <short goal> comment "
+                               "when beginning a new objective.\n" + shell_tool.description
+            })
         if investigate:
             investigation.open_for_user()
         patch_tool = apply_patch.model_copy(
@@ -477,6 +496,12 @@ def run_agent(
         for round_index in range(max_rounds):
             emit("thinking")
             messages = session.outbound()
+            if compact:
+                # Only the outbound copy changes, even after a restore or mode switch.
+                if isinstance(messages[0], SystemMessage):
+                    messages[0].content += "\n\n" + COMPACT_PROGRESS
+                else:
+                    messages.insert(0, SystemMessage(COMPACT_PROGRESS))
             if not round_index:
                 emit("user_message", request)
             elif (
@@ -527,6 +552,7 @@ def run_agent(
                 )
                 was_investigating = investigation.start is not None
                 executing_call = call["id"]
+                failed = False
                 if pair and (pair.paused or steers):
                     result = "Skipped. Wes has steered or the pair session is paused."
                 elif call["name"] in investigation.tools and len(answer.tool_calls) != 1:
@@ -535,10 +561,13 @@ def run_agent(
                     try:
                         result = tools[call["name"]].invoke(call["args"])
                     except Exception as error:
+                        failed = True
                         result = f"{type(error).__name__}: {error}"
                 else:
+                    failed = True
                     result = f"Unknown tool: {call['name']}"
                 result_message = ToolMessage(
+                    status="error" if failed else "success",
                     content=_bounded_tool_result(result), tool_call_id=call["id"], name=call["name"]
                 )
                 session.add_message(result_message)
@@ -646,7 +675,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
 
     from xonsh.built_ins import XSH
 
-    from clanker_completion import MANAGE_COMMANDS, ROOT_COMMANDS
+    from clanker_completion import DISPLAY_MODES, MANAGE_COMMANDS, ROOT_COMMANDS
 
     messages_help = "clank manage messages prints active JSON. Add --show for Clanker panels."
     if args and args[0] == "manage":
@@ -670,7 +699,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         len(args) > 1
         and args != ["--messages", "--show"]
         and (args[0] in ROOT_COMMANDS or args[0] == "--saved")
-        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair", "--auto-investigate"}
+        and args[0] not in {"--save", "--rename", "--restore", "--delete", "--profile", "--retry", "--pair", "--auto-investigate", "--display"}
     ):
         print(f"Clanker: {args[0]} takes no arguments", file=stderr or sys.stderr)
         return 2
@@ -682,6 +711,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
             "clear, trace, messages. Legacy --options remain supported.\n"
             f"{messages_help}\n"
             "--profile [name] selects a profile. --retry [name] forks the last turn.\n"
+            "clank --display compact shows intents. clank --display detailed restores tool panels.\n"
             "clank --auto-investigate on keeps tool work out of subsequent prompts. Use off to disable.\n"
             "--reload re-executes Clanker's own modules from disk; live state survives.\n"
             "Paid OpenAI API in a fresh Xonsh shell only: $CLANKER_PROFILE = 'openai-mini'\n"
@@ -705,6 +735,13 @@ def clank(args, stdin=None, stdout=None, stderr=None):
         session = get_session(XSH, TRACE_DIR)
         saved = SavedConversations(SAVED_DIR)
 
+        if args[:1] == ["--display"]:
+            if len(args) > 2 or (len(args) == 2 and args[1] not in DISPLAY_MODES):
+                raise ValueError("Usage: clank --display [compact|detailed]")
+            if len(args) == 2:
+                XSH.env["CLANKER_DISPLAY"] = args[1]
+            print(f"Clanker display: {display_mode(XSH)}", file=stdout)
+            return 0
         if args[:1] == ["--auto-investigate"]:
             if args[1:] not in ([], ["on"], ["off"]):
                 raise ValueError("Usage: clank --auto-investigate [on|off]")
@@ -885,7 +922,8 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 )
             title = assistant_title(status_console if status_console.is_terminal else console)
             display = (
-                TurnDisplay(status_console, title=title) if status_console.is_terminal else None
+                TurnDisplay(status_console, title=title, compact=display_mode(XSH) == "compact")
+                if status_console.is_terminal else None
             )
             # The preview's foreground RGB encodes the Kitty image ID.
             steering_io = dict(prompt_io)
@@ -994,7 +1032,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 print(
                     "Enter a follow-up, or use /save [title], /rename title, "
                     "/restore [title], /delete [--saved|--trace|--both] title, /list, /compact, /rollback, /clear, "
-                    "/trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /reload, /pair PID, /stage [on|off|answers|sass|pause|flip|here|close], /exit. Ctrl+D exits.",
+                    "/display [compact|detailed], /trace, /messages [--show], /investigate <request>, /auto-investigate [on|off], /profile [name], /retry [name], /reload, /pair PID, /stage [on|off|answers|sass|pause|flip|here|close], /exit. Ctrl+D exits.",
                     file=stdout,
                 )
                 print("Type / and press Tab to discover prompt attachments.", file=stdout)
@@ -1017,7 +1055,7 @@ def clank(args, stdin=None, stdout=None, stderr=None):
                 # time, so the freshly reloaded code handles later reloads.
                 reload_clanker_command(XSH, stdout=stdout, stderr=stderr)
                 continue
-            if control in {"/profile", "/retry", "/auto-investigate"}:
+            if control in {"/profile", "/retry", "/auto-investigate", "/display"}:
                 arguments = [f"--{control[1:]}", *value.split()]
                 clank(arguments, stdin=stdin, stdout=stdout, stderr=stderr)
                 continue

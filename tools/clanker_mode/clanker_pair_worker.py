@@ -13,7 +13,7 @@ from langchain_core.tools import tool
 from rich.console import Console
 
 from clanker_display import TurnDisplay, assistant_panel
-from clanker_mode import TRACE_DIR, run_agent
+from clanker_mode import TRACE_DIR, display_mode, run_agent
 from clanker_session import Session
 
 
@@ -199,7 +199,7 @@ def worker(fd, address, width):
             send("preview", text=rendered)
 
     preview = Preview()
-    display = TurnDisplay(console, tool_preview=preview.update_preview)
+    display = TurnDisplay(console, tool_preview=preview.update_preview, compact=display_mode(XSH) == "compact")
     display.steering = preview
 
     def event(kind, value):

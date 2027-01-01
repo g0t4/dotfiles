@@ -166,7 +166,9 @@ def partial_panel(message, console, *, title=None, width=None):
 class TurnDisplay:
     """Render transient model output and permanent execution boxes."""
 
-    def __init__(self, console, *, tool_preview=None, title=None):
+    def __init__(self, console, *, tool_preview=None, title=None, compact=False):
+        self.compact = compact
+        self.intent = ""
         self.tool_preview = tool_preview
         self.base_title = title
         self.investigating = False
@@ -233,7 +235,49 @@ class TurnDisplay:
             return (self.base_title or assistant_title()) + " · Investigating"
         return self.base_title
 
+    def show_intent(self, message):
+        # Only explicitly public labels are safe to render. Calls may carry private data.
+        call = message.tool_calls[0]
+        first = message.text.strip().partition("\n")[0]
+        intent = first.removeprefix("Intent:").strip() if first.startswith("Intent:") else ""
+        if call["name"] == "execute_in_current_xonsh":
+            code = call["args"].get("code")
+            if isinstance(code, str) and code.startswith("# Intent:"):
+                intent = code.partition("\n")[0].removeprefix("# Intent:").strip()
+        if not intent and call["name"] == "begin_investigation":
+            intent = call["args"].get("purpose")
+        if not isinstance(intent, str) or not intent:
+            if self.intent:
+                return
+            intent = {
+                "apply_patch": "Editing files",
+                "slop_grep": "Searching indexed content",
+                "fetch": "Reading a source",
+            }.get(call["name"], "Working…")
+        intent = " ".join(TERMINAL_CONTROLS.sub(" ", intent).split())
+        if intent and intent != self.intent:
+            self.intent = intent
+            line = Text("› ", style="bold cyan")
+            line.append(intent, style="cyan")
+            line.truncate(min(120, self.console.width), overflow="ellipsis")
+            self.console.print(line)
+
     def __call__(self, event, payload):
+        if self.compact:
+            if event == "user_message":
+                self.intent = ""
+            if event == "assistant":
+                self.stop_waiting()
+                if payload.tool_calls:
+                    self.show_intent(payload)
+                return
+            if event == "tool_result" and payload.status == "error":
+                self.console.print(Text("Tool call failed · see /trace", style="yellow"))
+                return
+            if event == "investigation_end" and payload == "failed":
+                self.stop_waiting()
+            elif event not in {"thinking", "steering_start", "user_message"}:
+                return
         if event == "investigation":
             self.investigating = True
             origin = {"model": "started by Clanker", "automatic": "automatic"}.get(payload, "started by you")

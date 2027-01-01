@@ -11,8 +11,11 @@ from clanker_attachments import PROMPT_ATTACHMENTS, discover_attachments
 from clanker_profiles import PROFILES
 from clanker_saved import SavedConversations
 
+DISPLAY_MODES = ("compact", "detailed")
+
 ROOT_COMMANDS = {
     "manage": "Saved context and conversation controls",
+    "--display": "Show or set progress detail [compact|detailed]",
     "--auto-investigate": "Automatically isolate tool work [on|off]",
     "--stage": "Chat with the desktop companion",
     "--rsi": "Open the gold self-improvement prompt (visual only)",
@@ -45,6 +48,7 @@ MANAGE_COMMANDS = {
 }
 
 REPL_COMMANDS = {
+    "/display": ROOT_COMMANDS["--display"],
     "/auto-investigate": "Automatically isolate tool work [on|off]",
     "/investigate": "Start the request inside an investigation",
     "/stage": "Control the desktop companion",
@@ -119,6 +123,8 @@ def shell_candidates(args, arg_index, prefix, saved_directory):
         ]
     if args[1:arg_index] in (["manage", "messages"], ["--messages"]):
         return [("--show", "--show", "Render Clanker panels")] if _matches("--show", prefix) else []
+    if arg_index == 2 and args[1:2] == ["--display"]:
+        return [(name, name, "Progress detail") for name in DISPLAY_MODES if _matches(name, prefix)]
     if arg_index == 2 and args[1:2] in (["--profile"], ["--retry"]):
         return [(name, name, profile.base_url) for name, profile in PROFILES.items() if _matches(name, prefix)]
     restore = (
@@ -168,9 +174,9 @@ class ClankerReplCompleter(Completer):
             if _matches("--show", prefix):
                 yield Completion("--show", start_position=-len(prefix), display_meta="Render Clanker panels")
             return
-        if text.startswith(("/profile ", "/retry ")):
+        if text.startswith(("/profile ", "/retry ", "/display ")):
             _, _, prefix = text.partition(" ")
-            for name in PROFILES:
+            for name in (DISPLAY_MODES if text.startswith("/display ") else PROFILES):
                 if _matches(name, prefix):
                     yield Completion(name, start_position=-len(prefix))
             return

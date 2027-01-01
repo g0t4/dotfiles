@@ -170,6 +170,13 @@ message. Reconstructing the active context also requires applying each investiga
 and compaction in order. Restore links reference mutable snapshots, so a trace
 alone cannot reconstruct an older version of an overwritten snapshot.
 
+In compact display mode, `turn_start.progress_instruction` records the extra
+instruction for this turn. Append two newlines and this string to the first
+outbound system message for each round, or prepend it as a system message if
+none leads the conversation. A missing or null value means no change. The
+recorded system message stays unchanged. The shell tool description asks for a
+leading `# Intent:` comment in compact mode. Tool parameters are unchanged.
+
 Outbound input is constructed separately. Event envelopes and `metadata` are
 never sent. `reasoning_content` from earlier turns is omitted from that input,
 while remaining unchanged in the trace. The current LangChain provider also

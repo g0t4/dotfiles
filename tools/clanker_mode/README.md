@@ -134,6 +134,39 @@ has completed. This pending input also survives leaving and re-entering `clank`
 within the same Xonsh process; it is local UI state and is not written to the
 conversation trace until submitted.
 
+### Show just the current intent
+
+In Xonsh, choose a display for this shell. Detailed is the default.
+An existing shell can pick up the new commands with `clank --reload`.
+
+```xonsh
+clank --display compact
+clank --auto-investigate on
+clank! Count lines in system_prompt.md and check README.md for automatic investigations. Go.
+clank manage trace
+clank --display detailed
+```
+
+Run the example from `tools/clanker_mode`. Inside the chat, use `/display compact`,
+`/display detailed`, or `/display` to check. Tab completes both settings. New pair
+workers inherit the shell setting. Set `$CLANKER_DISPLAY = 'compact'` in Xonsh
+startup to make it your default.
+
+Compact asks the model for a short intent on each new objective. A line like
+`› Checking compatibility with old clients` appears when the tool starts.
+A missing first intent gets a generic fallback. Identical consecutive intents
+stay quiet. Steering, interruptions and final answers remain visible. Unknown
+tools and exceptions raised by tools get a short warning. Commands that report
+errors as ordinary output still depend on the model to explain them.
+Compact waits for the complete answer and hides intermediate prose, reasoning
+previews, tool arguments and results. Piped answers stay plain.
+
+Display changes take effect on the next turn, including restored conversations.
+Use `/messages --show` for details still in context or `/trace` for the full
+record. Automatic investigation independently shortens follow-up context at the
+end of a tool turn. Switching displays leaves that choice alone. The separate
+`/compact` command summarizes existing context.
+
 ### Automatic investigations (experiment)
 
 In an Xonsh shell, enable automatic partial compaction for this session.

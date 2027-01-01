@@ -172,3 +172,13 @@ def test_repo_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, m
         (Path.cwd(), "query text", "focus on CLI", "py"),
     ]
     assert prompts[0].endswith("result.py:1-3\nRelevant code")
+
+
+def test_display_mode_completes_in_shell_and_repl(clanker_input, tmp_path):
+    from clanker_completion import ClankerReplCompleter
+    from prompt_toolkit.document import Document
+
+    completions, _ = Completer().complete_line("clank --display ")
+    assert {"compact", "detailed"} <= {str(item).strip() for item in completions}
+    repl = ClankerReplCompleter(tmp_path)
+    assert [c.text for c in repl.get_completions(Document("/display c"), None)] == ["compact"]

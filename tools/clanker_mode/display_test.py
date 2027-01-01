@@ -463,3 +463,101 @@ def test_messages_show_active_panels_or_json_without_replaying(shell):
     assert "replayed" not in shell.ctx
     assert session.path.read_bytes() == before
     assert cm.clank(["manage", "messages", "--unknown"], stderr=io.StringIO()) == 2
+
+
+def test_compact_shows_only_changed_intents_and_keeps_steering():
+    from langchain_core.messages import AIMessageChunk, HumanMessage
+
+    output = io.StringIO()
+    previews = []
+    call = dict(name="execute_in_current_xonsh", args={"code": "secret_command"}, id="a")
+    with TurnDisplay(Console(file=output, width=54), compact=True, tool_preview=previews.append) as display:
+        display("investigation", "automatic")
+        display.show_queued("use local data")
+        display("user_message", HumanMessage(content="use local data"))
+        display("assistant_partial", AIMessageChunk(content="unmarked narration"))
+        for goal in ["Checking the gallery.", "Checking the gallery.", "", "Testing the fix."]:
+            display("assistant", AIMessage(content="Intent: " + goal + "\nextra detail" if goal else "silent narration", tool_calls=[call],
+                                            additional_kwargs={"reasoning_content": "hidden"}))
+            display("tool_start", {"call": call})
+            display("tool_result", ToolMessage(content="sensitive output", tool_call_id="a"))
+        display("investigation_end", "answer")
+        display("assistant", AIMessage(content="final printed by alias"))
+    lines = output.getvalue()
+    assert lines.count("Checking the gallery.") == lines.count("Testing the fix.") == 1
+    assert lines.count("use local data") == 2
+    assert not previews
+    for hidden in ["secret_command", "sensitive", "hidden", "extra detail", "narration",
+                   "automatic", "final printed by alias"]:
+        assert hidden not in lines
+
+
+def test_compact_intent_guidance_is_turn_local_and_auto_investigation_keeps_trace(shell, monkeypatch):
+    import clanker_mode as mode
+
+    monkeypatch.setattr(mode, "get_model", lambda *_: pytest.fail("unexpected inference"))
+
+    class Model:
+        def bind_tools(self, definitions):
+            shell_def = next(d["function"] for d in definitions
+                             if d["function"]["name"] == "execute_in_current_xonsh")
+            assert ("# Intent:" in shell_def["description"]) == (len(instructions) == 1)
+            for definition in definitions:
+                schema = definition["function"]["parameters"]
+                assert "intent" not in schema.get("properties", {})
+            return self
+
+        def invoke(self, messages):
+            instructions.append(messages[0].content)
+            if len(instructions) == 2:
+                call = dict(name="execute_in_current_xonsh", id="a",
+                            args={"code": "# Intent: Checking the result.\nprint(314159)"})
+                return AIMessage(content="", tool_calls=[call])
+            if len(instructions) == 3:
+                assert any(m.type == "tool" and m.content.strip() == "314159" for m in messages)
+            return AIMessage(content="done")
+
+    instructions = []
+    session = mode.get_session(shell, mode.TRACE_DIR)
+    model = Model()
+    run_agent("hello", shell, model=model)
+    assert mode.clank(["--display", "compact"]) == 0
+    assert mode.clank(["--display", "bogus"]) == 1
+    assert mode.clank(["--auto-investigate", "on"]) == 0
+    assert run_agent("test", shell, model=model) == "done"
+    assert mode.clank(["--display", "detailed"]) == 0
+    run_agent("next", shell, model=model)
+    assert instructions[0] == instructions[3] == session.outbound()[0].content
+    assert instructions[1] == instructions[2] and "# Intent:" in instructions[1]
+    assert "314159" not in str(session.outbound())
+    records = read_records(session.path)
+    assert "Checking the result." in str(message_bodies(records))
+    assert "314159" in str(message_bodies(records))
+    assert any(r["type"] == "context_investigation" for r in records)
+
+
+def test_compact_masks_tool_details_even_when_intent_is_missing_or_multiline():
+    output = io.StringIO()
+    with TurnDisplay(Console(file=output, width=28), compact=True) as display:
+        call = dict(name="fetch", args={"url": "private"}, id="one")
+        display("assistant", AIMessage(content="Intent: Checking input " + "x" * 100, tool_calls=[call]))
+        display("assistant", AIMessage(content="", tool_calls=[call]))
+        display("tool_result", ToolMessage(content="private", tool_call_id="one", status="error"))
+        begin = dict(name="begin_investigation", args={"purpose": "Tracing the caller"}, id="two")
+        display("assistant", AIMessage(content="", tool_calls=[begin]))
+        display("investigation_end", "failed")
+    lines = output.getvalue().splitlines()
+    assert lines[0].startswith("› Checking input ") and lines[0].endswith("…")
+    assert "› Tracing the caller" in lines
+    assert "Tool call failed" in output.getvalue()
+    assert "Investigation failed" in output.getvalue()
+    assert "private" not in output.getvalue()
+
+
+def test_compact_shell_intent_stops_before_code_and_ignores_narration():
+    output = io.StringIO()
+    with TurnDisplay(Console(file=output), compact=True) as display:
+        for code in ["# Intent: Comparing vectors\nprint('secret')", "print('secret')"]:
+            call = dict(name="execute_in_current_xonsh", args={"code": code}, id="one")
+            display("assistant", AIMessage(content="Let me explain this", tool_calls=[call]))
+    assert output.getvalue().splitlines() == ["› Comparing vectors"]
