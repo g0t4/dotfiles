@@ -27,8 +27,12 @@ Implementation notes:
   not-visible rather than misattributed.
 - TCP shows only `TCP_LISTEN` sockets; UDP shows every state except `00`
   (unused), since connected UDP sockets can still hold a bound port.
-- Well-known ports get their IANA service name (`22/ssh`, `68/bootpc`) via
-  `socket.getservbyport`, and filters match service names too.
+- Well-known ports get their IANA service name (`ssh`, `bootpc`) in a
+  dedicated column via `socket.getservbyport`, and filters match service
+  names too. Unknown names stay blank for now (a future probe tool could
+  guess the protocol).
+- Public binds (`0.0.0.0` / `::`) are shown by color on the BIND address
+  (bold warning color) instead of a separate exposure column.
 - Owners invisible to your uid are labeled honestly
   (`owner not visible - other user's process?`), since the fd scan cannot
   distinguish other users' processes from kernel-owned sockets.

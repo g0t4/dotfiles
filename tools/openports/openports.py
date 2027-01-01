@@ -238,9 +238,9 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
     table = Table(box=None, show_edge=False, show_header=True,
                   header_style="bold", pad_edge=False, padding=(0, 2))
     table.add_column("PORT", justify="right", no_wrap=True)
+    table.add_column("IANA", no_wrap=True)
     table.add_column("PROTO", no_wrap=True)
     table.add_column("BIND", no_wrap=True)
-    table.add_column("EXPOSURE", no_wrap=True)
     table.add_column("PID", justify="right", no_wrap=True)
     table.add_column("OWNER / CMDLINE", overflow="fold")
 
@@ -248,9 +248,9 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
         pid_style = f"bold {colors['number']}"
         proto_style = f"bold {colors['keyword']}" if proto.startswith("tcp") else colors["string"]
         svc = _service_name(lport, proto)
-        port_txt = Text(f"{lport}/{svc}" if svc else str(lport), style=colors["text"])
+        # Color the bind address instead of a separate EXPOSURE column:
+        # bold warning color for wildcard/public binds, plain otherwise.
         bind_txt = Text(addr, style=warn_style if public else colors["text"])
-        exposure = Text("PUBLIC", style=warn_style) if public else Text("local", style=na)
         owner = Text()
         if pid:
             base = cmd.split(" ")[0].rsplit("/", 1)[-1] if cmd else "?"
@@ -263,10 +263,10 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
         else:
             owner.append("(owner not visible - other user's process?)", style=na)
         table.add_row(
-            port_txt,
+            str(lport),
+            Text(svc, style=colors["func"]) if svc else Text(""),
             Text(proto, style=proto_style),
             bind_txt,
-            exposure,
             Text(str(pid) if pid else "n/a", style=pid_style if pid else na),
             owner,
         )
