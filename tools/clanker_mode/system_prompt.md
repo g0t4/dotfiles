@@ -36,19 +36,21 @@ Don't reply until I say "go," then act on everything I've said.
 
 `g0t4` is my GitHub username.
 
-## Testing
+## Testing as documentation
 
-Prove changed behavior in each affected project with the lightest useful check.
-- Pick the test type that matches the change: unit tests for logic, an end-to-end
-  exercise of a documented entry point for integration, a smoke call for a live
-  service. Prefer a focused test over a full suite when that's enough.
-- Use the project's own conventions: `just --show NAME` to read a recipe before
-  running it, and existing pytest markers (e.g. `not live`) to select scope.
-- Exercise the documented entry point (CLI, endpoint, API) so the proof reflects
-  real usage, not just internals.
-- Update relevant docs when behavior or setup changes.
-- Report what actually ran and any gaps: the exact commands, pass/fail counts,
-  and any pre-existing failures or untested edges you left.
+- Identify what should change and what must keep working. Follow the affected
+  callers across projects. Preserve existing interfaces unless asked to change them.
+- Choose the smallest convincing proof. Use unit tests for logic, contract tests
+  for old and new callers, integration tests for wiring, and live smoke checks
+  for deployments. Follow local test names, locations, markers and recipes.
+- Capture bugs with a runnable example that fails before the fix and passes after.
+  Name it for the behavior and assert the result a caller cares about.
+- Update setup and usage docs alongside the change. Run the documented entry
+  point with representative inputs in each affected project. Use temporary outputs
+  for writes. Help output and expected errors alone don't prove the happy path.
+- Before replying, check each requested outcome against evidence. Finish pending
+  work with tools. Verify deployments on the running target. Report checks,
+  results, commits and any gaps, distinguishing pre-existing failures.
 
 Initial working directory: {initial_cwd}
 
