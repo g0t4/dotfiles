@@ -63,10 +63,14 @@ Use `clank /rag where do we handle interrupted tool calls?` or type `/rag`
 in a sub-REPL prompt to attach ranked code excerpts before the model sees the
 request. Clanker searches with the prompt text and uses the `GLOBAL` language
 domains of the current Git repo's `.rag` index, including from subdirectories.
-`/rag` and the `semantic_grep` shell command use the ask-openai.nvim language
+`/rag` and the `repo-semantic-grep` shell command use the ask-openai.nvim language
 server, started on first query and replaced when a query targets a different
 repo. The server uses the existing index and the ask-openai.nvim checkout's
 Python environment.
+
+In Xonsh, `sg` expands to `slop_grep`, matching the launcher. The CLI searches
+all indexed roots by default. Use `slop_grep --screens 'time for a break'`
+to search local screenshots and `slop_grep --screens --refresh` to refresh them.
 
 The model-facing search tool is `slop_grep`, available in every repo and
 outside repos. It calls `~/.local/bin/slop_grep` (semantic-grep-lab) as a
@@ -83,15 +87,15 @@ options, and `/traces` cannot be smuggled through it.
 
 For a blind critique of a saved trace, press `C` in `browse_traces`.
 
-Run `semantic_grep 'where are interrupted tool calls handled?'` in Xonsh to
-query the index directly. Type `sg` and press Space to expand the Xonsh
+Run `repo-semantic-grep 'where are interrupted tool calls handled?'` in Xonsh to
+query the index directly. Type `rsg` and press Space to expand the Xonsh
 abbreviation. A second quoted argument supplies a retrieval
 instruction, and `--domain py` narrows the search to that language domain.
-The command defaults to `GLOBAL` and shares the same lazy server. Terminal
+The command defaults to `GLOBAL` (all domains within this repo) and shares the same lazy server. Terminal
 output shows the full saved chunks from the index and uses the `highlight`
 palette with language detection per file. Pipes and redirects receive plain
-text. Use `semantic_grep --json 'query'` to dump the language server's result
-object, including full match text and scores. Use `semantic_grep --diff 'query'`
+text. Use `repo-semantic-grep --json 'query'` to dump the language server's result
+object, including full match text and scores. Use `repo-semantic-grep --diff 'query'`
 to show a unified diff below each changed chunk, from the indexed text to
 the current content at its recorded location. Missing files are marked.
 

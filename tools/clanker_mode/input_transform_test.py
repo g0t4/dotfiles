@@ -140,7 +140,7 @@ def test_clanker_alias_deletes_by_restore_fragment(clanker_input, capsys):
     assert not old_trace.exists() and not saved.list()
 
 
-def test_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkeypatch):
+def test_repo_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkeypatch):
     import clanker_mode
     import clanker_retrieval as rag
 
@@ -166,7 +166,7 @@ def test_semantic_grep_and_rag_run_through_xonsh(clanker_input, tmp_path, monkey
     candidates, _ = Completer().complete_line("clank! /ra")
     assert any(str(candidate).strip() == "/rag" for candidate in candidates)
     shell.execer.exec("clank! /rag where is dispatch?\n", glbs=shell.ctx)
-    shell.execer.exec("semantic_grep 'query text' 'focus on CLI' --domain py\n", glbs=shell.ctx)
+    shell.execer.exec("repo-semantic-grep 'query text' 'focus on CLI' --domain py\n", glbs=shell.ctx)
     assert queries == [
         (Path.cwd(), "where is dispatch?", rag.DEFAULT_INSTRUCTION, "GLOBAL"),
         (Path.cwd(), "query text", "focus on CLI", "py"),

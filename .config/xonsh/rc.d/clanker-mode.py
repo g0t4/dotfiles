@@ -27,14 +27,14 @@ aliases['clank'] = _clank_alias
 aliases['clanker'] = _clank_alias
 
 
-def _semantic_grep_alias(args, stdout=None, stderr=None):
-    from clanker_retrieval import semantic_grep_command
+def _repo_semantic_grep_alias(args, stdout=None, stderr=None):
+    from clanker_retrieval import repo_semantic_grep_command
 
-    return semantic_grep_command(args, stdout=stdout, stderr=stderr)
+    return repo_semantic_grep_command(args, stdout=stdout, stderr=stderr)
 
 
-_semantic_grep_alias.__xonsh_threadable__ = False
-aliases['semantic_grep'] = _semantic_grep_alias
+_repo_semantic_grep_alias.__xonsh_threadable__ = False
+aliases['repo-semantic-grep'] = _repo_semantic_grep_alias
 
 
 from wes_abbreviations import abbr

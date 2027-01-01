@@ -8,6 +8,12 @@ from clanker_attachments import expand_attachments
 from clanker_completion import ClankerReplCompleter
 
 
+def test_repo_search_rejects_screens(monkeypatch, capsys):
+    monkeypatch.setattr(rag.subprocess, "run", lambda *a, **kw: pytest.fail("forwarded to Slop Grep"))
+    assert rag.repo_semantic_grep_command(["--screens", "break"]) == 2
+    assert "repo-semantic-grep: error:" in capsys.readouterr().err
+
+
 def test_prompt_and_cli_share_server_and_switch_roots(tmp_path, monkeypatch):
     roots = [tmp_path / name for name in ("one", "two")]
     for root in roots:
@@ -65,7 +71,7 @@ def test_prompt_and_cli_share_server_and_switch_roots(tmp_path, monkeypatch):
     assert all(request["domains"] == "GLOBAL" for request in servers[0].requests)
 
     monkeypatch.chdir(roots[1])
-    assert rag.semantic_grep_command(["CLI", "Find dispatch", "--domain", "py"]) == 0
+    assert rag.repo_semantic_grep_command(["CLI", "Find dispatch", "--domain", "py"]) == 0
     assert servers[0].closed
     assert servers[1].root == roots[1]
     [request] = servers[1].requests
@@ -321,12 +327,12 @@ def test_json_command_dumps_unmodified_server_result(monkeypatch, tmp_path):
     monkeypatch.setattr(rag, "query_language_server", query)
     args = ["--json", "entry", "Find dispatch", "--domain", "py"]
     output = StringIO()
-    assert rag.semantic_grep_command(args, stdout=output) == 0
+    assert rag.repo_semantic_grep_command(args, stdout=output) == 0
     assert json.loads(output.getvalue()) == result
 
     result = {"matches": [], "error": "Index unavailable"}
     output = StringIO()
-    assert rag.semantic_grep_command(args, stdout=output) == 1
+    assert rag.repo_semantic_grep_command(args, stdout=output) == 1
     assert json.loads(output.getvalue()) == result
 
 
@@ -345,7 +351,7 @@ def test_cli_prints_full_saved_chunk_while_model_keeps_excerpt_limit(monkeypatch
     monkeypatch.setattr(rag, "query_language_server", lambda *args, **kwargs: result)
 
     output = StringIO()
-    assert rag.semantic_grep_command(["query"], stdout=output) == 0
+    assert rag.repo_semantic_grep_command(["query"], stdout=output) == 0
     assert output.getvalue() == f"source.py:1-1\n{source}\n"
     assert rag.retrieve(Path.cwd(), "query") == f"source.py:1-1\n{source[:2000]}\n[truncated]"
 
@@ -370,7 +376,7 @@ def test_diff_compares_recorded_lines_and_tree_sitter_byte_columns(tmp_path, mon
     monkeypatch.setattr(rag, "query_language_server", lambda *args, **kwargs: {"matches": matches})
 
     output = StringIO()
-    assert rag.semantic_grep_command(["--diff", "query"], stdout=output) == 0
+    assert rag.repo_semantic_grep_command(["--diff", "query"], stdout=output) == 0
     rendered = output.getvalue()
     assert rendered.count("[Indexed chunk differs from current file]") == 1
     assert "source.py:2-2\nold\n[Indexed chunk differs from current file]\n" in rendered
@@ -380,7 +386,7 @@ def test_diff_compares_recorded_lines_and_tree_sitter_byte_columns(tmp_path, mon
     assert "missing.py:1-1\nsaved\n[Current file unavailable]" in rendered
 
     output = StringIO()
-    assert rag.semantic_grep_command(["query"], stdout=output) == 0
+    assert rag.repo_semantic_grep_command(["query"], stdout=output) == 0
     assert "[Indexed chunk differs" not in output.getvalue()
     assert "missing.py:1-1\nsaved" in output.getvalue()
 

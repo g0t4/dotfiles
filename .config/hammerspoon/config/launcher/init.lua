@@ -1192,7 +1192,7 @@ end
 -- Show available modes
 local function showModes()
     return {
-        { text = "sg <query>", subText = "Semantic search across indexed text, images and videos" },
+        { text = "sg <query>", subText = "Slop Grep across all indexed roots" },
         {
             text = "b <query>",
             subText = "Bookmarks (e.g., 'b lock', 'b trash', 'b mute')",
@@ -2041,7 +2041,7 @@ local function onQueryChange(query)
         return
     end
 
-    local semanticQuery = query:match("^sg (.*)") or query:match("^slop_grep (.*)") or query:match("^semantic_grep (.*)")
+    local semanticQuery = query:match("^sg (.*)") or query:match("^slop_grep (.*)")
     if semanticQuery then
         currentCancelFunc = require("config.launcher.semantic").search(semanticQuery, thisSearchId, handleResults)
         return

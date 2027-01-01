@@ -2,7 +2,7 @@
 
 The model-facing `slop_grep` tool queries the semantic-grep-lab search
 index through the `slop_grep` CLI. The `/rag` prompt attachment and the
-shell `semantic_grep` command keep sharing one repo-scoped ask_ls
+shell `repo-semantic-grep` command keep sharing one repo-scoped ask_ls
 connection.
 """
 
@@ -456,11 +456,21 @@ def print_snippets(snippets, stdout, *, compare_root=None):
                 console.print(Text(comparison, style="yellow"), soft_wrap=True)
 
 
-def semantic_grep_command(args, stdout=None, stderr=None):
-    parser = argparse.ArgumentParser(prog="semantic_grep", description="Search the current Git repo's semantic index.")
+def repo_semantic_grep_command(args, stdout=None, stderr=None):
+    parser = argparse.ArgumentParser(
+        prog="repo-semantic-grep",
+        description="Search only the current Git repo's .rag index.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Search the current repo
+  repo-semantic-grep 'where are interrupted tool calls handled?'
+  repo-semantic-grep --domain py 'parse arguments'
+Inspect indexed chunks
+  repo-semantic-grep --diff 'parse arguments'
+  repo-semantic-grep --json 'parse arguments'""",
+    )
     parser.add_argument("query", help="Search text")
     parser.add_argument("instruct", nargs="?", default=DEFAULT_INSTRUCTION, help="Optional retrieval instruction")
-    parser.add_argument("--domain", default="GLOBAL", help="Indexed domain name, such as py (default: GLOBAL)")
+    parser.add_argument("--domain", default="GLOBAL", help="Domain such as py (default: GLOBAL, all domains in this repo)")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true", help="Dump the language server result as JSON")
     output.add_argument("--diff", action="store_true", help="Compare indexed chunks with the current files")
@@ -477,7 +487,7 @@ def semantic_grep_command(args, stdout=None, stderr=None):
             return int(bool(result.get("error")))
         snippets = retrieve_snippets(root, options.query, options.instruct, domain=options.domain)
     except RetrievalError as error:
-        print(f"semantic_grep: {error}", file=stderr or sys.stderr)
+        print(f"repo-semantic-grep: {error}", file=stderr or sys.stderr)
         return 1
     print_snippets(snippets, stdout or sys.stdout, compare_root=root if options.diff else None)
     return 0

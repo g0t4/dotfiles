@@ -14,7 +14,8 @@ if Path(__file__).name < "xonsh-only.xsh":
 abbr('hf', '@.history.flush(at_exit=False)')
 abbr('hp', 'history pull --show-commands')
 
-abbr('sg', 'semantic_grep')
+abbr('sg', 'slop_grep')
+abbr('rsg', 'repo-semantic-grep')
 
 # load Lexer by default so it is available, I suspect I'll use this alot
 from xonsh.parsers.lexer import Lexer
