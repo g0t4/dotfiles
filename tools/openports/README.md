@@ -22,7 +22,16 @@ uv tool install --editable .
 Implementation notes:
 
 - Parses `/proc/net/{tcp,tcp6,udp,udp6}` directly for listening sockets and
-  maps socket inodes to PIDs via `/proc/*/fd`.
+  maps socket inodes to PIDs via `/proc/*/fd`. Ownership is re-verified right
+  before labeling, so a pid that exits/recycles between scans is reported as
+  not-visible rather than misattributed.
+- TCP shows only `TCP_LISTEN` sockets; UDP shows every state except `00`
+  (unused), since connected UDP sockets can still hold a bound port.
+- Well-known ports get their IANA service name (`22/ssh`, `68/bootpc`) via
+  `socket.getservbyport`, and filters match service names too.
+- Owners invisible to your uid are labeled honestly
+  (`owner not visible - other user's process?`), since the fd scan cannot
+  distinguish other users' processes from kernel-owned sockets.
 - Container names come from a single `docker ps --no-trunc` (ids are matched
   against cgroup paths); service names come from the process cgroup
   (e.g. `[rag.service]`).

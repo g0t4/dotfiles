@@ -21,7 +21,12 @@ from wes.syntax import load_palette
 
 
 def _read_net_file(path, proto):
-    """Parse one /proc/net file; yield dicts for LISTEN/UNCONN socket lines."""
+    """Parse one /proc/net file; yield dicts for listening socket lines.
+
+    TCP keeps only TCP_LISTEN (0A) rows.  UDP keeps every non-zero state:
+    07 is an unconnected (bound) listener, but connected UDP sockets and
+    other states can still hold a bound local port worth showing.
+    """
     try:
         with open(path) as f:
             next(f)  # header
@@ -30,19 +35,16 @@ def _read_net_file(path, proto):
                 if len(parts) < 10:
                     continue
                 state = parts[3]
-                # TCP_LISTEN = 0A; UDP "unconnected" = 07 (a bound listener).
-                if state != ("0A" if proto.startswith("tcp") else "07"):
+                if proto.startswith("tcp"):
+                    if state != "0A":  # TCP_LISTEN
+                        continue
+                elif state == "00":  # UDP unused: nothing bound there
                     continue
-                local = parts[1]
-                remote = parts[2]
-                laddr, _, lport = local.rpartition(":")
-                raddr, _, rport = remote.rpartition(":")
+                laddr, _, lport = parts[1].rpartition(":")
                 yield {
                     "proto": proto,
                     "laddr": laddr,
                     "lport": int(lport, 16),
-                    "raddr": raddr,
-                    "rport": int(rport, 16),
                     "inode": parts[9],
                 }
     except OSError:
@@ -50,7 +52,12 @@ def _read_net_file(path, proto):
 
 
 def _inode_to_pids():
-    """Return ``{socket inode: pid}`` by scanning our own fds first, then all."""
+    """Return ``{socket inode: pid}`` by scanning all process fds.
+
+    Only inodes we actually see are recorded, so the returned map drives a
+    targeted verification pass (see ``_verify_owner``) instead of trusting
+    a snapshot that may be stale by display time.
+    """
     mapping = {}
     pids = [os.getpid()]
     try:
@@ -71,6 +78,38 @@ def _inode_to_pids():
             if target.startswith("socket:["):
                 mapping[target[8:-1]] = pid
     return mapping
+
+
+def _fd_owns_inode(pid, inode):
+    """True if PID currently holds a fd for the given socket inode.
+
+    Guards against TOCTOU: the inode->pid scan and this check happen at
+    different instants, so the pid may have exited and been recycled by the
+    time we read its cmdline.  Re-confirming the inode here keeps a
+    confidently-wrong owner label from appearing.
+    """
+    fd_dir = f"/proc/{pid}/fd"
+    try:
+        fds = os.listdir(fd_dir)
+    except OSError:
+        return False
+    for fd in fds:
+        try:
+            target = os.readlink(f"{fd_dir}/{fd}")
+        except OSError:
+            continue
+        if target == f"socket:[{inode}]":
+            return True
+    return False
+
+
+def _service_name(port, proto):
+    """IANA service name for a well-known port (e.g. 22 -> 'ssh'), else ""."""
+    try:
+        name = socket.getservbyport(port, proto.split("6")[0])
+    except (OSError, ValueError):
+        return ""
+    return name if name != proto.split("6")[0] else ""
 
 
 def _decode_hex_ip(hex_str, v6):
@@ -157,25 +196,25 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
     inode_map = _inode_to_pids()
     containers = _docker_name_map()
 
-    rows = []  # (lport, proto, display_addr, v6, pid, cmd, container, service, bound_public)
+    rows = []  # (lport, proto, display_addr, pid, cmd, container, service, public)
     for sock in sockets:
-        v6 = sock["proto"].endswith("6")
-        addr = _decode_hex_ip(sock["laddr"], v6)
+        addr = _decode_hex_ip(sock["laddr"], sock["proto"].endswith("6"))
         public = addr in ("0.0.0.0", "::")
-        if sock["proto"].startswith("tcp") and sock["rport"] != 0:
-            continue  # established; TCP listen lines always have rport 0
-        pid = inode_map.get(sock["inode"])
+        inode = sock["inode"]
+        pid = inode_map.get(inode)
+        if pid and not _fd_owns_inode(pid, inode):
+            pid = None  # pid exited/recycled between scans; do not guess
         cmd = container = service = ""
         if pid:
             cmd, container, service = _owner_info(pid, containers)
-        rows.append((sock["lport"], sock["proto"], addr, v6, pid,
+        rows.append((sock["lport"], sock["proto"], addr, pid,
                      cmd, container, service, public))
 
     # Dedup: the same inode can appear in both ipv4-mapped and v6 forms.
     seen = set()
     unique = []
     for row in sorted(rows, key=lambda r: (r[0], r[1], r[2])):
-        key = (row[0], row[1], row[4], row[5])
+        key = (row[0], row[1], row[3], row[4])
         if key in seen:
             continue
         seen.add(key)
@@ -186,8 +225,9 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
         pattern = " ".join(filter_args).lower()
         rows = [r for r in rows
                 if pattern in str(r[0]) or pattern in r[1]
-                or pattern in r[2].lower() or pattern in r[5].lower()
-                or pattern in r[6].lower() or pattern in r[7].lower()]
+                or pattern in r[2].lower() or pattern in r[4].lower()
+                or pattern in r[5].lower() or pattern in r[6].lower()
+                or pattern in _service_name(r[0], r[1])]
 
     colors = load_palette()
     columns = shutil.get_terminal_size().columns or 80
@@ -204,9 +244,11 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
     table.add_column("PID", justify="right", no_wrap=True)
     table.add_column("OWNER / CMDLINE", overflow="fold")
 
-    for lport, proto, addr, v6, pid, cmd, container, service, public in rows:
+    for lport, proto, addr, pid, cmd, container, service, public in rows:
         pid_style = f"bold {colors['number']}"
         proto_style = f"bold {colors['keyword']}" if proto.startswith("tcp") else colors["string"]
+        svc = _service_name(lport, proto)
+        port_txt = Text(f"{lport}/{svc}" if svc else str(lport), style=colors["text"])
         bind_txt = Text(addr, style=warn_style if public else colors["text"])
         exposure = Text("PUBLIC", style=warn_style) if public else Text("local", style=na)
         owner = Text()
@@ -219,9 +261,9 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
                 owner.append(f"[{service}]  ", style=colors["func"])
             owner.append(cmd, style=na)
         else:
-            owner.append("(no permission / kernel-owned)", style=na)
+            owner.append("(owner not visible - other user's process?)", style=na)
         table.add_row(
-            str(lport),
+            port_txt,
             Text(proto, style=proto_style),
             bind_txt,
             exposure,
@@ -230,7 +272,7 @@ def openports(args=None, stdin=None, stdout=None, stderr=None):
         )
 
     console.print(table)
-    public_n = sum(1 for r in rows if r[8])
+    public_n = sum(1 for r in rows if r[7])
     if public_n:
         console.print(Text(f"{public_n} port(s) bound publicly", style=warn_style))
     else:
