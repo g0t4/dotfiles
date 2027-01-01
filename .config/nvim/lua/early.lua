@@ -53,6 +53,8 @@ vim.cmd [[
     "    also, it seems wait:0 is clearing message history? or?
     "set messagesopt+=wait:0
     "set messagesopt-=hit-enter
+    " v0.13: ui2 msg.msg.timeout removed; set timeout:N in messagesopt instead.
+    set messagesopt+=timeout:4000
     " * discussion around messagesopt (still open) https://github.com/neovim/neovim/issues/1029
 
     " use venv specific to dotfiles repo for nvim purposes, double check with:
@@ -196,7 +198,7 @@ require('vim._core.ui2').enable({
         -- },
         msg = {           -- Options related to msg window.
             -- height = 0.5, -- Maximum height.
-            timeout = 4000, -- Time a message is visible in the message window.
+            -- timeout moved to the 'messagesopt' option in v0.13 (see below).
         },
         -- pager = {         -- Options related to message window.
         --     height = 1,   -- Maximum height.
