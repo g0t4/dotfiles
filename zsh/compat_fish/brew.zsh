@@ -33,6 +33,6 @@ abbr bup 'brew as-brew-user upgrade'
 abbr bubo 'brew as-brew-user update && brew as-brew-user outdated' # src: omz/brew
 abbr bubc 'brew as-brew-user upgrade && brew as-brew-user cleanup' # src: omz/brew
 # don't run as any other user but wes (fux up brew installs)
-abbr bubu 'test $USER = "wes" && brew as-brew-user update && brew as-brew-user outdated && brew as-brew-user upgrade && brew as-brew-user cleanup' # src: omz/brew
+abbr bubu 'brew as-brew-user update && brew as-brew-user outdated && brew as-brew-user upgrade && brew as-brew-user cleanup' # src: omz/brew
 
 abbr bun 'brew as-brew-user uninstall'
