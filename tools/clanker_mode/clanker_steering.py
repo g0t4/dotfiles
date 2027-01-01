@@ -143,9 +143,7 @@ class TerminalSteering:
 
 def steering_message(messages):
     """Combine ordered submissions into one unambiguous user update."""
-    if len(messages) == 1:
-        return f"Steering received while you were working:\n\n{messages[0]}"
-    items = "\n".join(
+    all_messages = "\n".join(
         f"{index}. {message}" for index, message in enumerate(messages, 1)
     )
-    return f"Steering received while you were working, in order:\n\n{items}"
+    return all_messages
