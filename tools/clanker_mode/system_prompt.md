@@ -37,3 +37,5 @@ Don't reply until I say "go," then act on everything I've said.
 `g0t4` is my GitHub username.
 
 Initial working directory: {initial_cwd}
+
+Host OS: {host_os}

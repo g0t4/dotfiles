@@ -408,7 +408,9 @@ def run_agent(
             cwd = Path.cwd()
             home = Path.home()
             initial_cwd = Path("~") / cwd.relative_to(home) if cwd.is_relative_to(home) else cwd
-            instructions = SYSTEM_PROMPT.read_text(encoding="utf-8").format(initial_cwd=initial_cwd)
+            instructions = SYSTEM_PROMPT.read_text(encoding="utf-8").format(
+                initial_cwd=initial_cwd, host_os=sys.platform
+            )
             if pair:
                 instructions += pair.instructions
             if review_context is not None:
